@@ -420,6 +420,18 @@
       "mobileData": "Auch über Mobilfunk laden",
       "empty": "Du hast noch keinen Ordner offline gespeichert.",
       "hint": "Offline-Kopien werden beim nächsten Online-Abgleich aktualisiert. Bis dahin siehst du den letzten Stand."
+    },
+    "folders": {
+      "title": "Ordner"
+    },
+    "pages": {
+      "title": "Seiten",
+      "count": "{pages} Seiten, {images} Fotos",
+      "partial": "{stored} von {images} Fotos gespeichert",
+      "confirm": "Das sind {pages} Seiten mit {images} Fotos, etwa {size}. Jetzt laden?",
+      "reading": "Seiten werden gelesen …",
+      "failed": "Die Seiten konnten nicht gelesen werden. Prüfe deine Internetverbindung und versuche es noch einmal.",
+      "hint": "Gespeichert werden Texte und Fotos. Interaktive Karten, Videos und Links brauchen weiterhin Internet."
     }
   }
 }

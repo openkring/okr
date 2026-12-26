@@ -239,6 +239,15 @@ export const DOCUMENT_I18N_KEYS = {
   offline_page_mobileData:   '@content/document/feature.offline.page.mobileData',
   offline_page_empty:        '@content/document/feature.offline.page.empty',
   offline_page_hint:         '@content/document/feature.offline.page.hint',
+  offline_folders_title:     '@content/document/feature.offline.folders.title',
+  // saved menu pages (spec 1.247); params: {pages} {images} {stored} {size} {files}
+  offline_pages_title:       '@content/document/feature.offline.pages.title',
+  offline_pages_count:       '@content/document/feature.offline.pages.count',
+  offline_pages_partial:     '@content/document/feature.offline.pages.partial',
+  offline_pages_confirm:     '@content/document/feature.offline.pages.confirm',
+  offline_pages_reading:     '@content/document/feature.offline.pages.reading',
+  offline_pages_failed:      '@content/document/feature.offline.pages.failed',
+  offline_pages_hint:        '@content/document/feature.offline.pages.hint',
 } satisfies Record<string, string>;
 
 export type DocumentI18n = { [K in keyof typeof DOCUMENT_I18N_KEYS]: Signal<string> };

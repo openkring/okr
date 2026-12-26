@@ -3,7 +3,7 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, input, out
 import { IonThumbnail, ModalController, ToastController } from '@ionic/angular';
 import { Browser } from '@capacitor/browser';
 
-import { ENV, IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
+import { ENV, IMAGE_REF_RESOLVER, displayImageUrl, resolveImageUrl } from '@okr/shared-config';
 import { ImageActionType, ImageConfig, ImageStyle } from '@okr/shared-models';
 import { appendImgixParams, buildImageCaption, getCaptionCss, getCaptionLuminanceUrl, getCaptionTone, getImageFrameCss, getImgixUrl, getSizedImgixParamsByExtension, getThumbnailUrl, isDirectImageUrl, isSafeLinkTarget, toAbsoluteImageUrl, toCssLength, toPixelNumber } from '@okr/shared-util-core';
 import { downloadToBrowser } from '@okr/shared-util-angular';
@@ -145,10 +145,10 @@ const PLAIN_SRCSET_WIDTHS = [320, 640, 960, 1280, 1920, 2560];
             @if(isExternalImage()) {
               <img
                 [src]="url"
-                [attr.width]="numericWidth() ?? null"
-                [attr.height]="numericHeight() ?? null"
+                [attr.width]="coversBox() ? null : numericWidth() ?? null"
+                [attr.height]="coversBox() ? null : numericHeight() ?? null"
                 [alt]="altText()"
-                [ngStyle]="imageStyles()"
+                [ngStyle]="coversBox() ? coverStyles : imageStyles()"
                 (click)="onImageClicked()"
               />
             }
@@ -240,7 +240,11 @@ export class Img {
   // by default, image is 100% of screen width on devices under 768px wide, and 50% on bigger screens
   // alternatively when excluding the menu: calc(100vw - 128px)
   // an avatar:/icon: reference becomes a storage path or absolute url; the avatar cache is a signal, so this re-runs when avatars load
-  protected url = computed(() => resolveImageUrl(this.imageRefResolver, this.image().url));
+  protected url = computed(() => displayImageUrl(this.imageRefResolver, this.image().url));
+  /** shown from the copy saved on this device (spec 1.247); it has no imgix crop, so a fixed box covers it by css */
+  protected isOfflineCopy = computed(() => this.url() !== this.hostedUrl());
+  /** the stored address, never a device url: what the zoom viewer gets */
+  private readonly hostedUrl = computed(() => resolveImageUrl(this.imageRefResolver, this.image().url));
   /**
    * Without an alt text of its own: the section title (the last caption fallback, they come as [subtitle, title]),
    * then the label, then the file name.
@@ -353,6 +357,8 @@ export class Img {
     const h = this.height()?.trim();
     return this.fit() !== 'contain' && !!h && h !== 'auto';
   });
+  /** a saved copy fills a fixed box like its imgix original; other direct images keep their letterbox */
+  protected coversBox = computed(() => this.isOfflineCopy() && this.useFill());
   /** the img in a fixed box: it covers the container, which carries height and frame */
   protected readonly coverStyles = { position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover', display: 'block' };
 
@@ -403,7 +409,7 @@ export class Img {
       case ImageActionType.Zoom: {
         // not openImageGallery(): this caller overrides the caption with its own zoomTitle input
         const gallery = this.gallery();
-        await showZoomedImage(this.modalController, this.url(), this.zoomTitle(), this.imageStyle(),
+        await showZoomedImage(this.modalController, this.hostedUrl(), this.zoomTitle(), this.imageStyle(),
           this.altText(), 'modal-fullscreen', gallery, findImageIndex(gallery, this.image()));
         break;
       }

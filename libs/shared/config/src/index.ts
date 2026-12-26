@@ -10,6 +10,7 @@ export * from './lib/google-maps-key';
 export * from './lib/google-tile-image';
 export * from './lib/firestore-tab-recovery';
 export * from './lib/image-ref-resolver';
+export * from './lib/offline-image';
 export * from './lib/masks';
 export * from './lib/stalled-restore';
 export * from './lib/startup-lookup-limit';

@@ -7,7 +7,7 @@ import { EmptyList, MoreButton, OptionalCardHeader, Spinner } from '@okr/shared-
 import { debugMessage, hasRole, IMGIX_THUMBNAIL_PARAMS, shortenText, toImgixImageUrl } from '@okr/shared-util-core';
 import { createActionSheetButton, createActionSheetOptions, isBrowser } from '@okr/shared-util-angular';
 import { ArticleSection, IMAGE_STYLE_SHAPE, ImageConfig, NewsConfig, SectionModel, articleCover, withClassicFields } from '@okr/shared-models';
-import { IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
+import { IMAGE_REF_RESOLVER, displayImageUrl } from '@okr/shared-config';
 import { isAppMoreUrl, openMoreLink } from '@okr/cms-article-feature';
 import { articleSubTitleLine, getSectionIntro } from '@okr/cms-section-util';
 
@@ -121,7 +121,7 @@ export class NewsSectionComponent implements OnInit {
 
   /** the thumbnail of a cover; an avatar:/icon: reference is resolved first (spec 1.200) */
   protected coverUrl(cover: ImageConfig): string {
-    return toImgixImageUrl(resolveImageUrl(this.imageRefResolver, cover.url), this.imgixBaseUrl, IMGIX_THUMBNAIL_PARAMS);
+    return toImgixImageUrl(displayImageUrl(this.imageRefResolver, cover.url), this.imgixBaseUrl, IMGIX_THUMBNAIL_PARAMS);
   }
 
   protected subTitleLine(article: ArticleSection): string {

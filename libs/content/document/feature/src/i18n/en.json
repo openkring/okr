@@ -420,6 +420,18 @@
       "mobileData": "Also download over mobile data",
       "empty": "You have not saved any folder offline yet.",
       "hint": "Offline copies are updated at the next online sync. Until then, you see the latest saved version."
+    },
+    "folders": {
+      "title": "Folders"
+    },
+    "pages": {
+      "title": "Pages",
+      "count": "{pages} pages, {images} photos",
+      "partial": "{stored} of {images} photos saved",
+      "confirm": "This is {pages} pages with {images} photos, about {size}. Download now?",
+      "reading": "Reading pages …",
+      "failed": "The pages could not be read. Check your internet connection and try again.",
+      "hint": "Texts and photos are saved. Interactive maps, videos and links still need the internet."
     }
   }
 }

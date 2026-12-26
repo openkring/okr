@@ -3,7 +3,7 @@ import { Component, ElementRef, HostListener, computed, inject, input, linkedSig
 import { IonButton, IonContent, IonFooter, IonIcon, IonSpinner, ModalController, ToastController } from '@ionic/angular';
 
 import { IMAGE_CONFIG_SHAPE, ImageConfig, ImageStyle, ImageType } from '@okr/shared-models';
-import { ENV, IMAGE_REF_RESOLVER, STORAGE, resolveImageUrl } from '@okr/shared-config';
+import { ENV, IMAGE_REF_RESOLVER, STORAGE, offlineImageUrl, resolveImageUrl } from '@okr/shared-config';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { addImgixParams, buildOverlayText, getImgixUrl, isSafeLinkTarget, toAbsoluteImageUrl, warn } from '@okr/shared-util-core';
@@ -309,6 +309,7 @@ export class ImageViewModal {
     loader: ({ params }) => this.loadVideo(params),
   });
 
+  /** the stored address: for the info dialog, the choices and the download, never a device url */
   protected currentUrl = computed(() => resolveImageUrl(this.imageRefResolver, this.current().url));
   protected currentAltText = computed(() => this.current().altText);
   // Untertitel / Quelle of the current image, rendered as DOM over the letterboxed image
@@ -318,10 +319,12 @@ export class ImageViewModal {
   // Full-screen view: request the whole image (fit=max, no aspect-ratio crop) up to a large
   // width; `object-fit: contain` then letterboxes it. Prepend the imgix base URL only for
   // storage paths ('tenant/...') — external/asset/imgix URLs are already absolute.
-  protected imgixUrl = computed(() => {
+  private readonly hostedImgixUrl = computed(() => {
     const url = getImgixUrl(this.currentUrl(), 'auto=format,compress,enhance&fit=max&w=2000');
     return toAbsoluteImageUrl(url, this.imgixBaseUrl);
   });
+  /** the image to show: the copy saved on this device, else the hosted one */
+  protected imgixUrl = computed(() => offlineImageUrl(this.currentUrl()) ?? this.hostedImgixUrl());
 
   constructor() {
     listenForGalleryKeys({
@@ -360,7 +363,7 @@ export class ImageViewModal {
   }
 
   protected async download(): Promise<void> {
-    await downloadToBrowser(this.toastController, this.imgixUrl());
+    await downloadToBrowser(this.toastController, this.hostedImgixUrl());
   }
 
   /**

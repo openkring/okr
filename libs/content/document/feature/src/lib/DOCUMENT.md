@@ -114,3 +114,17 @@ and keeps them in sync. Videos and external links are not stored.
   (`offlineFolderDocuments`, `offlineChildFolders`), filtered by the store's `matchesViewFilters`.
 - **Viewer:** `OfflineDocumentViewerModal` for PDF and image; other types go through the share sheet.
 - **Logout:** the whole area of the user is wiped; a download that finishes after the logout is deleted.
+
+## Offline-Seiten (1.247)
+
+The same page (`/document/offline`) has a «Seiten» area: a member saves every CMS page below a main-menu entry.
+`OfflinePagesService` shares the gate, the mobile-data switch and the area of `OfflineFolderService`.
+
+- **Texts** are not copied: the service reads `<key>_<tenantId>` and `<key>` of each page and section from the server,
+  which fills Firestore's persistent cache for the page view.
+- **Images** (every `tenant/…` image path in those documents) are stored at 1600 px in `pages/`, listed in
+  `pages-index.json`, and registered with `setOfflineImages` (`@okr/shared-config`).
+- **Showing them:** renderers call `displayImageUrl()`. Everything that stores, mails, copies or downloads an address
+  keeps `resolveImageUrl()`: a device address must never leave the device.
+- **Sync:** on start, resume and reconnect the pages are read again at most every 6 hours; the refresh button always
+  reads. A failed read changes and deletes nothing.

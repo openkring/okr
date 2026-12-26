@@ -1,6 +1,6 @@
 import { Component, inject, input, output } from '@angular/core';
 
-import { IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
+import { IMAGE_REF_RESOLVER, displayImageUrl } from '@okr/shared-config';
 import { ImageConfig } from '@okr/shared-models';
 import { getImgixUrl, isDirectImageUrl, toAbsoluteImageUrl } from '@okr/shared-util-core';
 
@@ -59,7 +59,7 @@ export class NamedImageGrid {
   public imageClicked = output<ImageConfig>();
 
   protected tileUrl(image: ImageConfig): string {
-    const url = resolveImageUrl(this.imageRefResolver, image.url);
+    const url = displayImageUrl(this.imageRefResolver, image.url);
     return isDirectImageUrl(url) ? url : toAbsoluteImageUrl(getImgixUrl(url, TILE_PARAMS), this.imgixBaseUrl());
   }
 }

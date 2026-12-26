@@ -2,7 +2,7 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, input, sig
 import { Router } from '@angular/router';
 import { IonButton, IonIcon, IonItem, IonLabel, IonList, IonPopover, ModalController, ToastController } from '@ionic/angular';
 
-import { ENV, IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
+import { ENV, IMAGE_REF_RESOLVER, displayImageUrl } from '@okr/shared-config';
 import { AdventDoor, AdventSection, IMAGE_STYLE_SHAPE, ImageConfig } from '@okr/shared-models';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
@@ -206,7 +206,7 @@ export class AdventSectionComponent {
   private readonly background = computed(() =>
     resolveAdventBackground(this.backgrounds(), this.chosenBackgroundUrl() ?? this.section()?.properties.backgroundUrl));
   private readonly backgroundUrl = computed(() => {
-    const url = resolveImageUrl(this.imageRefResolver, this.background()?.url);
+    const url = displayImageUrl(this.imageRefResolver, this.background()?.url);
     const width = this.requestWidth();
     if (!url || width === 0) return '';
     return toImgixImageUrl(url, this.imgixBaseUrl, `w=${width}&auto=format,compress`);
@@ -318,7 +318,7 @@ export class AdventSectionComponent {
   }
 
   protected thumbnailUrl(door: AdventDoor): string {
-    return toImgixImageUrl(resolveImageUrl(this.imageRefResolver, door.image.url), this.imgixBaseUrl, DOOR_THUMB_PARAMS);
+    return toImgixImageUrl(displayImageUrl(this.imageRefResolver, door.image.url), this.imgixBaseUrl, DOOR_THUMB_PARAMS);
   }
 
   /** the door paints the background shifted by its own position, so its slice lines up */

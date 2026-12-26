@@ -2,7 +2,7 @@ import { afterNextRender, Component, computed, DestroyRef, ElementRef, inject, i
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 
-import { ENV, IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
+import { ENV, IMAGE_REF_RESOLVER, displayImageUrl } from '@okr/shared-config';
 import { TimelineConfig } from '@okr/shared-models';
 import { ImgDirective } from '@okr/shared-ui';
 import { toImgixImageUrl } from '@okr/shared-util-core';
@@ -219,7 +219,7 @@ export class TimelineWidget {
         ...slot,
         item,
         date: formatTimelineDate(item.date, format),
-        imageUrl: item.image ? toImgixImageUrl(resolveImageUrl(this.imageRefResolver, item.image), this.imgixBaseUrl, CARD_IMGIX_PARAMS) : '',
+        imageUrl: item.image ? toImgixImageUrl(displayImageUrl(this.imageRefResolver, item.image), this.imgixBaseUrl, CARD_IMGIX_PARAMS) : '',
         linkKind: timelineLinkKind(item.link),
         cls: this.rowClass(slot, view.cards, view.vertical, view.layout),
       };

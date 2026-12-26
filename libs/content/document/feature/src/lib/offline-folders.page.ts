@@ -1,13 +1,20 @@
-import { Component, computed, inject } from '@angular/core';
-import { AlertController, IonButton, IonContent, IonIcon, IonItem, IonLabel, IonList, IonNote, IonToggle } from '@ionic/angular';
+import { AsyncPipe } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import {
+  AlertController, IonButton, IonContent, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonNote, IonSpinner, IonToggle,
+} from '@ionic/angular';
+import { of } from 'rxjs';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
+import { AppStore } from '@okr/shared-feature';
 import { EmptyList, Header } from '@okr/shared-ui';
-import { I18nService } from '@okr/shared-i18n';
-import { confirm } from '@okr/shared-util-angular';
-import { fileSizeUnit, fill } from '@okr/shared-util-core';
-import { OfflineFolderService } from '@okr/content-document-data-access';
-import { DOCUMENT_I18N_KEYS, formatOfflineSyncedAt } from '@okr/content-document-util';
+import { I18nService, TranslatePipe } from '@okr/shared-i18n';
+import { confirm, notify } from '@okr/shared-util-angular';
+import { fileSizeUnit, fill, hasRole } from '@okr/shared-util-core';
+import { MenuService } from '@okr/cms-menu-data-access';
+import { OfflineFolderService, OfflinePagesService } from '@okr/content-document-data-access';
+import { DOCUMENT_I18N_KEYS, formatOfflineSyncedAt, offlineMenuCandidates, offlineMenuSize } from '@okr/content-document-util';
 
 /** One row of the «Offline gespeichert» page. */
 interface OfflineFolderRow {
@@ -18,21 +25,73 @@ interface OfflineFolderRow {
   syncedAt: string;
 }
 
+/** One menu of the «Seiten» area: saved on this device, or offered. */
+interface OfflineMenuRow {
+  name: string;
+  /** plain text or an i18n key */
+  label: string;
+  saved: boolean;
+  pages: number;
+  images: number;
+  stored: number;
+  size: string;
+  syncedAt: string;
+}
+
 /**
- * «Offline gespeichert» (spec 1.237 §3): the folders this user keeps on this device, with the four actions
- * refresh, remove, remove all and the mobile-data switch. Read-only display, so no form and no modal.
+ * «Offline gespeichert» (spec 1.237 §3, 1.247): the menus whose pages and the folders whose documents this user keeps
+ * on this device, with refresh, remove, remove all and the mobile-data switch. Read-only display, so no form and no modal.
  */
 @Component({
   selector: 'okr-offline-folders-page',
   standalone: true,
-  imports: [SvgIconPipe, EmptyList, Header, IonContent, IonList, IonItem, IonLabel, IonNote, IonButton, IonIcon, IonToggle],
+  imports: [
+    AsyncPipe, TranslatePipe, SvgIconPipe, EmptyList, Header,
+    IonContent, IonList, IonListHeader, IonItem, IonLabel, IonNote, IonButton, IonIcon, IonSpinner, IonToggle,
+  ],
   template: `
     <okr-header [i18n]="{ title: i18n.offline_page_title() }" />
     <ion-content>
+      @if(menuRows().length > 0) {
+        <ion-list lines="inset">
+          <ion-list-header><ion-label>{{ i18n.offline_pages_title() }}</ion-label></ion-list-header>
+          @for(row of menuRows(); track row.name) {
+            <ion-item>
+              <ion-label class="ion-text-wrap">
+                <h2>{{ row.label | translate | async }}</h2>
+                @if(reading() === row.name) {
+                  <p>{{ i18n.offline_pages_reading() }}</p>
+                } @else if(row.saved) {
+                  <p>{{ countLabel(row) }} · {{ row.size }}</p>
+                  @if(row.stored < row.images) {
+                    <p>{{ partialLabel(row) }}@if(waitingForWifi()) { · {{ i18n.offline_waitingWifi() }} }</p>
+                  } @else {
+                    <p>{{ storedLabel(row) }}</p>
+                  }
+                }
+              </ion-label>
+              @if(reading() === row.name) {
+                <ion-spinner slot="end" />
+              } @else if(row.saved) {
+                <ion-button slot="end" fill="clear" [disabled]="busy()" [attr.title]="i18n.offline_page_refresh()" [attr.aria-label]="i18n.offline_page_refresh()" (click)="refreshPages(row.name)">
+                  <ion-icon slot="icon-only" src="{{ 'reload' | svgIcon }}" />
+                </ion-button>
+                <ion-button slot="end" fill="clear" color="danger" [attr.title]="i18n.offline_page_remove()" [attr.aria-label]="i18n.offline_page_remove()" (click)="removePages(row.name)">
+                  <ion-icon slot="icon-only" src="{{ 'trash' | svgIcon }}" />
+                </ion-button>
+              } @else {
+                <ion-button slot="end" fill="outline" [disabled]="busy()" (click)="savePages(row)">{{ i18n.offline_pin() }}</ion-button>
+              }
+            </ion-item>
+          }
+        </ion-list>
+        <ion-note class="ion-padding" style="display:block;">{{ i18n.offline_pages_hint() }}</ion-note>
+      }
       @if(rows().length === 0) {
         <okr-empty-list [message]="i18n.offline_page_empty()" />
       } @else {
         <ion-list lines="inset">
+          <ion-list-header><ion-label>{{ i18n.offline_folders_title() }}</ion-label></ion-list-header>
           @for(row of rows(); track row.key) {
             <ion-item>
               <ion-label>
@@ -49,6 +108,8 @@ interface OfflineFolderRow {
             </ion-item>
           }
         </ion-list>
+      }
+      @if(hasSaved()) {
         <ion-list lines="none">
           <ion-item>
             <ion-toggle [checked]="allowMobileData()" (ionChange)="setMobileData($event.detail.checked)">{{ i18n.offline_page_mobileData() }}</ion-toggle>
@@ -64,6 +125,9 @@ interface OfflineFolderRow {
 })
 export class OfflineFoldersPage {
   private readonly offline = inject(OfflineFolderService);
+  private readonly pages = inject(OfflinePagesService);
+  private readonly menuService = inject(MenuService);
+  private readonly appStore = inject(AppStore);
   private readonly alertController = inject(AlertController);
   private readonly i18nService = inject(I18nService);
   protected readonly i18n = this.i18nService.translateAll(DOCUMENT_I18N_KEYS);
@@ -80,7 +144,87 @@ export class OfflineFoldersPage {
     });
   });
 
-  protected storedLabel(row: OfflineFolderRow): string {
+  private readonly menuItems = rxResource({
+    params: () => this.pages.enabled(),
+    stream: ({ params }) => params ? this.menuService.list() : of([]),
+  });
+
+  /** the menus with pages this user may see, and every saved one (also when its menu is gone) */
+  protected readonly menuRows = computed<OfflineMenuRow[]>(() => {
+    if (!this.pages.enabled()) return [];
+    const index = this.pages.index();
+    const items = this.menuItems.hasValue() ? this.menuItems.value() : [];
+    const offered = offlineMenuCandidates(items, this.appStore.tenantId())
+      .filter(i => !!index.menus[i.name] || hasRole(i.roleNeeded, this.appStore.currentUser()));
+    const labels = new Map(offered.map(i => [i.name, i.label]));
+    for (const [name, menu] of Object.entries(index.menus)) if (!labels.has(name)) labels.set(name, menu.label);
+    return [...labels].map(([name, label]) => {
+      const { bytes, ...counts } = offlineMenuSize(index, name);
+      const menu = index.menus[name];
+      return { name, label, saved: !!menu, ...counts, size: fileSizeUnit(bytes, 1), syncedAt: menu?.syncedAt ?? '' };
+    });
+  });
+
+  /** the menu whose pages are being read from the server */
+  protected readonly reading = signal<string | undefined>(undefined);
+  protected readonly busy = computed(() => this.reading() !== undefined);
+  protected readonly waitingForWifi = computed(() => this.pages.progress()?.waitingForWifi ?? false);
+  protected readonly hasSaved = computed(() => this.rows().length > 0 || this.menuRows().some(r => r.saved));
+
+  protected countLabel(row: OfflineMenuRow): string {
+    return fill(this.i18n.offline_pages_count(), { pages: row.pages, images: row.images });
+  }
+
+  protected partialLabel(row: OfflineMenuRow): string {
+    return fill(this.i18n.offline_pages_partial(), { stored: row.stored, images: row.images });
+  }
+
+  /** «Offline verfügbar machen»: read and count first, then ask, then download in the background */
+  protected async savePages(row: OfflineMenuRow): Promise<void> {
+    if (this.busy()) return;
+    this.reading.set(row.name);
+    try {
+      const estimate = await this.pages.estimate(row.name);
+      const size = fileSizeUnit(estimate.bytes, 1);
+      if (estimate.verdict === 'refuse') {
+        await notify(this.alertController, '', fill(this.i18n.offline_refuse(), { size }), this.i18n.ok());
+        return;
+      }
+      const question = fill(this.i18n.offline_pages_confirm(), { pages: estimate.pages.length, images: estimate.images.length, size });
+      if (!await confirm(this.alertController, question, this.i18n.ok(), this.i18n.cancel(), true)) return;
+      this.inBackground(this.pages.pin(estimate, row.label));
+    } catch (err) {
+      console.warn('OfflineFoldersPage: reading the pages failed', err);
+      await this.notifyFailed();
+    } finally {
+      this.reading.set(undefined);
+    }
+  }
+
+  protected async refreshPages(name: string): Promise<void> {
+    if (this.busy()) return;
+    this.reading.set(name);
+    try {
+      if (!await this.pages.refresh()) await this.notifyFailed();
+    } finally {
+      this.reading.set(undefined);
+    }
+  }
+
+  protected async removePages(name: string): Promise<void> {
+    await this.pages.unpin(name);
+  }
+
+  private async notifyFailed(): Promise<void> {
+    await notify(this.alertController, '', this.i18n.offline_pages_failed(), this.i18n.ok());
+  }
+
+  /** the row shows the progress, so nothing waits for the download */
+  private inBackground(work: Promise<void>): void {
+    work.catch(err => console.warn('OfflineFoldersPage: saving the pages failed', err));
+  }
+
+  protected storedLabel(row: { syncedAt: string }): string {
     return fill(this.i18n.offline_stored(), { date: formatOfflineSyncedAt(row.syncedAt, this.i18nService.getActiveLang()) });
   }
 
@@ -95,10 +239,19 @@ export class OfflineFoldersPage {
   protected async removeAll(): Promise<void> {
     if (await confirm(this.alertController, this.i18n.offline_page_removeAll(), this.i18n.ok(), this.i18n.cancel(), true)) {
       await this.offline.unpinAll();
+      await this.pages.unpinAll();
     }
   }
 
   protected async setMobileData(allow: boolean): Promise<void> {
-    if (allow !== this.allowMobileData()) await this.offline.setAllowMobileData(allow);
+    if (allow === this.allowMobileData()) return;
+    if (allow) {
+      // setAllowMobileData waits for the folder downloads; the pages must not wait for them
+      const folders = this.offline.setAllowMobileData(true);
+      this.inBackground(this.pages.resume());
+      await folders;
+    } else {
+      await this.offline.setAllowMobileData(false);
+    }
   }
 }

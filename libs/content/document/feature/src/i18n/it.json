@@ -420,6 +420,18 @@
       "mobileData": "Scarica anche con i dati mobili",
       "empty": "Non hai ancora salvato nessuna cartella offline.",
       "hint": "Le copie offline vengono aggiornate appena il dispositivo torna online. Fino ad allora vedi l’ultima versione salvata."
+    },
+    "folders": {
+      "title": "Cartelle"
+    },
+    "pages": {
+      "title": "Pagine",
+      "count": "{pages} pagine, {images} foto",
+      "partial": "{stored} di {images} foto salvate",
+      "confirm": "Sono {pages} pagine con {images} foto, circa {size}. Scaricare adesso?",
+      "reading": "Lettura delle pagine …",
+      "failed": "Non è stato possibile leggere le pagine. Controlla la tua connessione a internet e riprova.",
+      "hint": "Vengono salvati testi e foto. Le mappe interattive, i video e i link hanno sempre bisogno di internet."
     }
   }
 }

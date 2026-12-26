@@ -420,6 +420,18 @@
       "mobileData": "Descargar también con datos móviles",
       "empty": "Todavía no has guardado ninguna carpeta sin conexión.",
       "hint": "Las copias sin conexión se actualizan en cuanto el dispositivo vuelve a tener conexión. Hasta entonces, ves la última versión guardada."
+    },
+    "folders": {
+      "title": "Carpetas"
+    },
+    "pages": {
+      "title": "Páginas",
+      "count": "{pages} páginas, {images} fotos",
+      "partial": "{stored} de {images} fotos guardadas",
+      "confirm": "Son {pages} páginas con {images} fotos, unos {size}. ¿Descargar ahora?",
+      "reading": "Leyendo las páginas …",
+      "failed": "No se han podido leer las páginas. Comprueba tu conexión a internet e inténtalo de nuevo.",
+      "hint": "Se guardan los textos y las fotos. Los mapas interactivos, los vídeos y los enlaces siguen necesitando internet."
     }
   }
 }

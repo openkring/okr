@@ -1,6 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 
-import { ENV, resolveImageUrl, IMAGE_REF_RESOLVER } from '@okr/shared-config';
+import { ENV, displayImageUrl, IMAGE_REF_RESOLVER } from '@okr/shared-config';
 import { IMAGE_STYLE_SHAPE, ImageConfig } from '@okr/shared-models';
 import { Img } from '@okr/shared-ui';
 import { toAbsoluteImageUrl } from '@okr/shared-util-core';
@@ -65,7 +65,7 @@ export class HeroScene {
   protected drawn = computed(() =>
     heroSceneDrawable(this.layers())
       .map((image) => {
-        const url = resolveImageUrl(this.resolver, image.url);
+        const url = displayImageUrl(this.resolver, image.url);
         const svg = heroSceneLayerSrc(url).svg ? toAbsoluteImageUrl(url.includes('%') ? url : encodeURI(url), this.env.services.imgixBaseUrl) : '';
         return { image: { ...image, altText: heroSceneLayerAlt(image) }, svg, alt: heroSceneLayerAlt(image) };
       }));

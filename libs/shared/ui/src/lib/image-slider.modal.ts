@@ -2,7 +2,7 @@ import { Component, HostListener, computed, effect, inject, input, linkedSignal,
 import { IonButton, IonContent, IonIcon, ModalController } from '@ionic/angular';
 
 import { ImageConfig, ImageStyle } from '@okr/shared-models';
-import { ENV, IMAGE_REF_RESOLVER, resolveImageUrl } from '@okr/shared-config';
+import { ENV, IMAGE_REF_RESOLVER, displayImageUrl } from '@okr/shared-config';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { buildOverlayText, getImgixUrl, toAbsoluteImageUrl } from '@okr/shared-util-core';
@@ -177,7 +177,7 @@ export class ImageSliderModal {
   // Inline `data:`/`blob:` images (e.g. the diary's private Drive photos, which the browser
   // cannot fetch itself) are not imgix sources at all and go straight to <img>.
   protected imgixUrl = computed(() => {
-    const raw = resolveImageUrl(this.imageRefResolver, this.current()?.url);
+    const raw = displayImageUrl(this.imageRefResolver, this.current()?.url);
     if (raw.startsWith('data:') || raw.startsWith('blob:')) return raw;
     const url = getImgixUrl(raw, 'auto=format,compress,enhance&fit=max&w=2400');
     return toAbsoluteImageUrl(url, this.imgixBaseUrl);
