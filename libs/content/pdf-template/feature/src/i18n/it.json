@@ -388,6 +388,7 @@
     },
     "publish_findings": "Il testo e i campi non corrispondono ancora. L’elenco sopra il testo ti mostra cosa fare.",
     "publish_unchecked": "Non è stato possibile controllare il testo. Riprova, per favore.",
+    "publish_changed": "Il modello è stato modificato nel frattempo e non è ancora pubblicato. Pubblicalo di nuovo, per favore.",
     "publish_unused": "Questi campi non compaiono nel testo: {names}.",
     "publish_anyway": "Vuoi pubblicare comunque il modello?"
   },

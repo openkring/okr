@@ -4,7 +4,7 @@ import { CdkScrollable } from '@angular/cdk/scrolling';
 import { Component, computed, inject, input, output } from '@angular/core';
 import { AlertController, IonButton, IonChip, IonIcon, IonItem, IonLabel, ModalController } from '@ionic/angular';
 
-import { newTemplateField, RESERVED_FIELD_KEYS, TEMPLATE_FIELD_TYPES, withFieldOrder } from '@okr/content-pdf-template-util';
+import { alertText, newTemplateField, RESERVED_FIELD_KEYS, TEMPLATE_FIELD_TYPES, withFieldOrder } from '@okr/content-pdf-template-util';
 import { FieldConfigModal, FieldTypeDef, FieldTypeLibrary } from '@okr/forms-ui';
 import {
   conditionalBlockMembers, conditionOpLabels, describeRule, fieldsReferencing, findRuleIssues, FORM_I18N_KEYS, FormI18n,
@@ -15,7 +15,6 @@ import { I18nService } from '@okr/shared-i18n';
 import { Field } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { confirm } from '@okr/shared-util-angular';
-import { fill } from '@okr/shared-util-core';
 
 /** The form fields of a template: the library on the left, the fields in their order on the right. */
 @Component({
@@ -161,7 +160,7 @@ export class TemplateFields {
     const dependents = fieldsReferencing(this.fields(), field.id);
     if (dependents.length > 0) {
       const names = dependents.map((f) => f.label || f.key).join(', ');
-      const isConfirmed = await confirm(this.alertController, fill(this.i18n.field_remove_confirm(), { fields: names }),
+      const isConfirmed = await confirm(this.alertController, alertText(this.i18n.field_remove_confirm(), { fields: names }),
         this.i18n.field_remove(), this.i18n.cancel(), true);
       if (!isConfirmed) return;
     }

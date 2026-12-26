@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Field, FieldType } from '@okr/shared-models';
 import { checkAnswers } from './template-answers.util';
 import {
-  canCreateField, groupFindings, newTemplateField, placeholderOptions, previewPayload, publishWarnings, renameInTexts, withFieldOrder,
+  alertText, canCreateField, groupFindings, newTemplateField, placeholderOptions, previewPayload, publishWarnings, renameInTexts, withFieldOrder,
 } from './template-editor.util';
 import { checkTemplateFields, standardPlaceholders, TEMPLATE_FIELD_TYPES } from './template-fields.util';
 
@@ -88,6 +88,20 @@ describe('publishWarnings', () => {
 
   it('is empty without warnings', () => {
     expect(publishWarnings([], fields, texts)).toBe('');
+  });
+
+  it('escapes the labels: an alert renders its text as HTML', () => {
+    const marked = [field('a', 'text', { label: '<img src=x onerror=alert(1)> & Co' })];
+    expect(publishWarnings([{ kind: 'unused', name: 'a' }], marked, texts))
+      .toBe('Nicht im Text: &lt;img src=x onerror=alert(1)&gt; &amp; Co.');
+    expect(publishWarnings([{ kind: 'unused', name: '<b>x</b>' }], [], texts)).toBe('Nicht im Text: &lt;b&gt;x&lt;/b&gt;.');
+  });
+});
+
+describe('alertText', () => {
+  it('escapes what is filled in, not the text itself', () => {
+    expect(alertText('Heisst «{to}» statt «{from}».<br>', { from: '<b>a</b>', to: 'b"' }))
+      .toBe('Heisst «b&quot;» statt «&lt;b&gt;a&lt;/b&gt;».<br>');
   });
 });
 

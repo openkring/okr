@@ -388,6 +388,7 @@
     },
     "publish_findings": "Text und Felder passen noch nicht zusammen. Die Liste über dem Text zeigt dir, was zu tun ist.",
     "publish_unchecked": "Der Text konnte nicht geprüft werden. Versuche es bitte noch einmal.",
+    "publish_changed": "Die Vorlage wurde inzwischen geändert und ist noch nicht veröffentlicht. Bitte veröffentliche sie noch einmal.",
     "publish_unused": "Diese Felder kommen im Text nicht vor: {names}.",
     "publish_anyway": "Möchtest du die Vorlage trotzdem veröffentlichen?"
   },

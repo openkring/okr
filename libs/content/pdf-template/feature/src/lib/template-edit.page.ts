@@ -19,8 +19,8 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { ChangeConfirmation, ChangeConfirmationI18n } from '@okr/shared-ui';
 import { fill, MAIL_LAYOUT_WIDTH, MAIL_WIDE_LAYOUT_WIDTH, mailLayoutWidth, safeStructuredClone, SYSTEM_TENANT, withFrameZoomGuard } from '@okr/shared-util-core';
 import {
-  checkTemplateFields, emailPublishProblem, footerChoices, hasTextHalf, HbsParse, insertAt, isBlocking, newTemplateField, newTemplateVersion, prettifyJson, previewPayload, renameInTexts,
-  starterEmailLayoutVersion, starterFooterVersion, TemplateFinding, withFieldOrder,
+  checkTemplateFields, DRAFT_CONTENT, emailPublishProblem, footerChoices, hasTextHalf, HbsParse, insertAt, isSameDraft, newTemplateField, newTemplateVersion, passesFieldCheck, prettifyJson, previewPayload, renameInTexts,
+  runPublish, starterEmailLayoutVersion, starterFooterVersion, TemplateFinding, withFieldOrder,
 } from '@okr/content-pdf-template-util';
 import { TemplateService } from '@okr/content-pdf-template-data-access';
 
@@ -107,7 +107,7 @@ type EditorTab = 'metadata' | 'fields' | 'html' | 'css' | 'text' | 'preview';
 
       <ion-segment [value]="activeTab()" (ionChange)="onTabChange($any($event.detail.value))">
         <ion-segment-button value="metadata"><ion-label>{{ store.i18n.tab_metadata() }}</ion-label></ion-segment-button>
-        @if(isContract()) {
+        @if(hasFieldsTab()) {
           <ion-segment-button value="fields"><ion-label>{{ store.i18n.tab_fields() }}</ion-label></ion-segment-button>
         }
         <ion-segment-button value="html"><ion-label>{{ store.i18n.tab_html() }}</ion-label></ion-segment-button>
@@ -261,7 +261,7 @@ type EditorTab = 'metadata' | 'fields' | 'html' | 'css' | 'text' | 'preview';
       }
 
       @if(activeTab() === 'html') {
-        @if(!readOnly() && (isContract() || fields().length > 0)) {
+        @if(!readOnly() && hasFieldsTab()) {
           <ion-button class="insert-field" fill="outline" size="small" (click)="insertField(htmlEditor)">
             <ion-icon src="{{ 'add' | svgIcon }}" slot="start" />
             {{ store.i18n.insert_field() }}
@@ -343,6 +343,8 @@ export class TemplateEditPage implements OnDestroy {
   // user leaves without ever saving
   private readonly isNew = signal(false);
   private savedOnce = false;
+  /** the last or running write of the draft */
+  private lastWrite: Promise<TemplateVersionModel | undefined> = Promise.resolve(undefined);
   // tracks unsaved edits; drives the change-confirmation banner (no save button)
   protected readonly dirty = signal(false);
   protected readonly showConfirmation = computed(() => this.dirty() && !this.readOnly());
@@ -438,9 +440,10 @@ export class TemplateEditPage implements OnDestroy {
     const tmpl = this.template();
     return tmpl !== undefined && hasTextHalf(tmpl);
   });
-  /** Only a contract has form fields to edit. Fields kept from before a change of category are still checked. */
+  /** Only a contract starts with form fields. Fields kept from before a change of category can still be edited. */
   protected readonly isContract = computed(() => !this.isTextTemplate() && this.template()?.category === 'contract');
   protected readonly fields = computed(() => this.editorVersion().fields ?? []);
+  protected readonly hasFieldsTab = computed(() => this.isContract() || this.fields().length > 0);
   protected readonly findings = signal<TemplateFinding[]>([]);
   /** the last cursor position in the HTML; the end of the text until there is one */
   private htmlSelection = { start: Infinity, end: Infinity };
@@ -504,6 +507,11 @@ export class TemplateEditPage implements OnDestroy {
 
     effect(() => {
       if (this.isEmailLayout()) this.store.loadFooters();
+    });
+
+    // the last field of a version that is no contract is gone, and its tab with it
+    effect(() => {
+      if (this.activeTab() === 'fields' && !this.hasFieldsTab()) this.activeTab.set('html');
     });
 
     // compare text and fields, 300 ms after the last change of either
@@ -605,49 +613,51 @@ export class TemplateEditPage implements OnDestroy {
     this.onHtmlSelect(editor);
   }
 
-  /** Whether text and fields of the version match, or the user accepts what is only a warning. */
-  private async passesFieldCheck(version: TemplateVersionModel): Promise<boolean> {
-    if (!version.fields?.length) return true;
-    const findings = await this.updateFindings(version);
-    if (findings && !findings.some(isBlocking)) return this.store.confirmPublishWarnings(findings, version.fields);
-    if (findings) this.activeTab.set('html');   // the list is above the text
-    await this.store.showPublishProblem(findings ? 'findings' : 'unchecked');
-    return false;
-  }
-
   /**
-   * Persist the metadata + draft version (driven by the change-confirmation banner).
-   * @return false when the draft version could not be written: nothing else is touched and
-   *   the edits stay dirty, so a publish or preview must not go on with it.
+   * Persist the metadata + draft version (driven by the change-confirmation banner). While a save or a publish
+   * runs nothing more is written: what is being checked and published must stay what is stored.
+   * @return exactly the draft that was written; undefined when that failed: nothing else is touched and
+   *   the edits stay dirty, so a preview must not go on with it.
    */
-  protected async save(): Promise<boolean> {
+  protected async save(): Promise<TemplateVersionModel | undefined> {
+    if (this.saving()) return this.lastWrite;
     this.saving.set(true);
     try {
-      const draft = this.draftVersion();
-      if (!await this.store.saveDraft(this.templateKey(), draft)) return false;
-      const tmpl = this.template();
-      if (tmpl) {
-        // Record the active draft on the template so re-editing reuses this version
-        // instead of allocating a new number every save (which orphans drafts).
-        // status/currentVersion belong to publish/discard/rollback, not to the editor: take
-        // them from the live document. The local copy is seeded once, so after a publish it
-        // still said draft/v0, and the next save reset the published template to unpublished.
-        const live = this._templateResource.value();
-        const updated = {
-          ...tmpl,
-          status: live?.status ?? tmpl.status,
-          currentVersion: live?.currentVersion ?? tmpl.currentVersion,
-          draftVersion: draft.version,
-        };
-        this._localTemplate.set(updated);
-        await this.store.updateTemplate(updated);
-      }
-      this.dirty.set(false);
-      this.savedOnce = true;
-      return true;
+      return await this.writeDraft();
     } finally {
       this.saving.set(false);
     }
+  }
+
+  private writeDraft(): Promise<TemplateVersionModel | undefined> {
+    this.lastWrite = this.write(this.draftVersion());
+    return this.lastWrite;
+  }
+
+  private async write(draft: TemplateVersionModel): Promise<TemplateVersionModel | undefined> {
+    if (!await this.store.saveDraft(this.templateKey(), draft)) return undefined;
+    const tmpl = this.template();
+    let updated = tmpl;
+    if (tmpl) {
+      // Record the active draft on the template so re-editing reuses this version
+      // instead of allocating a new number every save (which orphans drafts).
+      // status/currentVersion belong to publish/discard/rollback, not to the editor: take
+      // them from the live document. The local copy is seeded once, so after a publish it
+      // still said draft/v0, and the next save reset the published template to unpublished.
+      const live = this._templateResource.value();
+      updated = {
+        ...tmpl,
+        status: live?.status ?? tmpl.status,
+        currentVersion: live?.currentVersion ?? tmpl.currentVersion,
+        draftVersion: draft.version,
+      };
+      this._localTemplate.set(updated);
+      await this.store.updateTemplate(updated);
+    }
+    // an edit made in the meantime is not stored yet
+    if (this.template() === updated && isSameDraft(draft, this.draftVersion(), DRAFT_CONTENT)) this.dirty.set(false);
+    this.savedOnce = true;
+    return draft;
   }
 
   /**
@@ -676,35 +686,46 @@ export class TemplateEditPage implements OnDestroy {
   }
 
   protected async publish(): Promise<void> {
-    if (!await this.save()) return;
-    const draft = this.draftVersion();
-    const current = this.template();
-    if (current && this.isTextTemplate()) {
-      const problem = emailPublishProblem(current, draft);
-      if (problem) {
-        await this.store.showPublishProblem(problem);
-        return;
+    if (this.saving()) return;
+    this.saving.set(true);   // through the check and the dialogs, so that no second run and no other save starts
+    try {
+      const published = await runPublish<TemplateVersionModel>({
+        save: () => this.writeDraft(),
+        accept: (draft) => this.acceptDraft(draft),
+        askChangelog: (draft) => this.store.askChangelog(draft.version),
+        currentDraft: () => this.draftVersion(),
+        showChanged: () => this.store.showPublishProblem('changed'),
+        publish: (draft, changelog) => this.store.publishVersion(this.templateKey(), draft.version, changelog),
+      });
+      // Mirror publishVersion's pointer write into the local copy, so what the editor shows
+      // (and would save) matches Firestore instead of the pre-publish snapshot.
+      const tmpl = this._localTemplate();
+      if (published && tmpl) {
+        this._localTemplate.set({ ...tmpl, status: 'published', currentVersion: published.version, draftVersion: undefined });
       }
+    } finally {
+      this.saving.set(false);
     }
-    if (!await this.passesFieldCheck(draft)) return;
+  }
+
+  /** Whether the stored draft can be published; tells the user why not. */
+  private async acceptDraft(draft: TemplateVersionModel): Promise<boolean> {
+    const tmpl = this.template();
+    const problem = tmpl && this.isTextTemplate() ? emailPublishProblem(tmpl, draft) : undefined;
+    if (problem) {
+      await this.store.showPublishProblem(problem);
+      return false;
+    }
+    const isAccepted = await passesFieldCheck(draft, {
+      findings: (version) => this.updateFindings(version),
+      confirmWarnings: (findings) => this.store.confirmPublishWarnings(findings, draft.fields ?? []),
+      showProblem: (reason) => {
+        if (reason === 'findings') this.activeTab.set('html');   // the list is above the text
+        return this.store.showPublishProblem(reason);
+      },
+    });
     // a faulty footer would be left out of every mail and page, so the server renders it first
-    if (this.isFooter()) {
-      this.saving.set(true); // keeps the publish button off while the server answers
-      try {
-        if (!await this.store.checkFooter(this.templateKey(), draft.version)) return;
-      } finally {
-        this.saving.set(false);
-      }
-    }
-    const versionNum = draft.version;
-    const published = await this.store.openPublishDialog(this.templateKey(), versionNum);
-    if (!published) return;
-    // Mirror publishVersion's pointer write into the local copy, so what the editor shows
-    // (and would save) matches Firestore instead of the pre-publish snapshot.
-    const tmpl = this._localTemplate();
-    if (tmpl) {
-      this._localTemplate.set({ ...tmpl, status: 'published', currentVersion: versionNum, draftVersion: undefined });
-    }
+    return isAccepted && (!this.isFooter() || this.store.checkFooter(this.templateKey(), draft.version));
   }
 
   /** Switch tabs; generating the preview automatically when the preview tab opens. */

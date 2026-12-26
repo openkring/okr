@@ -14,3 +14,4 @@ export * from './lib/mail-start.util';
 export * from './lib/template-fields.util';
 export * from './lib/template-answers.util';
 export * from './lib/template-editor.util';
+export * from './lib/template-publish.util';

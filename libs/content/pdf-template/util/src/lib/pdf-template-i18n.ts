@@ -87,6 +87,7 @@ export const TEMPLATE_I18N_KEYS = {
   finding_create_field: PFX + 'edit.finding.create_field',
   publish_findings:    PFX + 'edit.publish_findings',
   publish_unchecked:   PFX + 'edit.publish_unchecked',
+  publish_changed:     PFX + 'edit.publish_changed',
   publish_unused:      PFX + 'edit.publish_unused',
   publish_anyway:      PFX + 'edit.publish_anyway',
   subject_label:       PFX + 'edit.subject_label',

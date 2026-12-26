@@ -388,6 +388,7 @@
     },
     "publish_findings": "Le texte et les champs ne correspondent pas encore. La liste au-dessus du texte te montre ce qu’il faut faire.",
     "publish_unchecked": "Le texte n’a pas pu être vérifié. Réessaie, s’il te plaît.",
+    "publish_changed": "Le modèle a été modifié entre-temps et n’est pas encore publié. Publie-le encore une fois, s’il te plaît.",
     "publish_unused": "Ces champs n’apparaissent pas dans le texte : {names}.",
     "publish_anyway": "Veux-tu quand même publier le modèle ?"
   },

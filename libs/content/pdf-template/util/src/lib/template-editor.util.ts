@@ -3,7 +3,7 @@
 // template-fields.util, `Handlebars.parse` is passed in.
 import { FIELD_KEY_PATTERN, isInputField } from '@okr/forms-util';
 import type { Field, FieldType } from '@okr/shared-models';
-import { fill, getCountryName } from '@okr/shared-util-core';
+import { escapeHtml, fill, getCountryName } from '@okr/shared-util-core';
 import { exampleAnswers, printAnswers } from './template-answers.util';
 import {
   isBlocking, renamePlaceholder, RESERVED_FIELD_KEYS, standardPlaceholders,
@@ -98,13 +98,18 @@ export function groupFindings(findings: TemplateFinding[], fields: Field[]): Fin
   return [...rows.values()].sort((a, b) => Number(b.isBlocking) - Number(a.isBlocking));
 }
 
-/** One text for all findings that do not block publishing; empty without any. */
+/** Fills content of a template into the text of an alert, which the apps render as HTML. */
+export function alertText(text: string, params: Record<string, string>): string {
+  return fill(text, Object.fromEntries(Object.entries(params).map(([name, value]) => [name, escapeHtml(value)])));
+}
+
+/** One text for an alert, for all findings that do not block publishing; empty without any. */
 export function publishWarnings(
   findings: TemplateFinding[], fields: Field[], texts: { unused: string; noSignatures: string },
 ): string {
   const names = findings.flatMap((finding) => finding.kind === 'unused' ? [labelOf(finding.name, fields)] : []);
   return [
-    names.length > 0 ? fill(texts.unused, { names: names.join(', ') }) : '',
+    names.length > 0 ? alertText(texts.unused, { names: names.join(', ') }) : '',
     findings.some((finding) => finding.kind === 'noSignatures') ? texts.noSignatures : '',
   ].filter((text) => text !== '').join(' ');
 }

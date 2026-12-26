@@ -388,6 +388,7 @@
     },
     "publish_findings": "The text and the fields do not match yet. The list above the text shows you what to do.",
     "publish_unchecked": "The text could not be checked. Please try again.",
+    "publish_changed": "The template has been changed in the meantime and is not published yet. Please publish it again.",
     "publish_unused": "These fields are not used in the text: {names}.",
     "publish_anyway": "Do you want to publish the template anyway?"
   },

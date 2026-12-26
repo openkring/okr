@@ -13,19 +13,19 @@ import {
 } from '@okr/content-pdf-template-data-access';
 import { EmailComposerModal } from '@okr/content-pdf-template-ui';
 import {
-  CONTRACT_TYPE_I18N_KEYS, emailCopyKey, emailPublishProblem, EmailPublishProblem, footerDeleteQuestion, footerFaultLine, FooterFaultReason, footerFaultReason, isTemplateFault, layoutsWithFooter, newEmailLayout, newEmailLayoutKey, newFooter, newFooterKey, newTemplate,
+  alertText, CONTRACT_TYPE_I18N_KEYS, emailCopyKey, emailPublishProblem, EmailPublishProblem, FieldCheckProblem, footerDeleteQuestion, footerFaultLine, FooterFaultReason, footerFaultReason, isTemplateFault, layoutsWithFooter, newEmailLayout, newEmailLayoutKey, newFooter, newFooterKey, newTemplate,
   newTemplateVersion, placeholderOptions, publishWarnings, TEMPLATE_I18N_KEYS, TemplateFinding, TemplateI18n, templateKindOf,
 } from '@okr/content-pdf-template-util';
 export type { TemplateI18n };
 
 import { confirm, createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
-import { fill, nameMatches, SYSTEM_TENANT } from '@okr/shared-util-core';
+import { nameMatches, SYSTEM_TENANT } from '@okr/shared-util-core';
 
 /** Which kind of template the list shows: PDF documents, email layouts and texts, or footers. */
 export type TemplateListKind = 'pdf' | 'email' | 'footer';
 
-/** Why a template cannot be published: `findings` and `unchecked` come from the check of its form fields. */
-export type TemplatePublishProblem = EmailPublishProblem | 'findings' | 'unchecked';
+/** Why a template cannot be published; `changed` is an edit made while it was being published. */
+export type TemplatePublishProblem = EmailPublishProblem | FieldCheckProblem | 'changed';
 
 interface TemplateState {
   searchTerm: string;
@@ -270,7 +270,8 @@ export const TemplateStore = signalStore(
       }
     },
 
-    async openPublishDialog(templateKey: string, versionNum: number): Promise<boolean> {
+    /** Asks for the note on the changes; `undefined` when cancelled. */
+    async askChangelog(versionNum: number): Promise<string | undefined> {
       // Lazy import: keeps the modal out of the store's static import graph
       const { TemplatePublishModal } = await import('@okr/content-pdf-template-ui');
       const modal = await store.modalController.create({
@@ -279,11 +280,13 @@ export const TemplateStore = signalStore(
       });
       await modal.present();
       const { data, role } = await modal.onWillDismiss<{ changelog: string }>();
-      if (role !== 'confirm' || !data?.changelog) return false;
+      return role === 'confirm' ? data?.changelog || undefined : undefined;
+    },
 
+    async publishVersion(templateKey: string, versionNum: number, changelog: string): Promise<boolean> {
       try {
         await store.templateService.publishVersion(
-          templateKey, versionNum, data.changelog, store.currentUser()
+          templateKey, versionNum, changelog, store.currentUser()
         );
         const toast = await store.toastController.create({
           message:  store.i18n.publish_conf(),
@@ -381,6 +384,7 @@ export const TemplateStore = signalStore(
         no_footer_chosen: store.i18n.publish_no_footer_chosen,
         findings:   store.i18n.publish_findings,
         unchecked:  store.i18n.publish_unchecked,
+        changed:    store.i18n.publish_changed,
       }[problem]();
       const toast = await store.toastController.create({ message, duration: 4000, color: 'danger' });
       await toast.present();
@@ -397,7 +401,7 @@ export const TemplateStore = signalStore(
     },
 
     async confirmRenamePlaceholders(from: string, to: string): Promise<boolean> {
-      return confirm(store.alertController, fill(store.i18n.rename_placeholders(), { from, to }), store.i18n.ok(), store.i18n.cancel(), true);
+      return confirm(store.alertController, alertText(store.i18n.rename_placeholders(), { from, to }), store.i18n.ok(), store.i18n.cancel(), true);
     },
 
     /** Offers the fields and the standard values; returns the text to insert, undefined when cancelled. */

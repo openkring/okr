@@ -388,6 +388,7 @@
     },
     "publish_findings": "El texto y los campos todavía no coinciden. La lista encima del texto te muestra qué hay que hacer.",
     "publish_unchecked": "No se pudo comprobar el texto. Inténtalo de nuevo, por favor.",
+    "publish_changed": "La plantilla se ha modificado entretanto y todavía no está publicada. Publícala de nuevo, por favor.",
     "publish_unused": "Estos campos no aparecen en el texto: {names}.",
     "publish_anyway": "¿Quieres publicar la plantilla de todos modos?"
   },
