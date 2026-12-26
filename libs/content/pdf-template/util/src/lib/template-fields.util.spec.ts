@@ -56,7 +56,6 @@ describe('checkTemplateFields: blocks', () => {
     expect(kinds('{{#each signatures}}{{pattern}}{{../honorar}}{{@index}}{{/each}}')).toEqual([]);
     expect(kinds('{{#each signatures}}{{honorar}}{{/each}}')).toEqual([['unknown', 'honorar']]);
     expect(kinds('{{#each signatures}}{{else}}{{honorar}}{{/each}}')).toEqual([]);
-    expect(kinds('{{#signatures}}{{name}}{{honorar}}{{/signatures}}')).toEqual([['unknown', 'honorar']]);
     expect(kinds('{{signatures.length}}{{signatures.[0].name}}{{signatures.0.nme}}')).toEqual([['unknown', 'signatures.0.nme']]);
   });
 
@@ -74,13 +73,11 @@ describe('checkTemplateFields: blocks', () => {
     expect(kinds('{{#if mitSpesen}}x{{else}}{{foo}}{{/if}}')).toEqual([['unknown', 'foo']]);
     expect(kinds('{{#each signatures}}{{#if name}}{{../honorar}}{{/if}}{{/each}}')).toEqual([]);
     expect(kinds('{{#ifEquals honorar 1}}{{honorar}}{{else if foo}}{{kunde}}{{/ifEquals}}')).toEqual([['unknown', 'foo']]);
-    expect(kinds('{{#mitSpesen}}{{honorar}}{{/mitSpesen}}{{^mitSpesen}}{{honorar}}{{/mitSpesen}}')).toEqual([]);
   });
 
   it('checks the arguments of helpers', () => {
     expect(kinds('{{formatAmount honorar}}{{formatAmount honrar}}')).toEqual([['unknown', 'honrar']]);
-    expect(kinds('{{formatAmount (add honorar foo)}}{{formatMoney honorar currency=bar}}')).toEqual([['unknown', 'foo'], ['unknown', 'bar']]);
-    expect(kinds('{{formatBetrag honorar}}')).toEqual([['unknown', 'formatBetrag']]);
+    expect(kinds('{{formatAmount (add honorar foo)}}{{formatMoney honorar bar}}')).toEqual([['unknown', 'foo'], ['unknown', 'bar']]);
   });
 });
 
@@ -93,46 +90,20 @@ describe('checkTemplateFields: raw', () => {
   });
 
   it('reports a value that a helper hands on as HTML, but not assetUrl', () => {
-    expect(kinds('{{{formatIban kunde}}}')).toEqual([['raw', 'kunde']]);
-    expect(kinds('{{{formatIban (lookup recipient "name")}}}')).toEqual([['raw', 'recipient']]);
+    expect(kinds('{{{formatIban kunde}}}{{{formatIban payee.iban}}}')).toEqual([['raw', 'kunde'], ['raw', 'payee.iban']]);
+    expect(kinds('{{{formatIban honrar}}}')).toEqual([['unknown', 'honrar']]);
+    expect(kinds('{{{formatIban (formatReference recipient.name)}}}')).toEqual([['raw', 'recipient.name']]);
     expect(kinds('{{{assetUrl "logo"}}}{{{assetUrl kunde}}}')).toEqual([]);
-  });
-});
-
-describe('checkTemplateFields: raw output of blocks', () => {
-  const env = Handlebars.create();
-  env.registerHelper('formatIban', (value: unknown) => String(value));
-  const print = (html: string) => env.compile(html)({ kunde: '<b>' });
-
-  it.each([
-    ['{{#formatIban kunde}}{{/formatIban}}', 'kunde'],
-    ['{{^formatIban kunde}}{{/formatIban}}', 'kunde'],
-    ['{{#if x}}{{else formatIban kunde}}{{/if}}', 'kunde'],
-    ['{{#formatIban (lookup this "kunde")}}{{/formatIban}}', 'this'],
-    ['{{#formatIban @root.kunde}}{{/formatIban}}', '@root.kunde'],
-    ['{{#lookup this "kunde"}}{{/lookup}}', 'this'],
-  ])('reports %s, which Handlebars prints raw', (html, name) => {
-    expect(print(html)).toBe('<b>');
-    expect(kinds(html).filter(([kind]) => kind === 'raw')).toEqual([['raw', name]]);
-  });
-
-  it.each([
-    '{{#kunde}}{{/kunde}}', '{{^kunde}}{{/kunde}}', '{{#kunde}}{{this}}{{/kunde}}', '{{#if kunde}}{{kunde}}{{/if}}', '{{#unless kunde}}{{/unless}}',
-    '{{#with kunde}}{{this}}{{/with}}', '{{#each signatures}}{{name}}{{/each}}',
-  ])('accepts %s, which prints nothing raw', (html) => {
-    expect(print(html)).not.toContain('<b>');
-    expect(kinds(html)).toEqual([]);
-  });
-
-  it('accepts ifEquals, assetUrl and @data in a block', () => {
-    expect(kinds('{{#ifEquals kunde "x"}}y{{/ifEquals}}{{#assetUrl kunde}}{{/assetUrl}}')).toEqual([]);
-    expect(kinds('{{#each signatures}}{{#add @index 1}}{{/add}}{{/each}}')).toEqual([]);
   });
 
   it('exempts the helper assetUrl, not a block parameter of that name', () => {
-    expect(env.compile('{{#with kunde as |assetUrl|}}{{{assetUrl}}}{{/with}}')({ kunde: '<b>' })).toBe('<b>');
-    expect(kinds('{{#with kunde as |assetUrl|}}{{{assetUrl}}}{{/with}}')).toEqual([['raw', 'assetUrl']]);
-    expect(kinds('{{{assetUrl "logo"}}}')).toEqual([]);
+    const html = '{{#with kunde as |assetUrl|}}{{{assetUrl}}}{{/with}}';
+    expect(Handlebars.compile(html)({ kunde: '<b>' })).toBe('<b>');
+    expect(kinds(html)).toEqual([['raw', 'assetUrl']]);
+  });
+
+  it('does not report loop variables', () => {
+    expect(kinds('{{#each signatures}}{{{@index}}}{{/each}}{{{@root.honorar}}}')).toEqual([['raw', '@root.honorar']]);
   });
 });
 
@@ -141,7 +112,7 @@ describe('checkTemplateFields: partials', () => {
     expect(kinds('{{> kopf}}', { kopf: '{{foo}}' })).toEqual([['unknown', 'foo']]);
     expect(kinds('{{#each signatures}}{{> zeile}}{{/each}}', { zeile: '{{pattern}}' })).toEqual([]);
     expect(kinds('{{> adresse recipient}}{{> adresse sender}}', { adresse: '{{street}}{{honorar}}' })).toEqual([['unknown', 'honorar']]);
-    expect(kinds('{{> kopf titel=kunde}}', { kopf: '{{titel}}{{honorar}}' })).toEqual([]);
+    expect(kinds('{{> name}}{{#each signatures}}{{> name}}{{/each}}', { name: '{{name}}' })).toEqual([['unknown', 'name']]);
     expect(kinds('{{#each signatures}}{{> zeile}}{{/each}}', { zeile: '{{../honorar}}' })).toEqual([['unknown', '../honorar']]);
   });
 
@@ -150,62 +121,103 @@ describe('checkTemplateFields: partials', () => {
     expect(kinds('', { zeile: '{{pattern}}', liste: '{{#each signatures}}{{> zeile}}{{/each}}' })).toEqual([]);
   });
 
-  it('stops when partials call each other', () => {
-    expect(kinds('{{> a}}', { a: '{{> b}}{{foo}}', b: '{{> a}}' })).toEqual([['unknown', 'foo']]);
-    expect(kinds('{{> a}}', { a: '{{> a x=this}}{{foo}}' })).toEqual([['unknown', 'foo']]);
-    expect(kinds('', { a: '{{> a}}{{foo}}' })).toEqual([['unknown', 'foo']]);
-  });
-
-  it('checks inline partials that nobody calls, where they are written', () => {
-    expect(kinds('{{#*inline "z"}}{{foo}}{{{kunde}}}{{/inline}}')).toEqual([['unknown', 'foo'], ['raw', 'kunde']]);
-    expect(kinds('{{#each signatures}}{{#*inline "z"}}{{pattern}}{{../honorar}}{{/inline}}{{/each}}')).toEqual([]);
-    expect(kinds('', { k: '{{#*inline "z"}}{{foo}}{{/inline}}' })).toEqual([['unknown', 'foo']]);
-  });
-
-  it('checks a partial that only an uncalled inline partial calls in the place of that call', () => {
-    const list = '{{#*inline "liste"}}{{#each signatures}}{{> zeile}}{{/each}}{{/inline}}';
-    expect(kinds('{{#*inline "zeile"}}{{pattern}}{{/inline}}' + list)).toEqual([]);
-    expect(kinds(list, { zeile: '{{pattern}}' })).toEqual([]);
-  });
-
-  it('understands inline partials', () => {
-    expect(kinds('{{#*inline "z"}}{{pattern}}{{/inline}}{{#each signatures}}{{> z}}{{/each}}')).toEqual([]);
-    expect(kinds('{{#> rahmen}}{{foo}}{{/rahmen}}', { rahmen: '<b>{{> @partial-block}}</b>' })).toEqual([['unknown', 'foo']]);
-  });
 });
 
-describe('checkTemplateFields: missing partials', () => {
-  const check = (html: string, partials: Record<string, string> = {}) => checkTemplateFields({ html: html + sig, partials, fields }, parse);
-  const missing = (html: string, partials: Record<string, string> = {}) => check(html, partials).filter((f) => f.kind === 'compile');
+describe('checkTemplateFields: what a template must not use', () => {
+  const partials = { a: '{{honorar}}', r: '{{#each signatures}}x{{/each}}' };
+  /** the messages of the blocking findings that are neither `unknown` nor `raw` */
+  const blocked = (html: string, own: Record<string, string> = partials) =>
+    checkTemplateFields({ html: html + sig, partials: own, fields }, parse).flatMap((f) => (f.kind === 'compile' ? [f.message] : []));
 
-  it('reports a call to a partial that does not exist, and gives no warnings', () => {
-    const result = check('<p>\n{{> fuss}}');
-    expect(result).toEqual([{ kind: 'compile', message: expect.stringContaining('fuss'), line: 2 }]);
-    expect(isBlocking(result[0])).toBe(true);
+  it.each([
+    // partials
+    ['{{#> r}}[{{honorar}}]{{/r}}', 'r'],
+    ['{{#> r recipient}}{{street}}{{/r}}', 'r'],
+    ['{{#> fehlt recipient}}{{street}}{{/fehlt}}', 'fehlt'],
+    ['{{#> r}}{{#*inline "body"}}x{{/inline}}{{/r}}', 'r'],
+    ['{{#*inline "z"}}x{{/inline}}', 'inline'],
+    ['{{* foo}}', 'foo'],
+    ['{{#*foo}}x{{/foo}}', 'foo'],
+    ['{{> @partial-block}}', '@partial-block'],
+    ['{{> (formatIban kunde)}}', 'partial'],
+    ['{{> a honorar kunde}}', 'a'],
+    ['{{> a titel=kunde}}', 'a'],
+    ['{{> fehlt}}', 'fehlt'],
+    // helpers that are not offered, and names that are no helper
+    ['{{lookup this "honrar"}}', 'lookup'],
+    ['{{lookup recipient "nme"}}', 'lookup'],
+    ['{{#if (lookup this "honorar")}}x{{/if}}', 'lookup'],
+    ['{{#lookup this "kunde"}}{{/lookup}}', 'lookup'],
+    ['{{log honorar}}', 'log'],
+    ['{{helperMissing honorar}}', 'helperMissing'],
+    ['{{blockHelperMissing honorar}}', 'blockHelperMissing'],
+    ['{{formatBetrag honorar}}', 'formatBetrag'],
+    ['{{honorar kunde}}', 'honorar'],
+    ['{{#honorar kunde}}x{{/honorar}}', 'honorar'],
+    ['{{#if (honorar)}}x{{/if}}', 'honorar'],
+    ['{{./formatIban kunde}}', './formatIban'],
+    ['{{#each signatures as |s|}}{{s honorar}}{{/each}}', 's'],
+    // block and inline mixed up
+    ['{{if honorar}}', 'if'],
+    ['{{unless honorar}}', 'unless'],
+    ['{{each signatures}}', 'each'],
+    ['{{with recipient}}', 'with'],
+    ['{{ifEquals honorar 1}}', 'ifEquals'],
+    ['{{#if (ifEquals honorar 1)}}x{{/if}}', 'ifEquals'],
+    ['{{#formatIban kunde}}{{/formatIban}}', 'formatIban'],
+    ['{{^formatIban kunde}}{{/formatIban}}', 'formatIban'],
+    ['{{#if honorar}}{{else formatIban kunde}}{{/if}}', 'formatIban'],
+    ['{{#kunde}}x{{/kunde}}', 'kunde'],
+    ['{{^mitSpesen}}x{{/mitSpesen}}', 'mitSpesen'],
+    ['{{#signatures}}{{name}}{{/signatures}}', 'signatures'],
+    // number of arguments and of block parameters
+    ['{{#if}}x{{/if}}', 'if'],
+    ['{{#if honorar kunde}}x{{/if}}', 'if'],
+    ['{{#with}}{{name}}{{/with}}', 'with'],
+    ['{{#each}}{{name}}{{/each}}', 'each'],
+    ['{{#ifEquals honorar}}x{{/ifEquals}}', 'ifEquals'],
+    ['{{formatMoney honorar}}', 'formatMoney'],
+    ['{{formatDate contract.startDate}}', 'formatDate'],
+    ['{{add honorar}}', 'add'],
+    ['{{formatIban}}', 'formatIban'],
+    ['{{#if honorar as |x|}}{{x}}{{/if}}', 'if'],
+    ['{{#with recipient as |x y|}}{{y}}{{/with}}', 'with'],
+    ['{{^with recipient as |x|}}{{x}}{{/with}}', 'with'],
+    // a value with parts, printed as text
+    ['{{recipient}}', 'recipient'],
+    ['{{{recipient}}}', 'recipient'],
+    ['{{payee}}', 'payee'],
+    ['{{signatures}}', 'signatures'],
+    ['{{this}}', 'this'],
+    ['{{#each signatures}}{{this}}{{/each}}', 'this'],
+    ['{{formatIban recipient}}', 'recipient'],
+  ])('blocks %s and names %s', (html, name) => {
+    const messages = blocked(html);
+    expect(messages).toHaveLength(1);
+    expect(messages[0].split(' ')).toContain(name);
+    // nothing else is said about the blocked construct
+    expect(kinds(html, partials)).toHaveLength(1);
   });
 
-  it('reports it when another partial makes the call', () => {
-    expect(missing('{{> kopf}}', { kopf: '{{> fuss}}' })).toEqual([{ kind: 'compile', message: expect.stringContaining('fuss') }]);
+  it('gives the line, and no warnings', () => {
+    expect(checkTemplateFields({ html: '<p>\n{{> fuss}}', fields }, parse))
+      .toEqual([{ kind: 'compile', message: expect.stringContaining('fuss'), line: 2 }]);
   });
 
-  it('accepts a partial block, which prints its fallback', () => {
-    expect(missing('{{#> fuss}}{{honorar}}{{/fuss}}')).toEqual([]);
+  it('blocks a partial that reaches itself, whatever stands around the call', () => {
+    expect(blocked('{{> a}}', { a: '{{> a}}' })).toEqual([expect.stringContaining('a')]);
+    expect(blocked('', { a: '{{#if honorar}}{{> a}}{{/if}}' })).toHaveLength(1);
+    expect(blocked('{{> a}}', { a: '{{> b}}', b: '{{#each signatures}}{{> a}}{{/each}}' })).toHaveLength(2);
+    expect(blocked('{{> a}}', { a: '{{> b}}', b: '{{> b}}' })).toEqual([expect.stringContaining('partial b ')]);
   });
 
-  it('accepts @partial-block', () => {
-    expect(missing('{{#> rahmen}}x{{/rahmen}}', { rahmen: '<b>{{> @partial-block}}</b>' })).toEqual([]);
+  it('checks partials too', () => {
+    expect(blocked('{{> k}}', { k: '{{> fuss}}' })).toEqual([expect.stringContaining('fuss')]);
+    expect(blocked('', { k: '{{log honorar}}' })).toEqual([expect.stringContaining('log')]);
   });
 
-  it('accepts inline partials, also in the partial that is called', () => {
-    expect(missing('{{#*inline "z"}}x{{/inline}}{{> z}}')).toEqual([]);
-    expect(missing('{{#> rahmen}}{{#*inline "z"}}x{{/inline}}{{/rahmen}}', { rahmen: '{{> z}}' })).toEqual([]);
-  });
-
-  it('reports a name that is only known when the document is made', () => {
-    const result = check('\n{{> (lookup recipient "name")}}');
-    expect(result).toEqual([{ kind: 'compile', message: expect.stringContaining('partial'), line: 2 }]);
-    expect(missing('{{#> (lookup recipient "name")}}x{{/undefined}}')).toHaveLength(1);
-    expect(missing('{{> kopf}}', { kopf: '{{> (lookup recipient "name")}}' })).toHaveLength(1);
+  it('does not call a partial missing that only does not compile', () => {
+    expect(blocked('{{> k}}', { k: '{{#if}' })).toEqual([expect.stringMatching(/^k: /)]);
   });
 });
 
@@ -231,7 +243,7 @@ describe('checkTemplateFields: whole text', () => {
   it('counts conditions, arguments and partials as use', () => {
     expect(unused('{{#if mitSpesen}}{{formatAmount honorar}}{{/if}}{{> k}}', { k: '{{kunde}}' })).toEqual([]);
     expect(unused('{{#each signatures}}{{honorar}}{{../kunde}}{{/each}}{{!-- mitSpesen --}}')).toEqual(['honorar', 'mitSpesen']);
-    expect(unused('{{> k x=1}}', { k: '{{honorar}}{{kunde}}{{mitSpesen}}' })).toEqual([]);
+    expect(unused('{{> k this}}', { k: '{{honorar}}{{kunde}}{{mitSpesen}}' })).toEqual([]);
   });
 
   it('never calls a display field unused', () => {
@@ -264,6 +276,11 @@ describe('renamePlaceholder', () => {
   it('renames the closing tag of a block', () => {
     expect(rename('{{#honorar}}x{{/honorar}}{{^honorar}}y{{/honorar}}')).toBe('{{#betrag}}x{{/betrag}}{{^betrag}}y{{/betrag}}');
     expect(rename('{{#honorar}}x{{else}}y{{~/ honorar ~}}')).toBe('{{#betrag}}x{{else}}y{{~/ betrag ~}}');
+  });
+
+  it('renames inside forms that the check blocks', () => {
+    expect(rename('{{lookup honorar "x"}}{{#> r honorar}}{{honorar}}{{/r}}{{> r x=honorar}}{{#*inline "z"}}{{honorar}}{{/inline}}{{#formatIban honorar}}{{honorar}}{{/formatIban}}{{* foo honorar}}'))
+      .toBe('{{lookup betrag "x"}}{{#> r betrag}}{{betrag}}{{/r}}{{> r x=betrag}}{{#*inline "z"}}{{betrag}}{{/inline}}{{#formatIban betrag}}{{betrag}}{{/formatIban}}{{* foo betrag}}');
   });
 
   it('leaves other names of the same spelling alone', () => {

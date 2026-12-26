@@ -1,27 +1,103 @@
 // apps/functions/src/pdf/handlebars-helpers.spec.ts
 import Handlebars from 'handlebars';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { checkTemplateFields, RESERVED_FIELD_KEYS } from '@okr/content-pdf-template-util';
 import { FIELD_KEY_PATTERN } from '@okr/forms-util';
 import type { Field } from '@okr/shared-models';
 import { registerHelpers } from './handlebars-helpers';
 
+beforeAll(() => registerHelpers());
+
 describe('registerHelpers', () => {
   // A helper wins over a field of the same name, so the field would never print (spec 1.246).
-  // A new helper belongs in HELPER_NAMES of template-fields.util.ts.
-  it('registers no helper whose name is free as a field key', async () => {
-    await registerHelpers();
+  // A new helper belongs in HELPERS of template-walker.util.ts.
+  it('registers no helper whose name is free as a field key', () => {
     const names = Object.keys(Handlebars.helpers).filter((name) => FIELD_KEY_PATTERN.test(name));
     expect(names).toContain('formatMoney');
     expect(names.filter((name) => !RESERVED_FIELD_KEYS.includes(name))).toEqual([]);
   });
+});
 
-  // Handlebars does not escape what a block helper returns, so the template check must report these forms.
-  it.each(['formatIban', 'formatReference', 'formatDate'])('%s prints its value raw as a block, and the check reports it', async (helper) => {
-    await registerHelpers();
-    const html = `{{#${helper} kunde}}{{/${helper}}}`;
-    expect(Handlebars.compile(html)({ kunde: '<b>' })).toBe('<b>');
-    const fields = [{ id: 'k', key: 'kunde', type: 'text', label: 'Kunde', required: false, width: 'full', order: 0 }] as Field[];
-    expect(checkTemplateFields({ html, fields }, Handlebars.parse)).toContainEqual({ kind: 'raw', name: 'kunde', line: 1 });
+// The check allows a small part of Handlebars. These specs hold it against the real thing.
+describe('checkTemplateFields against Handlebars', () => {
+  const field = (key: string, type: Field['type']) => ({ id: key, key, type, label: key, required: false, width: 'full', order: 0 }) as Field;
+  const fields = [field('honorar', 'number'), field('mitSpesen', 'checkbox'), field('kunde', 'person')];
+  const partials = { kopf: '<{{kunde}}>', name: '<{{name}}>' };
+  const data = {
+    honorar: 1200, mitSpesen: true, kunde: 'K&M', recipient: { name: 'Rita', isOrg: false }, contract: { startDate: '2026-12-31' },
+    signatures: [{ name: 'A', side: 'ours' }, { name: 'B', side: 'theirs' }],
+  };
+  let env: typeof Handlebars;
+
+  beforeAll(() => {
+    env = Handlebars.create();
+    env.registerHelper(Handlebars.helpers);
+    env.registerHelper('assetUrl', (key: string) => `https://x/${key}?a&b`);
+    // registered by a later step of spec 1.246; until then a stand-in, so that the form is covered
+    if (!env.helpers['formatAmount']) env.registerHelper('formatAmount', (value: unknown) => Number(value).toFixed(2));
+    env.registerPartial(partials);
+  });
+
+  const check = (html: string) => {
+    // a partial nobody calls would be checked at the top level
+    const called = Object.fromEntries(Object.entries(partials).filter(([name]) => html.includes(`{{> ${name}`)));
+    return checkTemplateFields({ html, partials: called, fields }, Handlebars.parse).filter((f) => f.kind !== 'unused' && f.kind !== 'noSignatures');
+  };
+  const render = (html: string) => env.compile(html)(data);
+
+  it.each([
+    ['a {{! x }}{{!-- y --}}\\{{honorar}}', 'a {{honorar}}'],
+    ['{{honorar}} {{kunde}} {{recipient.name}}', '1200 K&amp;M Rita'],
+    ['{{this.honorar}} {{./honorar}} {{@root.honorar}} {{signatures.length}} {{signatures.[1].name}}', '1200 1200 1200 2 B'],
+    ['{{#each signatures}}{{@index}}{{@key}}{{@first}}{{@last}}{{name}}{{../honorar}} {{/each}}', '00truefalseA1200 11falsetrueB1200 '],
+    ['{{#each signatures as |s i|}}{{i}}{{s.name}}{{/each}}', '0A1B'],
+    ['{{#each recipient}}{{@key}}={{this}} {{/each}}', 'name=Rita isOrg=false '],
+    ['{{#each signatures}}{{#if name}}{{../honorar}}{{/if}}{{/each}}', '12001200'],
+    ['{{#each signatures}}{{#with ../recipient}}{{name}}{{../name}}{{../../honorar}} {{/with}}{{/each}}', 'RitaA1200 RitaB1200 '],
+    ['{{#with recipient}}{{name}}{{../honorar}}{{else}}x{{/with}}', 'Rita1200'],
+    ['{{#with recipient as |r|}}{{r.name}}{{/with}}{{#with this}}{{honorar}}{{/with}}', 'Rita1200'],
+    ['{{#if recipient.isOrg}}a{{else if mitSpesen}}b{{else}}c{{/if}}', 'b'],
+    ['{{#unless mitSpesen}}a{{else}}b{{/unless}}{{^if mitSpesen}}c{{/if}}', 'b'],
+    ['{{#ifEquals honorar 1200}}a{{else}}b{{/ifEquals}}{{#ifEquals kunde "x"}}a{{else ifEquals honorar 1200}}c{{/ifEquals}}', 'ac'],
+    ['{{#if honorar includeZero=true}}a{{/if}}', 'a'],
+    ['{{formatMoney honorar "CHF"}}', 'CHF 12.00'],
+    ['{{formatDate contract.startDate "de-CH"}}', '31.12.2026'],
+    ['{{formatIban "CH9300762011623852957"}} {{formatReference "1234567"}}', 'CH93 0076 2011 6238 5295 7 12345 67'],
+    ['{{multiply honorar 2}} {{add honorar 1}} {{subtract honorar 1}} {{multiply (add honorar 1) 2}}', '2400.00 1201 1199 2402.00'],
+    ['{{{assetUrl "logo"}}}', 'https://x/logo?a&b'],
+    ['{{> kopf}}{{> kopf}}', '<K&amp;M><K&amp;M>'],
+    ['{{> name recipient}}{{#each signatures}}{{> name}}{{/each}}', '<Rita><A><B>'],
+  ])('allows %s, and it renders', (html, expected) => {
+    expect(check(html)).toEqual([]);
+    expect(render(html).replace(/\u00a0/g, ' ')).toBe(expected);
+  });
+
+  it('allows formatAmount, and it renders', () => {
+    expect(check('{{formatAmount honorar}}')).toEqual([]);
+    expect(render('{{formatAmount honorar}}')).toMatch(/200\.00$/);
+  });
+
+  it.each([
+    '{{#if}}x{{/if}}', '{{#if 1 2}}x{{/if}}', '{{#unless}}x{{/unless}}', '{{#unless 1 2}}x{{/unless}}',
+    '{{#with}}x{{/with}}', '{{#with 1 2}}x{{/with}}', '{{#each}}x{{/each}}', '{{#each signatures 1}}x{{/each}}',
+    '{{#ifEquals 1}}x{{/ifEquals}}', '{{#ifEquals 1 1 1}}x{{/ifEquals}}',
+    '{{if honorar}}', '{{unless honorar}}', '{{each signatures}}', '{{with recipient}}', '{{ifEquals honorar 1}}',
+    '{{#if honorar as |x|}}{{x}}{{/if}}', '{{formatMoney honorar}}', '{{formatDate contract.startDate}}',
+    '{{helperMissing honorar}}', '{{blockHelperMissing honorar}}',
+    '{{honorar kunde}}', '{{formatBetrag honorar}}', '{{* foo}}', '{{#*foo}}x{{/foo}}', '{{> kopf honorar kunde}}', '{{> @partial-block}}', '{{> fehlt}}',
+  ])('blocks %s, which throws', (html) => {
+    expect(() => render(html)).toThrow();
+    expect(check(html)).toMatchObject([{ kind: 'compile' }]);
+  });
+
+  // The wrong number of arguments does not throw here, but prints nonsense or ignores a value.
+  it.each([
+    ['{{formatMoney}}', 'CHF NaN'], ['{{formatDate}}', '[object Object]'], ['{{formatIban}}', '[obj ectO bjec t]'],
+    ['{{formatReference}}', '[obje ctObj ect]'], ['{{multiply honorar}}', 'NaN'], ['{{add honorar}}', 'NaN'], ['{{subtract honorar}}', 'NaN'],
+    ['{{add honorar 1 5}}', '1201'], ['{{recipient}}', '[object Object]'], ['{{signatures}}', '[object Object],[object Object]'],
+    ['{{formatIban recipient}}', '[obj ectO bjec t]'], ['{{#formatIban kunde}}{{/formatIban}}', 'K&M'],
+  ])('blocks %s, which prints %s', (html, printed) => {
+    expect(render(html).replace(/\u00a0/g, ' ')).toBe(printed);
+    expect(check(html)).toMatchObject([{ kind: 'compile' }]);
   });
 });
