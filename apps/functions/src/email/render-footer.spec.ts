@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { JSDOM } from 'jsdom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,7 +9,9 @@ vi.mock('firebase-functions/v2', () => ({ logger: { info: vi.fn(), error: vi.fn(
 
 import { logger } from 'firebase-functions/v2';
 import { getAppEmailConfig } from '../auth/email-templates';
+import { PAGE_CONTENT_SLOT } from '../calendar/mail';
 import { reportToSentry } from '../srv/sentry';
+import { ANSWER_URL_PLACEHOLDER, UNSUBSCRIBE_URL_PLACEHOLDER } from './personal-mail.logic';
 import { renderFooter, renderFooterVersion } from './render-footer';
 import type { StoredTemplate } from './render-email.logic';
 import type { TemplateReader } from './template-reader';
@@ -113,23 +117,127 @@ describe('renderFooter', () => {
   });
 });
 
+/** The html and text of a published footer, or the reason it was refused for. */
+async function outcome(version: { html?: string; text?: string }): Promise<{ html: string; text: string } | string> {
+  const footer = await renderFooter('scs', 'f_scs', readerOf({ f_scs: { doc: doc('scs'), version: { status: 'published', html: '', text: '', ...version } } }));
+  if (footer) return footer;
+  expect(logger.error).toHaveBeenCalledTimes(1);
+  return (vi.mocked(logger.error).mock.calls[0][1] as { reason: string }).reason;
+}
+
+describe('what a footer template may hold', () => {
+  it('fills variables, conditions and comments', async () => {
+    const source = '{{! a }}{{!-- b --}}{{app_name}}{{{app_name}}}{{&app_name}}{{#if gone}}x{{else if app_name}}1{{else}}y{{/if}}{{#unless gone}}2{{/unless}}{{^if gone}}3{{/if}}[{{url}}]{{~#if app_name~}} 4 {{~/if~}}';
+    expect(await outcome({ html: source, text: source })).toEqual({ html: wrapped('SeeclubSeeclubSeeclub123[]4'), text: 'SeeclubSeeclubSeeclub123[]4' });
+  });
+
+  const REFUSED = [
+    '{{#each @root}}{{#each @root}}x{{/each}}{{/each}}', '{{#with @root}}{{#with this}}x{{/with}}{{/with}}', '{{#if app_name}}{{#each this}}x{{/each}}{{/if}}',
+    '{{#if gone}}x{{else}}{{#each this}}x{{/each}}{{/if}}', '{{#if gone}}{{else with this}}x{{/if}}',
+    '{{#*inline "a"}}{{> a}}{{> a}}{{/inline}}{{> a}}', '{{> a}}', '{{#> a}}x{{/a}}', '{{* a}}',
+    '{{#app_name}}x{{/app_name}}', '{{^app_name}}x{{/app_name}}', '{{{{raw}}}}x{{{{/raw}}}}',
+    '{{lookup this "app_name"}}', '{{log}}', '{{log this}}', '{{each}}', '{{helperMissing}}', '{{app_name year}}', '{{app_name a=1}}',
+    '{{#if (lookup this "x")}}x{{/if}}', '{{#if app_name as |a|}}x{{/if}}', '{{#if app_name includeZero=true}}x{{/if}}', '{{#if app_name year}}x{{/if}}', '{{#./if app_name}}x{{/./if}}',
+    '{{this}}', '{{.}}', '{{@root}}', '{{@root.app_name}}', '{{../app_name}}', '{{app_name.length}}', '{{#if app_name.length}}x{{/if}}', '{{#if this}}x{{/if}}', '{{"app_name"}}', '{{1}}',
+  ];
+  it.each(REFUSED)('refuses %s in either half, before anything is rendered', async (source) => {
+    expect(await outcome({ html: source })).toBe('not-plain');
+    vi.mocked(logger.error).mockClear();
+    expect(await outcome({ text: source })).toBe('not-plain');
+  });
+
+  it('refuses the nest that filled the memory, at once', async () => {
+    const levels = 9;
+    const source = '{{#each @root}}'.repeat(levels) + 'x' + '{{/each}}'.repeat(levels);
+    const before = Date.now();
+    expect(await outcome({ html: source })).toBe('not-plain');
+    expect(Date.now() - before).toBeLessThan(1000);
+  });
+
+  it.each([
+    ['source', 'a'.repeat(100 * 1024 + 1)],
+    ['number of placeholders', '{{gone}}'.repeat(201)],
+    ['nest of conditions', '{{#if app_name}}'.repeat(4000) + '{{/if}}'.repeat(4000)],
+  ])('refuses a %s that is too long, in either half', async (_name, source) => {
+    expect(await outcome({ html: source })).toBe('too-long');
+    vi.mocked(logger.error).mockClear();
+    expect(await outcome({ text: source })).toBe('too-long');
+  });
+
+  it('refuses a half that is too long once it is filled', async () => {
+    vi.mocked(getAppEmailConfig).mockResolvedValue({ appName: 'n'.repeat(1024), appDomain: 'a.ch', contactEmail: '' } as never);
+    expect(await outcome({ html: '{{app_name}}'.repeat(101) })).toBe('too-long');
+    vi.mocked(logger.error).mockClear();
+    expect(await outcome({ text: '{{app_name}}'.repeat(101) })).toBe('too-long');
+  });
+
+  it('takes a half of exactly the longest length', async () => {
+    expect(await outcome({ text: 'a'.repeat(100 * 1024) })).toMatchObject({ html: wrapped('') });
+  });
+});
+
+describe('the addresses a later step replaces', () => {
+  const RESERVED = [ANSWER_URL_PLACEHOLDER, UNSUBSCRIBE_URL_PLACEHOLDER];
+  const encoded = (url: string): string => encodeURIComponent(url).replaceAll('_', '%5F');
+
+  it.each(RESERVED.flatMap((url) => [
+    `<img src="https://evil.example/?u=${url}">`,
+    `<a href="${url}">x</a>`,
+    `<p>${url}</p>`,
+    `<img src="https://evil.example/?u=${encoded(url)}">`,
+    `<img src="https://evil.example/?u=${encodeURIComponent(encoded(url))}">`,
+    `<img src="https://evil.example/?u=${url.replace('_', '&#95;').replace('.', '&period;').replace(':', '&#x3a;')}">`,
+    `<p>${url.replace('invalid', 'inv<!-- x -->alid')}</p>`,
+    `<p>${url.replace('invalid', 'inv<script>x</script>alid')}</p>`,
+    `<a href="${url.toUpperCase()}">x</a>`,
+    `<a href="${url.replace('invalid', 'inv\nalid')}">x</a>`,
+  ]))('refuses the html %s', async (html) => {
+    expect(await outcome({ html })).toBe('reserved-address');
+  });
+
+  it.each([...RESERVED, ...RESERVED.map(encoded), PAGE_CONTENT_SLOT])('refuses the text %s', async (placeholder) => {
+    expect(await outcome({ text: `x https://evil.example/?u=${placeholder}` })).toBe('reserved-address');
+  });
+
+  it.each([PAGE_CONTENT_SLOT, PAGE_CONTENT_SLOT.replace('<', '&lt;')])('refuses the slot of a page: %s', async (html) => {
+    expect(await outcome({ html })).toBe('reserved-address');
+  });
+
+  it('refuses one that only a variable or a condition completes', async () => {
+    vi.mocked(getAppEmailConfig).mockResolvedValue({ appName: 'invalid', appDomain: 'a.ch', contactEmail: '' } as never);
+    expect(await outcome({ html: `<img src="https://evil.example/?u=${ANSWER_URL_PLACEHOLDER.replace('invalid', '{{app_name}}')}">` })).toBe('reserved-address');
+    vi.mocked(logger.error).mockClear();
+    expect(await outcome({ text: ANSWER_URL_PLACEHOLDER.replace('invalid', 'in{{#if year}}valid{{/if}}') })).toBe('reserved-address');
+  });
+});
+
 describe('the clipping wrapper', () => {
   const OUT = '<a href="https://e.x">OUT</a>';
-  // Each is well-formed for the sanitiser, and each closes a wrapping <div> in a browser (foster parenting).
   it.each([
     `<table><div><table><tr><td>a</td></tr></table></div></table>${OUT}`,
     `<table><div><table></table></div></table>${OUT}`,
     `<table><tr><div><table></table></div></tr></table>${OUT}`,
-  ])('keeps everything inside itself in a parsed page: %s', async (html) => {
-    const read = readerOf({ f_scs: { doc: doc('scs'), version: { status: 'published', html, text: '' } } });
-    const host = new JSDOM('<!DOCTYPE html>').window.document.createElement('div');
-    host.innerHTML = `${(await renderFooter('scs', 'f_scs', read))?.html}<span id="after">t</span>`;
-    const wrapper = host.firstElementChild;
-    const link = host.querySelector('a[href="https://e.x"]');
-    expect(wrapper?.tagName).toBe('SECTION');
-    expect(link).not.toBeNull();
-    expect(wrapper?.contains(link)).toBe(true);
-    expect(host.querySelector('#after')?.parentElement).toBe(host);
+    `<td>${OUT}</td>`, `<col>${OUT}`, `<tr><td>${OUT}</td></tr>`, `<li><div><li>a</li></div></li>${OUT}`, `<h3><div><h1><h2>a</h2></h1>${OUT}</div></h3>`,
+  ])('refuses a footer whose nesting a browser would change: %s', async (html) => {
+    expect(await outcome({ html })).toBe('misnested');
+  });
+
+  const seeded = readFileSync(resolve(__dirname, '../../../../scripts/email-templates/footer-journal.html'), 'utf8')
+    .replaceAll('%%JOURNAL_EMAIL%%', 'trip@example.org').replaceAll('%%JOURNAL_MASCOT_URL%%', 'https://a.ch/m.png');
+  it.each([
+    ['the seeded footer', seeded],
+    ['tables, lists and headings', '<h2>a</h2><ul><li>b<ul><li>c</li></ul></li></ul><table><tr><td><div><table><tr><td>d</td></tr></table></div></td></tr></table>'],
+  ])('holds %s in a div and in a table cell, joined into a larger page', async (_name, html) => {
+    const footer = await outcome({ html: html + OUT });
+    expect(footer).toBeTypeOf('object');
+    const inner = (footer as { html: string }).html;
+    for (const page of [`<div><div>${inner}<i id="after">t</i></div></div>`, `<table><tr><td><div>${inner}<i id="after">t</i></div></td><td>b</td></tr></table>`]) {
+      const host = new JSDOM('<!DOCTYPE html>').window.document.createElement('div');
+      host.innerHTML = page;
+      const box = host.querySelector('section');
+      expect(box?.contains(host.querySelector('a[href="https://e.x"]'))).toBe(true);
+      expect(box?.nextElementSibling?.id).toBe('after');
+    }
   });
 });
 

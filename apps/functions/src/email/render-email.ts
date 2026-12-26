@@ -234,21 +234,28 @@ export async function renderPasswordResetEmail(
       { tenantId, layout: 'standard', textKey: EmailTextPasswordResetKey, noPlainFallback: true, variables: { ...variables, url: token } },
       read
     );
-    const place = async (used: RenderedFooter | undefined): Promise<RenderedEmail | undefined> => {
+    const place = async (used: RenderedFooter | undefined): Promise<{ mail?: RenderedEmail; nested: boolean }> => {
       const mail = await framed(used);
       const html = await sanitizeResetMail(mail.html, !!used);
-      if (!link || (used && !keepsItsNesting(html))) return undefined;
+      const nested = keepsItsNesting(html);
+      if (!link || (used && !nested)) return { nested };
       const halves = placeResetLink({ ...mail, html }, token, link);
-      return halves && { ...halves, subject: mail.subject };
+      return { mail: halves && { ...halves, subject: mail.subject }, nested };
     };
-    const complete = footer && (await place(footer).catch(() => undefined));
-    const placed = complete ?? (await place(undefined));
+    // Without its message, which can quote the template.
+    const complete = footer && (await place(footer).catch(() => 'failed' as const));
+    const withFooter = complete === 'failed' ? undefined : complete?.mail;
+    const bare = withFooter ? undefined : await place(undefined);
+    const placed = withFooter ?? bare?.mail;
     if (!placed) return await fail('The rendered mail has no valid place for the link', 'link-refused');
     // The caller needs a subject: an empty one would make the send throw with no fallback.
     // A template's line breaks or doubled spaces have no place in a header.
     const subject = placed.subject.replace(/\s+/g, ' ').trim();
     if (!subject) return await fail('The rendered mail has no subject', 'subject-missing');
-    if (footer && !complete) await reportFooterFault(tenantId, footerKey, 'not-safe-in-reset-mail');
+    if (footer && !withFooter) {
+      const layoutFault = bare?.nested ? 'not-safe-in-reset-mail' : 'layout-misnested';
+      await reportFooterFault(tenantId, footerKey, complete === 'failed' ? 'layout-failed-with-footer' : layoutFault);
+    }
     return { ...placed, subject };
   } catch (error) {
     if (error instanceof EmailTemplateError && error.code === 'no-standard-layout') {

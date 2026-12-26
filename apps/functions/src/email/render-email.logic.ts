@@ -94,7 +94,7 @@ const HEADING = /^h[1-6]$/;
 
 /**
  * Whether a browser builds the elements of `html` as they are written, so that no element ends before its own
- * end tag. Only sound on `sanitizeResetMail` output (its tags, `<` and `>` escaped everywhere else). Table
+ * end tag. Only sound on `sanitizeResetMail` and `sanitizeFooter` output (their tags, `<` and `>` escaped everywhere else). Table
  * parts, list items and headings are the tags whose start or end can close a box around them.
  */
 export function keepsItsNesting(html: string): boolean {

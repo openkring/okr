@@ -587,13 +587,20 @@ describe('the footer of a layout', () => {
     });
 
     it('gives the footer neither the link, nor its stand-in, nor the address', async () => {
-      const nosy = '[{{url}}{{{url}}}{{email}}{{login_id}}{{content}}{{lookup url 0}}{{@root.url}}]{{#each this}}{{@key}},{{/each}}';
+      const nosy = '[{{url}}{{{url}}}{{email}}{{login_id}}{{content}}{{#if url}}a{{/if}}{{#unless content}}b{{/unless}}]';
       const mail = await reset({ html: `<p>${nosy}</p>`, text: nosy });
-      expect(mail?.html).toContain('>[]app_name,app_url,year,contact_email,</p>');
-      expect(mail?.text).toContain('[]app_name,app_url,year,contact_email,');
+      expect(mail?.html).toContain('>[b]</p>');
+      expect(mail?.text).toContain('[b]');
       expect(mail?.html.split('oobCode').length).toBe(2);
       expect(mail?.text.split('oobCode').length).toBe(2);
       expect(`${mail?.html}${mail?.text}`).not.toContain('okr-reset-');
+    });
+
+    it.each(['{{lookup url 0}}', '{{@root.url}}', '{{#each this}}{{@key}}{{/each}}', '{{#with @root}}{{url}}{{/with}}'])('is sent without a footer that looks around with %s', async (html) => {
+      const mail = await reset({ html });
+      expect(mail?.html).toContain(LINK);
+      expect(mail?.html).not.toContain('overflow');
+      expect(logger.error).toHaveBeenCalledWith('Footer template failed', expect.objectContaining({ reason: 'not-plain' }));
     });
 
     it.each(unusable)('is sent without a footer that is %s', async (_name, footer) => {
@@ -619,7 +626,7 @@ describe('the footer of a layout', () => {
       expect(mail?.html).not.toContain('OUT');
       expect(mail?.text).not.toContain('Fuss');
       expect(logger.error).toHaveBeenCalledTimes(1);
-      expect(logger.error).toHaveBeenCalledWith('Footer template failed', { tenantId: 'scs', footerKey: 'f_scs', reason: 'not-safe-in-reset-mail' });
+      expect(logger.error).toHaveBeenCalledWith('Footer template failed', { tenantId: 'scs', footerKey: 'f_scs', reason: 'misnested' });
       expect(reportToSentry).toHaveBeenCalledTimes(1);
     });
 
@@ -636,6 +643,25 @@ describe('the footer of a layout', () => {
       expect(mail?.text).toBe(`shared\n${url}`);
       expect(mail?.html).not.toContain('Fuss');
       expect(logger.error).toHaveBeenCalledTimes(1);
+    });
+
+    const reasons = () => vi.mocked(logger.error).mock.calls.map((call) => (call[1] as { reason: string }).reason);
+
+    it.each([
+      ['the place of the footer, when the layout is well-formed without it', '<div>{{{content}}}</div><table>{{{footer}}}</table>', 'not-safe-in-reset-mail'],
+      ['the layout, when its own nesting is off', '<div>{{{content}}}</div><li>a</li>{{{footer}}}', 'layout-misnested'],
+    ])('blames %s', async (_name, html, reason) => {
+      const mail = await reset({ html: '<p>Fuss</p>' }, { ...LAYOUT, html });
+      expect(mail?.html).toContain(LINK);
+      expect(mail?.html).not.toContain('Fuss');
+      expect(reasons()).toEqual([reason]);
+    });
+
+    it('gives an exception with the footer a fixed reason, never its message', async () => {
+      const mail = await reset({ html: '<p>Fuss</p>' }, { ...LAYOUT, html: '{{{content}}}{{#if footer}}{{> "anna@example.org"}}{{/if}}' });
+      expect(mail?.html).toContain(LINK);
+      expect(reasons()).toEqual(['layout-failed-with-footer']);
+      expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toContain('anna');
     });
 
     it('is sent although the report about the footer fails', async () => {

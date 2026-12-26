@@ -17,6 +17,7 @@ import { mailPageContent, parsePageKey } from './mailing';
 import { composeBody, EmailTemplateError, firestoreTemplateReader, RenderedEmail, renderEmail } from './render-email';
 import { answerBlockHtml, AnswerEventLine } from './personal-mail.logic';
 import { asLayoutChoice, StoredTemplate } from './render-email.logic';
+import type { FooterFault } from './footer-check.logic';
 import { FooterFaultError, RenderedFooter, renderFooterVersion } from './render-footer';
 
 import { onSecureCall } from '../_shared/secure-call';
@@ -71,11 +72,20 @@ export function mayPreviewTemplate(doc: Pick<StoredTemplate, 'tenants'> | undefi
   return tenants.includes(tenantId) || tenants.includes('system');
 }
 
+/** What the author of a footer reads about a fault, by cause. Never template source. */
+export const FOOTER_FAULT_TEXT: Record<FooterFault, string> = {
+  'render-failed': 'Die Fusszeile enthält einen Fehler.',
+  'too-long': 'Die Fusszeile ist zu lang.',
+  'not-plain': 'In der Fusszeile sind nur einfache Platzhalter und Bedingungen erlaubt.',
+  'reserved-address': 'Die Fusszeile enthält eine Adresse, die dem Versand vorbehalten ist.',
+  'misnested': 'In der Fusszeile sind Tabellen, Listen oder Titel falsch verschachtelt.',
+};
+
 /** Template problems carry a safe message; anything else is not shown to the caller. */
 function previewError(error: unknown): HttpsError {
   if (error instanceof HttpsError) return error;
-  // `failed-precondition` tells the editor that the footer is at fault; the line is all of the fault it may carry.
-  if (error instanceof FooterFaultError) return new HttpsError('failed-precondition', error.line ?? 'Die Fusszeile enthält einen Fehler.');
+  // `failed-precondition` tells the editor that the footer is at fault; the text is fixed per cause, or names the line.
+  if (error instanceof FooterFaultError) return new HttpsError('failed-precondition', error.line ?? FOOTER_FAULT_TEXT[error.fault]);
   if (error instanceof EmailTemplateError) return new HttpsError('failed-precondition', error.message);
   return new HttpsError('failed-precondition', 'Die Vorschau konnte nicht aufgebaut werden.');
 }

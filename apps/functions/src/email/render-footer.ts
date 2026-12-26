@@ -4,7 +4,8 @@ import { logger } from 'firebase-functions/v2';
 import { getAppEmailConfig } from '../auth/email-templates';
 import { sanitizeFooter } from '../pdf/sanitize';
 import { reportToSentry } from '../srv/sentry';
-import { sharedMailVariables, SHARED_TEMPLATE_OWNER } from './render-email.logic';
+import { FooterFault, hasTooManyPlaceholders, holdsReserved, isPlainProgram, isTooLong } from './footer-check.logic';
+import { keepsItsNesting, sharedMailVariables, SHARED_TEMPLATE_OWNER } from './render-email.logic';
 import { compiled, firestoreTemplateReader, readOwned, Resolved, resolvedFrom, TemplateReader } from './template-reader';
 
 export interface RenderedFooter {
@@ -13,41 +14,62 @@ export interface RenderedFooter {
 }
 
 /**
- * A fault in the footer template itself (it does not parse or does not run). A Handlebars message quotes the
- * template source around the fault, which can hold a mail address, so only the line of a parse error is
- * kept: the message of this error is safe to log and to hand out.
+ * A fault in the footer template itself. A Handlebars message quotes the template source around the fault,
+ * which can hold a mail address, so only the line of a parse error is kept: the message of this error is
+ * safe to log and to hand out.
  */
 export class FooterFaultError extends Error {
-  public readonly line: string | undefined;
-
-  constructor(error: unknown) {
-    const line = /^(?:Parse|Lexical) error on line \d+/.exec(error instanceof Error ? error.message : '')?.[0];
-    super(line ?? 'render-failed');
+  constructor(public readonly fault: FooterFault, public readonly line?: string) {
+    super(line ?? fault);
     this.name = 'FooterFaultError';
-    this.line = line;
   }
+}
+
+/** The fault for anything Handlebars threw. */
+function faultOf(error: unknown): FooterFaultError {
+  return new FooterFaultError('render-failed', /^(?:Parse|Lexical) error on line \d+/.exec(error instanceof Error ? error.message : '')?.[0]);
+}
+
+/** Refuses a source before anything of it is compiled or run. The size comes first: parsing costs too. */
+async function checkSource(source: string): Promise<void> {
+  if (isTooLong(source) || hasTooManyPlaceholders(source)) throw new FooterFaultError('too-long');
+  const { default: Handlebars } = await import('handlebars');
+  let program: hbs.AST.Program;
+  try {
+    program = Handlebars.parse(source);
+  } catch (error) {
+    throw faultOf(error);
+  }
+  // A fresh environment has the built-in helpers only, as the one that compiles the footer.
+  if (!isPlainProgram(program, new Set(Object.keys(Handlebars.create().helpers)))) throw new FooterFaultError('not-plain');
 }
 
 /** The two halves with the variables in. Every failure in here is the template's (`FooterFaultError`). */
 async function fill(footer: Resolved, variables: Record<string, string>): Promise<RenderedFooter> {
+  await checkSource(footer.html);
+  await checkSource(footer.text);
   try {
     return { html: (await compiled(footer, 'html'))(variables), text: (await compiled(footer, 'text'))(variables) };
   } catch (error) {
-    throw new FooterFaultError(error);
+    throw faultOf(error);
   }
 }
 
 async function filled(tenantId: string, footer: Resolved): Promise<RenderedFooter> {
   const { html, text } = await fill(footer, sharedMailVariables(await getAppEmailConfig(tenantId), true));
+  if (isTooLong(html) || isTooLong(text)) throw new FooterFaultError('too-long');
+  const clean = await sanitizeFooter(html);
+  // The cleaned html too: what cleaning takes out can have stood in the middle of an address.
+  if ([html, clean, text].some(holdsReserved)) throw new FooterFaultError('reserved-address');
   // The clipping box is what keeps the footer to itself: allowed styles (a huge padding or font on a link)
-  // could otherwise paint, and catch clicks, over what stands around it. It is a <section>, not a <div>,
-  // because a footer can close a <div> it never opened: the browser re-nests misplaced table markup, and a
-  // `</div>` of the footer's then ends ours. <section> is not an allowed footer tag and must never become one.
-  // Limits: the section only holds when the footer alone is the innerHTML of an element such as a <div>. Joined
-  // into a larger html string or inside a table cell, stray table parts (`<td>`, `<col>`) can leave it, and Outlook
-  // on the desktop ignores overflow. So in a mail this is no hard boundary (the reset mail checks more, see
-  // `keepsItsNesting`).
-  return { html: `<section style="overflow:hidden">${await sanitizeFooter(html)}</section>`, text };
+  // could otherwise paint, and catch clicks, over what stands around it. It is a <section>, not a <div>, and
+  // <section> is not an allowed footer tag and must never become one. The box holds wherever flow content may
+  // stand (a <div>, a table cell; a mail, the answer page, the guest page), because a footer that a browser
+  // would nest otherwise than it is written is refused.
+  // Limits: Outlook on the desktop ignores overflow, so there a style can still paint outside. And a layout that
+  // puts the footer where no flow content may stand (straight into a <table>) moves the whole box.
+  if (!keepsItsNesting(clean)) throw new FooterFaultError('misnested');
+  return { html: `<section style="overflow:hidden">${clean}</section>`, text };
 }
 
 /** A footer was left out: one log entry and one Sentry event. `reason` must be safe to log. Never throws. */
