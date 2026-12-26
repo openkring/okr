@@ -129,7 +129,7 @@ import { AlbumStore } from './album-section.store';
             <okr-named-image-grid [images]="images()" [imgixBaseUrl]="imgixBaseUrl()" (imageClicked)="onImageClicked($event)" />
           } @else if(images().length > 0) {
             <okr-image-grid [images]="images()" [imageStyle]="imageStyle()" [imgixBaseUrl]="imgixBaseUrl()"
-              [albumStyle]="albumStyle()" [imageBadges]="imageBadges()" [pendingLabel]="''" [unavailableLabel]="store.i18n.album_video_unavailable()" (imageClicked)="onImageClicked($event)" />
+              [albumStyle]="albumStyle()" [imageBadges]="imageBadges()" [thumbUrls]="thumbUrls()" [pendingLabel]="''" [unavailableLabel]="store.i18n.album_video_unavailable()" (imageClicked)="onImageClicked($event)" />
           } @else if(folders().length === 0 || !foldersVisible()) {
             <okr-label>{{ store.i18n.album_empty() }}</okr-label>
           }
@@ -174,6 +174,8 @@ export class AlbumSectionComponent {
   public imageSelected = output<ImageConfig>();
   /** small text per image, keyed by ImageConfig.label (travel journal: «❤ 2 · 💬 1») */
   public imageBadges = input<Record<string, string>>({});
+  /** small version per image for the grid, keyed by ImageConfig.label (default style only) */
+  public thumbUrls = input<Record<string, string>>({});
 
   // derived
   protected imgixBaseUrl = computed(() => this.store.imgixBaseUrl());

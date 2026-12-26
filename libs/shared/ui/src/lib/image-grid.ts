@@ -45,6 +45,8 @@ import { Video } from './video';
     .collage-album { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 160px; gap: 4px; }
     .collage-tile { position: relative; min-width: 0; min-height: 0; }
     .pinterest-image, .video-tile, .image-container { position: relative; }
+    /* as high as the background tile's min-height, so the space is reserved before a lazy image has loaded */
+    .thumb-image { display: block; width: 100%; height: 200px; object-fit: cover; }
     .collage-album img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; cursor: pointer; display: block; }
   `],
   template: `
@@ -137,9 +139,16 @@ import { Video } from './video';
                     }
                   }
                   @default {
-                    <div class="image-container" [ngStyle]="backgroundStyle(image)" (click)="imageClicked.emit(image)">
-                      @if (badgeOf(image); as badge) { <okr-image-badge [text]="badge" /> }
-                    </div>
+                    @if (thumbOf(image); as thumb) {
+                      <div class="image-container" (click)="imageClicked.emit(image)">
+                        <img class="thumb-image" loading="lazy" [src]="thumb" [alt]="image.altText ?? ''" />
+                        @if (badgeOf(image); as badge) { <okr-image-badge [text]="badge" /> }
+                      </div>
+                    } @else {
+                      <div class="image-container" [ngStyle]="backgroundStyle(image)" (click)="imageClicked.emit(image)">
+                        @if (badgeOf(image); as badge) { <okr-image-badge [text]="badge" /> }
+                      </div>
+                    }
                   }
                 }
               </ion-col>
@@ -162,6 +171,8 @@ export class ImageGrid {
   public unavailableLabel = input('');
   /** optional small text per image, keyed by ImageConfig.label (travel journal: «❤ 2 · 💬 1») */
   public imageBadges = input<Record<string, string>>({});
+  /** small version per image for the grid; the tile is then an <img loading="lazy"> instead of a background */
+  public thumbUrls = input<Record<string, string>>({});
 
   // outputs
   public imageClicked = output<ImageConfig>();
@@ -185,6 +196,12 @@ export class ImageGrid {
 
   protected badgeOf(image: ImageConfig): string | undefined {
     return badgeFor(this.imageBadges(), image.label);
+  }
+
+  /** the ready address of the small version (no imgix path), own keys only like the badges */
+  protected thumbOf(image: ImageConfig): string | undefined {
+    const thumbUrls = this.thumbUrls();
+    return Object.hasOwn(thumbUrls, image.label) ? thumbUrls[image.label] || undefined : undefined;
   }
 
   protected posterStyle(image: ImageConfig): BackgroundStyle {
