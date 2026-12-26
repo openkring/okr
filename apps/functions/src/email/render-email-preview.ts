@@ -81,11 +81,23 @@ export const FOOTER_FAULT_TEXT: Record<FooterFault, string> = {
   'misnested': 'In der Fusszeile sind Tabellen, Listen oder Titel falsch verschachtelt.',
 };
 
+/** The cause of a footer fault for the client, which shows it in the language of the user. Never more than these two. */
+export interface FooterFaultDetails {
+  reason: FooterFault;
+  /** Only for a template that does not parse (`render-failed`), when the parser names a line. */
+  line?: number;
+}
+
+function footerFaultDetails({ fault, line }: FooterFaultError): FooterFaultDetails {
+  const number = /\d+$/.exec(line ?? '')?.[0];
+  return { reason: fault, ...(number ? { line: Number(number) } : {}) };
+}
+
 /** Template problems carry a safe message; anything else is not shown to the caller. */
 function previewError(error: unknown): HttpsError {
   if (error instanceof HttpsError) return error;
   // `failed-precondition` tells the editor that the footer is at fault; the text is fixed per cause, or names the line.
-  if (error instanceof FooterFaultError) return new HttpsError('failed-precondition', error.line ?? FOOTER_FAULT_TEXT[error.fault]);
+  if (error instanceof FooterFaultError) return new HttpsError('failed-precondition', error.line ?? FOOTER_FAULT_TEXT[error.fault], footerFaultDetails(error));
   if (error instanceof EmailTemplateError) return new HttpsError('failed-precondition', error.message);
   return new HttpsError('failed-precondition', 'Die Vorschau konnte nicht aufgebaut werden.');
 }

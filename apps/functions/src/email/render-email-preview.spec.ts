@@ -1,4 +1,5 @@
 import { logger } from 'firebase-functions/v2';
+import type { HttpsError } from 'firebase-functions/v2/https';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The callable is driven with `.run(req)`; only its edges are replaced.
@@ -141,17 +142,20 @@ describe('renderEmailPreview of a footer', () => {
   const previewOf = () => renderEmailPreview.run(req({ appId: 'scs', templateKey: 'f_scs', version: 1 }));
 
   it.each([
-    ['a parse error', '<p>anna@example.org</p>\n\n{{#if a}}anna@example.org', 'Parse error on line 3'],
-    ['a lexical error', '{{anna@example.org', expect.stringMatching(/^(Parse|Lexical) error on line 1$/)],
-    ['a fault without a line', '{{#if anna}}x{{/unless}}', 'Die Fusszeile enthält einen Fehler.'],
-    ['a partial', '{{> anna}}', 'In der Fusszeile sind nur einfache Platzhalter und Bedingungen erlaubt.'],
-    ['a loop', '{{#each @root}}anna@example.org{{/each}}', 'In der Fusszeile sind nur einfache Platzhalter und Bedingungen erlaubt.'],
-    ['a long half', 'anna@example.org'.repeat(7000), 'Die Fusszeile ist zu lang.'],
-    ['a reserved address', '<img src="https://evil.example/?u=https://answer.invalid/__OKR_ANSWER_URL__">', 'Die Fusszeile enthält eine Adresse, die dem Versand vorbehalten ist.'],
-    ['a stray cell', '<td>anna@example.org</td>', 'In der Fusszeile sind Tabellen, Listen oder Titel falsch verschachtelt.'],
-  ])('answers %s with failed-precondition and no source', async (_name, html, message) => {
+    ['a parse error', '<p>anna@example.org</p>\n\n{{#if a}}anna@example.org', 'Parse error on line 3', { reason: 'render-failed', line: 3 }],
+    ['a lexical error', '{{anna@example.org', expect.stringMatching(/^(Parse|Lexical) error on line 1$/), { reason: 'render-failed', line: 1 }],
+    ['a fault without a line', '{{#if anna}}x{{/unless}}', 'Die Fusszeile enthält einen Fehler.', { reason: 'render-failed' }],
+    ['a partial', '{{> anna}}', 'In der Fusszeile sind nur einfache Platzhalter und Bedingungen erlaubt.', { reason: 'not-plain' }],
+    ['a loop', '{{#each @root}}anna@example.org{{/each}}', 'In der Fusszeile sind nur einfache Platzhalter und Bedingungen erlaubt.', { reason: 'not-plain' }],
+    ['a long half', 'anna@example.org'.repeat(7000), 'Die Fusszeile ist zu lang.', { reason: 'too-long' }],
+    ['a reserved address', '<img src="https://evil.example/?u=https://answer.invalid/__OKR_ANSWER_URL__">', 'Die Fusszeile enthält eine Adresse, die dem Versand vorbehalten ist.', { reason: 'reserved-address' }],
+    ['a stray cell', '<td>anna@example.org</td>', 'In der Fusszeile sind Tabellen, Listen oder Titel falsch verschachtelt.', { reason: 'misnested' }],
+  ])('answers %s with failed-precondition and no source', async (_name, html, message, details) => {
     state.templates['f_scs'] = draft(html);
-    await expect(previewOf()).rejects.toMatchObject({ code: 'failed-precondition', message });
+    const error = await previewOf().then(() => undefined, (e: unknown) => e as HttpsError);
+    expect(error).toMatchObject({ code: 'failed-precondition', message });
+    // Strictly: the client gets the cause and the line, and nothing of the footer.
+    expect(error?.details).toStrictEqual(details);
   });
 
   it('answers anything that is not the footer\'s fault with internal', async () => {
