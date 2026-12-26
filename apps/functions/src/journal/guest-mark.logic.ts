@@ -42,9 +42,15 @@ function canonical(value: unknown): string {
   return `{${fields.map((k) => `${JSON.stringify(k)}:${canonical(record[k])}`).join(',')}}`;
 }
 
-/** First 16 hex characters of a SHA-256 over the content, independent of the order of object keys. */
+/**
+ * One hex digit in front of every mark. Raise it whenever `footprintContent` covers something else than before: marks of
+ * two versions say nothing about each other, so that not every footprint is «changed» for every guest after a release.
+ */
+export const MARK_VERSION = '1';
+
+/** The version and the first 15 hex characters of a SHA-256 over the content, independent of the order of object keys. */
 export function contentMark(content: unknown): string {
-  return createHash('sha256').update(canonical(content)).digest('hex').slice(0, 16);
+  return MARK_VERSION + createHash('sha256').update(canonical(content)).digest('hex').slice(0, 15);
 }
 
 /** What differs from the baseline, of the footprints in `marks`. No baseline = the first visit: nothing. */
@@ -54,8 +60,9 @@ export function guestChanges(baseline: GuestMarks | undefined, marks: GuestMarks
   // a Map: a key such as `constructor` is found on every plain object
   const before = new Map(Object.entries(baseline));
   for (const [key, mark] of Object.entries(marks)) {
-    if (!before.has(key)) changes.new.push(key);
-    else if (before.get(key) !== mark) changes.changed.push(key);
+    const old = before.get(key);
+    if (old === undefined) changes.new.push(key);
+    else if (old !== mark && old[0] === mark[0]) changes.changed.push(key); // the first digit is the version
   }
   return changes;
 }

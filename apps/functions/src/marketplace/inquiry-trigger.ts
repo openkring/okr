@@ -52,7 +52,7 @@ export function emailRelayBlocked(board: Partial<MarketplaceBoardModel> | undefi
 }
 
 export const onInquiryCreated = onDocumentCreated(
-  { document: 'marketplace-inquiries/{inquiryId}', region: REGION },
+  { document: 'marketplace-inquiries/{inquiryId}', region: REGION, secrets: ['SENTRY_FUNCTIONS_DSN'] },
   async (event) => {
     const inquiryKey = event.params.inquiryId;
     const inquiry = event.data?.data() as Partial<InquiryModel> | undefined;

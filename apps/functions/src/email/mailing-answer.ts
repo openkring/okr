@@ -70,7 +70,7 @@ const COMMENT_RESULT: Record<'saved' | 'duplicate' | 'empty' | 'limit', string |
 };
 
 export const mailingAnswer = onRequest(
-  { region: 'europe-west6', secrets: [invitationLinkSecret], cors: false, maxInstances: 10 },
+  { region: 'europe-west6', secrets: [invitationLinkSecret, 'SENTRY_FUNCTIONS_DSN'], cors: false, maxInstances: 10 },
   async (req, res) => {
     res.set('Content-Type', 'text/html; charset=utf-8');
     res.set('Cache-Control', 'no-store');

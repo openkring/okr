@@ -110,8 +110,26 @@ describe('guestPageSections: inline links', () => {
     expect(value(`${'['.repeat(300_000)}[a](/person/p1)`)).not.toContain('](');
   });
 
+  const FILL = 'x'.repeat(5000);
+  it.each([
+    [' [Anna](/person/p1) b', ' Anna b'],
+    [' [[a](/person/p1)](/person/p2)', ' a'],
+    [' [a](https://example.org)', ' a'],
+    [' [a](/person/p1 )', ' [a] (/person/p1 )'],
+    [' [q][](x)(/person/p1)', ' [q][] (x)(/person/p1)'],
+    [' [q]() [a] (b)', ' [q] () [a] (b)'],
+  ])('keeps the labels only in a text that is too long: %s', (stored, sent) => {
+    expect(value(FILL + stored)).toBe(FILL + sent);
+  });
+
+  it.each(['](', '[a](', '[a](b', '[', '[a](b)'])('takes no time for a long text of %s', (part) => {
+    const before = Date.now();
+    value(part.repeat(300_000));
+    expect(Date.now() - before).toBeLessThan(1000);
+  });
+
   it('leaves no link in a text that is nested without end', () => {
-    expect(value(`${'['.repeat(500)}a${'](/person/p1)'.repeat(500)}`)).not.toContain('](');
+    expect(value(`${'['.repeat(500)}a${'](/person/p1)'.repeat(500)}`)).toBe('a');
   });
 });
 

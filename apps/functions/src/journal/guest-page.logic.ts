@@ -49,9 +49,9 @@ const IMGIX_HOST = 'bkaiser.imgix.net';
 const FILE_HOSTS = ['bkaiser-private.imgix.net', 'firebasestorage.googleapis.com', 'storage.googleapis.com'];
 /** More links inside each other than this are no text anybody wrote. */
 const INLINE_DEPTH_MAX = 10;
-/** A longer text keeps no links: finding them takes time by the square of the length. */
+/** A longer text keeps the labels of its links only: checking the links takes time by the square of the length. */
 const INLINE_LENGTH_MAX = 5000;
-/** What `formatInline` draws as a link; a narrower pattern would let an address through unchecked. */
+/** The pattern by which `formatInline` finds links; what it does not match is sent as it was written, as text. */
 const INLINE_LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g;
 /** Directories of files that are no page pictures (the list of the document browser), and of persons' pictures. */
 const CLOSED_DIRECTORIES = ['ocr', 'rag', 'vault', 'private', 'finance', 'contracts', 'file-transfer', 'avatar', 'person'];
@@ -141,6 +141,33 @@ const textOrNum: Reader = (v) => text(v) ?? num(v);
 const hex: Reader = (v) => (typeof v === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) ? v : undefined);
 /** A css colour: a name, a hex value or a function of numbers, never an address. */
 const color: Reader = (v) => (typeof v === 'string' && /^(?:#[0-9a-f]{3,8}|[a-z]{3,20}|(?:rgb|hsl)a?\([\d\s.,%/]+\)|var\(--[\w-]+\))$/i.test(v) ? v : undefined);
+/** Every link of a text reduced to its label, in one pass: for texts of any length and nesting. */
+function labelsOnly(value: string): string {
+  const out: string[] = [];
+  const open: number[] = []; // where the `[` of `out` are that a link could start with
+  const end = /[)\s]/g; // of an address
+  let stop = -1; // the first one after the address looked at last
+  for (let i = 0; i < value.length; i++) {
+    const start = open[open.length - 1];
+    if (value[i] === ']' && value[i + 1] === '(' && start !== undefined && start < out.length - 1) {
+      if (stop < i + 2) {
+        end.lastIndex = i + 2;
+        stop = end.exec(value)?.index ?? value.length;
+      }
+      if (value[stop] === ')' && stop > i + 2) {
+        out[start] = '';
+        open.pop();
+        i = stop;
+        continue;
+      }
+    }
+    if (value[i] === '[') open.push(out.length);
+    else if (value[i] === ']') open.length = 0; // a label holds none
+    out.push(value[i]);
+  }
+  return out.join('').replace(/\]\(/g, '] ('); // what was no link must not have become one
+}
+
 /** Text in the inline format: a link that a guest may not get keeps its label only, which can complete the link around it. */
 const inline = (link: Reader): Reader => (v) => {
   if (typeof v !== 'string') return undefined;
@@ -154,7 +181,7 @@ const inline = (link: Reader): Reader => (v) => {
     });
     if (result === before) return result;
   }
-  return result.replace(/\]\(/g, '] ('); // too long or still changing: no link at all
+  return labelsOnly(result); // too long or still changing: no link at all
 };
 
 function fields(value: unknown, readers: Record<string, Reader>): Data {

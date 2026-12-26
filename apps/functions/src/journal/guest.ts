@@ -445,7 +445,7 @@ async function noticeFrame(db: Firestore, journalKey: string, d: Data): Promise<
  * codes live in `journals/{jk}/private/guestLinks`, which no client can read.
  */
 export const manageJournalGuest = onSecureCall('manageJournalGuest',
-  { ...SMALL, timeoutSeconds: 300, enforceAppCheck: true, cors: true, secrets: [imgixPrivateToken] },
+  { ...SMALL, timeoutSeconds: 300, enforceAppCheck: true, cors: true, secrets: [imgixPrivateToken, 'SENTRY_FUNCTIONS_DSN'] },
   async (request: CallableRequest<unknown>): Promise<Data> => {
     checkAppCheckToken(request as never, 'manageJournalGuest');
     checkAuthentication(request as never, 'manageJournalGuest');

@@ -501,7 +501,7 @@ async function createPageMailing(
 }
 
 export const sendMailing = onSecureCall('sendMailing',
-  { region: REGION, enforceAppCheck: true, cors: true, memory: '2GiB', timeoutSeconds: 120, secrets: [quoteTokenSecret] },
+  { region: REGION, enforceAppCheck: true, cors: true, memory: '2GiB', timeoutSeconds: 120, secrets: [quoteTokenSecret, 'SENTRY_FUNCTIONS_DSN'] },
   async (request: CallableRequest<MailingRequest>): Promise<{ mailingKey: string }> => {
     const CF_NAME = 'sendMailing';
     checkAppCheckToken(request as never, CF_NAME);

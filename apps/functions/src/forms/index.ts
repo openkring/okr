@@ -579,7 +579,7 @@ async function sendFillerConfirmation(
 // ──────────────────────────────────────────
 
 export const submitForm = onSecureCall('submitForm',
-  { region: REGION, secrets: [formsHmacSecret, mailtrapApiKey] },
+  { region: REGION, secrets: [formsHmacSecret, mailtrapApiKey, 'SENTRY_FUNCTIONS_DSN'] },
   async (request: CallableRequest<SubmitFormPayload>) => {
     const CF_NAME = 'submitForm';
     const payload = request.data;

@@ -159,6 +159,18 @@ describe('readGuestPageTitles', () => {
     expect(h.state.cleaned).toBe(0);
   });
 
+  it('reads all the remaining sections at once after two rounds, and still finds a late one', async () => {
+    const keys = Array.from({ length: 30 }, (_, i) => `h${i}`);
+    for (const key of keys) putSection(key, { roleNeeded: 'admin' });
+    putPage('late', { sections: [...keys, 'last'] });
+    putPage('none', { sections: keys });
+    putSection('last');
+    expect((await readGuestPageTitles(db, 't1', ['/private/late/m', '/private/none/m'])).map((p) => p.key)).toEqual(['late']);
+    expect(h.batches).toEqual([
+      ['pages/late', 'pages/none'], ['sections/h0'], ['sections/h1'], [...keys.slice(2), 'last'].map((key) => `sections/${key}`),
+    ]);
+  });
+
   it('reads nothing without a page', async () => {
     expect(await readGuestPageTitles(db, 't1', [])).toEqual([]);
     expect(h.reads).toEqual([]);

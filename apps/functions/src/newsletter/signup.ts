@@ -332,7 +332,7 @@ export async function sendSignupConfirmation(db: Firestore, signupKey: string, s
 }
 
 export const onNewsletterSignupCreated = onDocumentCreated(
-  { document: `${NewsletterSignupCollection}/{signupKey}`, region: REGION, secrets: [invitationLinkSecret, mailtrapApiKey] },
+  { document: `${NewsletterSignupCollection}/{signupKey}`, region: REGION, secrets: [invitationLinkSecret, mailtrapApiKey, 'SENTRY_FUNCTIONS_DSN'] },
   async (event) => {
     const snap = event.data;
     if (!snap) return;

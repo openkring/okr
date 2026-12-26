@@ -94,12 +94,12 @@ describe('reportToSentry', () => {
   it('never throws when Sentry is unreachable — the caller is already handling a failure', async () => {
     process.env['SENTRY_FUNCTIONS_DSN'] = DSN;
     fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
-    await expect(reportToSentry({ message: 'boom' })).resolves.toBeUndefined();
+    await expect(reportToSentry({ message: 'boom' })).resolves.toBe(false);
   });
 
   it('never throws when Sentry rejects the envelope', async () => {
     process.env['SENTRY_FUNCTIONS_DSN'] = DSN;
     fetchMock.mockResolvedValue({ ok: false, status: 429 });
-    await expect(reportToSentry({ message: 'boom' })).resolves.toBeUndefined();
+    await expect(reportToSentry({ message: 'boom' })).resolves.toBe(false);
   });
 });

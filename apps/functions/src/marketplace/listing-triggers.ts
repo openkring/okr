@@ -85,7 +85,7 @@ async function followItem(listingKey: string, listingTenants: string[], action: 
 const CONTEXT = 'onListingWritten';
 
 export const onListingWritten = onDocumentWritten(
-  { document: 'marketplace-listings/{listingId}', region: REGION },
+  { document: 'marketplace-listings/{listingId}', region: REGION, secrets: ['SENTRY_FUNCTIONS_DSN'] },
   async (event) => {
     const listingKey = event.params.listingId;
     const before = event.data?.before.data() as Partial<ListingModel> | undefined;

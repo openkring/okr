@@ -62,43 +62,35 @@ async function filled(tenantId: string, footer: Resolved): Promise<RenderedFoote
   const clean = await sanitizeFooter(html);
   // The cleaned html too: what cleaning takes out can have stood in the middle of an address.
   if ([html, clean, text].some(holdsReserved)) throw new FooterFaultError('reserved-address');
-  // The clipping box is what keeps the footer to itself: allowed styles (a huge padding or font on a link)
-  // could otherwise paint, and catch clicks, over what stands around it. It is a <section>, not a <div>, and
+  // The clipping box keeps the footer to itself wherever `overflow` is honoured (browsers, most mail clients): allowed
+  // styles (a huge padding or font on a link) could otherwise paint, and catch clicks, over what stands around it. It is a <section>, not a <div>, and
   // <section> is not an allowed footer tag and must never become one. The box holds wherever flow content may
   // stand (a <div>, a table cell; a mail, the answer page, the guest page), because a footer that a browser
   // would nest otherwise than it is written is refused.
-  // Limits: Outlook on the desktop ignores overflow, so there a style can still paint outside. And a layout that
+  // Limits: Outlook on the desktop ignores `overflow`, so nothing is clipped there. And a layout that
   // puts the footer where no flow content may stand (straight into a <table>) moves the whole box.
   if (!keepsItsNesting(clean)) throw new FooterFaultError('misnested');
   return { html: `<section style="overflow:hidden">${clean}</section>`, text };
 }
 
 export const FOOTER_REPORTS_MAX = 200;
-/** What this instance has sent to Sentry already, the oldest first. Exported for the tests, which clear it. */
+/** What this instance has sent to Sentry already or is sending now, the oldest first. Exported for the tests, which clear it. */
 export const footerReports = new Set<string>();
-
-/** True for the first report of a footer with this reason. The set is bounded: the oldest entry makes room. */
-function isFirstReport(footerKey: string, reason: string): boolean {
-  const report = JSON.stringify([footerKey, reason]);
-  if (footerReports.has(report)) return false;
-  if (footerReports.size >= FOOTER_REPORTS_MAX) footerReports.delete(footerReports.values().next().value as string);
-  footerReports.add(report);
-  return true;
-}
 
 /**
  * A footer was left out: a log entry for every call, one Sentry event per instance, footer and reason, because the
- * guest view of a journal comes by here on every visit and must not wait for Sentry each time. `reason` must be safe
- * to log. Never throws.
+ * guest view of a journal comes by here on every visit and must not wait for Sentry each time. A report that was not
+ * sent is forgotten, so that the next call tries again. `reason` must be safe to log. Never throws.
  */
 export async function reportFooterFault(tenantId: string, footerKey: string, reason: string): Promise<void> {
   logger.error('Footer template failed', { tenantId, footerKey, reason });
-  if (!isFirstReport(footerKey, reason)) return;
-  try {
-    await reportToSentry({ message: 'Footer template failed', tags: { appId: tenantId, footerKey }, fingerprint: ['footer-template', footerKey] });
-  } catch {
-    // reporting must never break a mail or a page
-  }
+  const report = JSON.stringify([footerKey, reason]);
+  if (footerReports.has(report)) return;
+  if (footerReports.size >= FOOTER_REPORTS_MAX) footerReports.delete(footerReports.values().next().value as string);
+  footerReports.add(report); // before it is sent: a second call must not send it too
+  const sent = await reportToSentry({ message: 'Footer template failed', tags: { appId: tenantId, footerKey, reason }, fingerprint: ['footer-template', footerKey] })
+    .catch(() => false); // reporting must never break a mail or a page
+  if (!sent) footerReports.delete(report);
 }
 
 /** Never throws. No key = undefined without a log; an unusable or faulty footer = undefined, logged and reported (`reportFooterFault`). */

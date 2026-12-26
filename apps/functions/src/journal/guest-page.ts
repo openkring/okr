@@ -81,14 +81,16 @@ export async function readGuestPage(db: Firestore, tenantId: string, pageKey: st
 
 /**
  * Key and title of the pages that can be shown, in the order of `paths`. One visible section is enough to know that, so
- * the sections are read in rounds, one of each page that has none yet; mostly the first round is the only one.
+ * two rounds read one section of each page that has none yet (mostly the first is the only one); a third reads the rest
+ * of the pages that are still open, all at once.
  */
 export async function readGuestPageTitles(db: Firestore, tenantId: string, paths: string[]): Promise<{ key: string; title: string }[]> {
   const pages = await readPages(db, tenantId, guestPagePaths(paths).flatMap((path) => guestPageKey(path) ?? []));
   const visible = new Map<string, boolean>(); // section key → a guest sees it
   const isShown = (page: { sectionKeys: string[] }) => page.sectionKeys.some((key) => visible.get(key));
-  for (let open = pages; open.length > 0; open = open.filter((page) => !isShown(page))) {
-    const next = [...new Set(open.flatMap((page) => page.sectionKeys.find((key) => !visible.has(key)) ?? []))];
+  for (const perPage of [1, 1, Infinity]) {
+    const open = pages.filter((page) => !isShown(page));
+    const next = [...new Set(open.flatMap((page) => page.sectionKeys.filter((key) => !visible.has(key)).slice(0, perPage)))];
     if (next.length === 0) break;
     for (const snap of await read(db, SectionCollection, next)) visible.set(snap.id, snap.exists && hasGuestSection(snap.data() as Data, tenantId));
   }

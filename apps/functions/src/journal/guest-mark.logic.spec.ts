@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { HERO_SECTION_SHAPE } from '@okr/shared-models';
 
-import { contentMark, guestChanges, isGuestMarks, MAX_MARKS, planSeen } from './guest-mark.logic';
+import { contentMark, guestChanges, isGuestMarks, MARK_VERSION, MAX_MARKS, planSeen } from './guest-mark.logic';
 import { footprintContent, guestSectionsOf, guestTrackOf, GuestTrack } from './guest.logic';
 
 type Data = Record<string, unknown>;
@@ -25,7 +25,7 @@ function stored() {
       p3: {},
       v1: { videoPath: 'tenant/t1/journal/j1/v1-video.mp4', path2048: 'tenant/t1/journal/j1/v1-2048.jpg' },
     } as Record<string, Data>,
-    track: { name: 'Zodiac', startedAt: '2027-01-10T10:00:00.000Z', endedAt: '2027-01-10T11:00:00.000Z', distanceM: 4000, durationS: 3600, modes: [], sections: [], photos: [{ imageKey: 'p1', t: 0, lat: -64.8, lng: -62.9 }] } as Data,
+    track: { name: 'Zodiac', startedAt: '2027-01-10T10:00:00.000Z', endedAt: '2027-01-10T11:00:00.000Z', distanceM: 4000, durationS: 3600, modes: [], sections: [{ mode: 'foot', distanceM: 4000, encoded: '_p~iF~ps|U', altitudes: '' }], photos: [{ imageKey: 'p1', t: 0, lat: -64.8, lng: -62.9 }] } as Data,
   };
 }
 
@@ -43,7 +43,11 @@ function markOf(change?: (s: ReturnType<typeof stored>) => void, sign = 'sig-1',
 const images = (s: ReturnType<typeof stored>, keys: string[]) => { s.sections['s1']['properties'] = { images: keys.map((label) => ({ label })) }; };
 
 describe('contentMark of a footprint', () => {
-  it('is 16 hex characters', () => expect(markOf()).toMatch(/^[a-f0-9]{16}$/));
+  it('is 16 hex characters, the first one the version', () => {
+    expect(markOf()).toMatch(/^[a-f0-9]{16}$/);
+    expect(markOf()[0]).toBe(MARK_VERSION);
+    expect(markOf((s) => { s.footprint['title'] = 'Schnee'; })[0]).toBe(MARK_VERSION);
+  });
 
   it.each<[string, (s: ReturnType<typeof stored>) => void]>([
     ['title', (s) => { s.footprint['title'] = 'Schnee'; }],
@@ -56,6 +60,7 @@ describe('contentMark of a footprint', () => {
     ['order of sections', (s) => { s.order = ['s0', 's2', 's1', 's3', 's4']; }],
     ['photo added', (s) => { s.images['p3'] = { path2048: 'x-2048.jpg' }; images(s, ['p1', 'p2', 'p3']); }],
     ['photo removed', (s) => { images(s, ['p1']); }],
+    ['animation of a photo', (s) => { s.images['p1'] = { ...s.images['p1'], animPath: 'tenant/t1/journal/j1/p1.gif' }; }],
     ['photo replaced', (s) => { s.images['p1'] = { path2048: 'other-2048.jpg' }; }],
     ['clip removed', (s) => { s.sections['s3']['properties'] = { clips: [] }; }],
     ['clip replaced', (s) => { s.images['v1'] = { ...s.images['v1'], videoPath: 'tenant/t1/journal/j1/v1b-video.mp4' }; }],
@@ -76,13 +81,24 @@ describe('contentMark of a footprint', () => {
 
   it.each<[string, (s: ReturnType<typeof stored>) => void]>([
     ['a photo key', (s) => { images(s, ['p1', 'p2', 'gone']); }],
-    ['a photo key with a record without file', (s) => { images(s, ['p1', 'p2', 'p3']); }],
+    ['a photo key with a record without path', (s) => { images(s, ['p1', 'p2', 'p3']); }],
+    ['an empty article', (s) => { s.sections['s5'] = { footprintKey: 'f1', type: 'article', title: ' ', content: { htmlContent: '<p><br></p>' } }; s.order.push('s5'); }],
+    ['an album without a photo', (s) => { s.sections['s5'] = { footprintKey: 'f1', type: 'album', title: 'Bilder', properties: { images: [{ label: 'gone' }] } }; s.order.push('s5'); }],
+    ['a video without a clip', (s) => { s.sections['s5'] = { footprintKey: 'f1', type: 'video', title: 'Film' }; s.order.push('s5'); }],
+    ['a track that is gone', (s) => { s.sections['s5'] = { footprintKey: 'f1', type: 'track', title: 'Weg', properties: { track: { trackKey: 'gone' } } }; s.order.push('s5'); }],
+    ['an empty animation path', (s) => { s.images['p1'] = { ...s.images['p1'], animPath: '' }; }],
     ['a clip key', (s) => { s.sections['s3']['properties'] = { clips: [{ label: 'v1' }, { label: 'gone' }] }; }],
   ])('ignores %s the guest sees nothing of', (_name, change) => expect(markOf(change)).toBe(markOf()));
 
   it('ignores a title image the guest sees nothing of', () => {
     const none = markOf((s) => { s.sections['s0']['properties'] = {}; });
     expect(markOf((s) => { s.sections['s0']['properties'] = { hero: { label: 'gone' } }; })).toBe(none);
+  });
+
+  it('changes when an empty article gets a text, and with a map, which needs nothing', () => {
+    const empty = { footprintKey: 'f1', type: 'article', title: '' };
+    expect(markOf((s) => { s.sections['s5'] = { ...empty, content: { htmlContent: '<p>Neu</p>' } }; s.order.push('s5'); })).not.toBe(markOf());
+    expect(markOf((s) => { s.sections['s5'] = { ...empty, type: 'map' }; s.order.push('s5'); })).not.toBe(markOf());
   });
 
   it('stays when a save writes out the defaults of the section type', () => {
@@ -111,9 +127,9 @@ describe('contentMark of a footprint', () => {
 
 const T0 = '2027-01-10T10:00:00.000Z';
 const at = (minutes: number) => new Date(Date.parse(T0) + minutes * 60_000).toISOString();
-const A = 'a'.repeat(16);
-const B = 'b'.repeat(16);
-const C = 'c'.repeat(16);
+const A = `1${'a'.repeat(15)}`;
+const B = `1${'b'.repeat(15)}`;
+const C = `1${'c'.repeat(15)}`;
 
 describe('planSeen', () => {
   const seen = { seen: { f1: A }, seenAt: T0 };
@@ -177,6 +193,10 @@ describe('guestChanges', () => {
 
   it('names new and changed footprints, never removed ones', () => {
     expect(guestChanges({ f1: A, f2: A, gone: A }, { f1: A, f2: B, f3: C })).toEqual({ new: ['f3'], changed: ['f2'] });
+  });
+
+  it('does not call a footprint changed whose marks are of different versions', () => {
+    expect(guestChanges({ f1: A, f2: A }, { f1: `2${'b'.repeat(15)}`, f2: B, f3: `2${'b'.repeat(15)}` })).toEqual({ new: ['f3'], changed: ['f2'] });
   });
 
   it('treats a key such as constructor as any other', () => {

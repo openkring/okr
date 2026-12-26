@@ -184,7 +184,7 @@ async function framed(tenantId: string, layout: EmailLayoutChoice, content: stri
 
 /** A new comment on a calendar event notifies whom the event's `commentNotify` names. */
 export const onCalEventCommentCreated = onDocumentCreated(
-  { document: 'comments/{commentId}', region: REGION },
+  { document: 'comments/{commentId}', region: REGION, secrets: ['SENTRY_FUNCTIONS_DSN'] },
   async (event) => {
     const comment = event.data?.data() as CommentDoc | undefined;
     if (!comment || comment.isArchived) return;
@@ -213,7 +213,7 @@ export const onCalEventCommentCreated = onDocumentCreated(
 
 /** A new document on a calendar event notifies whom the event's `commentNotify` names (push only). */
 export const onCalEventDocumentCreated = onDocumentCreated(
-  { document: 'docs/{docId}', region: REGION },
+  { document: 'docs/{docId}', region: REGION, secrets: ['SENTRY_FUNCTIONS_DSN'] },
   async (event) => {
     const document = event.data?.data() as DocumentDoc | undefined;
     if (!document || document.isArchived) return;

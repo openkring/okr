@@ -169,7 +169,7 @@ async function previewTemplate(request: CallableRequest<RenderPreviewRequest>, t
 }
 
 export const renderEmailPreview = onSecureCall('renderEmailPreview',
-  { region: REGION, enforceAppCheck: true, cors: true, memory: '256MiB' },
+  { region: REGION, enforceAppCheck: true, cors: true, memory: '256MiB', secrets: ['SENTRY_FUNCTIONS_DSN'] },
   async (request: CallableRequest<RenderPreviewRequest>): Promise<RenderedEmail> => {
     checkAppCheckToken(request as never, CF_NAME);
     checkAuthentication(request as never, CF_NAME);

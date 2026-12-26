@@ -21,8 +21,8 @@ export const REGION = 'europe-west6';
 /** Salt of the «already rated» marker id `sha256(requestKey + secret)` (spec §9). Set before the first deploy. */
 export const uhuRatingSecret = defineSecret('UHU_RATING_SECRET');
 
-/** The mail provider secrets, as the other mail senders bind them (course/invite-applicants.ts). */
-export const MAIL_SECRETS = ['MAILGUN_SMTP_PASSWORD', 'MAILTRAP_APIKEY', 'NETZONE_SMTP_PASSWORD', 'MAILTRAP_TEST_USER', 'MAILTRAP_TEST_PASS'];
+/** The mail provider secrets, as the other mail senders bind them (course/invite-applicants.ts), and the address that reports a broken template. */
+export const MAIL_SECRETS = ['MAILGUN_SMTP_PASSWORD', 'MAILTRAP_APIKEY', 'NETZONE_SMTP_PASSWORD', 'MAILTRAP_TEST_USER', 'MAILTRAP_TEST_PASS', 'SENTRY_FUNCTIONS_DSN'];
 
 export const UHU_CHANNELS: readonly UhuChannel[] = ['chat', 'call', 'email', 'external'];
 

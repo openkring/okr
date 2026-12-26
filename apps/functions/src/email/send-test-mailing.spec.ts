@@ -398,7 +398,7 @@ describe('the callable', () => {
   it('runs in europe-west6 with 512 MiB, 120 s and the provider\'s secrets', () => {
     expect(callable.__endpoint).toMatchObject({
       region: ['europe-west6'], availableMemoryMb: 512, timeoutSeconds: 120,
-      secretEnvironmentVariables: ['MAILGUN_SMTP_PASSWORD', 'MAILTRAP_APIKEY', 'NETZONE_SMTP_PASSWORD', 'MAILTRAP_TEST_USER', 'MAILTRAP_TEST_PASS'].map((key) => ({ key })),
+      secretEnvironmentVariables: ['MAILGUN_SMTP_PASSWORD', 'MAILTRAP_APIKEY', 'NETZONE_SMTP_PASSWORD', 'MAILTRAP_TEST_USER', 'MAILTRAP_TEST_PASS', 'SENTRY_FUNCTIONS_DSN'].map((key) => ({ key })),
     });
   });
 });

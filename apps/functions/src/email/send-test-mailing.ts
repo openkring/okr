@@ -143,7 +143,7 @@ export async function runTestMailing(deps: TestMailingDeps, caller: TestMailingC
 export const sendTestMailing = onSecureCall('sendTestMailing',
   {
     region: REGION, enforceAppCheck: true, cors: true, memory: '512MiB', timeoutSeconds: 120,
-    secrets: ['MAILGUN_SMTP_PASSWORD', 'MAILTRAP_APIKEY', 'NETZONE_SMTP_PASSWORD', 'MAILTRAP_TEST_USER', 'MAILTRAP_TEST_PASS'],
+    secrets: ['MAILGUN_SMTP_PASSWORD', 'MAILTRAP_APIKEY', 'NETZONE_SMTP_PASSWORD', 'MAILTRAP_TEST_USER', 'MAILTRAP_TEST_PASS', 'SENTRY_FUNCTIONS_DSN'],
   },
   async (request: CallableRequest<unknown>): Promise<{ sent: true }> => {
     checkAppCheckToken(request as never, CF_NAME);

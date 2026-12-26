@@ -53,18 +53,19 @@ function parseDsn(dsn: string): ParsedDsn | undefined {
 /**
  * Fire-and-forget: never rejects and never throws, so a reporting outage can never turn into a
  * failure of the operation being reported. Await it when you can (Cloud Functions freezes the
- * instance after the handler returns, which would drop an unawaited request).
+ * instance after the handler returns, which would drop an unawaited request). The answer says whether
+ * Sentry took the report; false also when no address is configured.
  */
-export async function reportToSentry(report: SentryReport): Promise<void> {
+export async function reportToSentry(report: SentryReport): Promise<boolean> {
   // The secret is provisioned with the placeholder 'unset' so the function can be deployed before
   // the Sentry project exists — anything that is not a URL means "not configured yet".
   const dsn = process.env['SENTRY_FUNCTIONS_DSN'];
-  if (!dsn || !dsn.startsWith('http')) return;
+  if (!dsn || !dsn.startsWith('http')) return false;
 
   const parsed = parseDsn(dsn);
   if (!parsed) {
     logger.debug('reportToSentry: SENTRY_FUNCTIONS_DSN is set but unparseable — skipping');
-    return;
+    return false;
   }
 
   const eventId = crypto.randomUUID().replace(/-/g, '');
@@ -100,8 +101,10 @@ export async function reportToSentry(report: SentryReport): Promise<void> {
     if (!response.ok) {
       logger.debug(`reportToSentry: Sentry rejected the envelope (${response.status})`);
     }
+    return response.ok;
   } catch (e: unknown) {
     // Swallow: the caller is already handling a failure, and a second one helps nobody.
     logger.debug('reportToSentry: could not reach Sentry', { error: String(e) });
+    return false;
   }
 }

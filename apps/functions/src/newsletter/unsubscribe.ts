@@ -139,7 +139,7 @@ function param(req: { query: Record<string, unknown> }, name: string): string {
 }
 
 export const newsletterUnsubscribe = onRequest(
-  { region: REGION, secrets: [invitationLinkSecret], cors: false, maxInstances: 10 },
+  { region: REGION, secrets: [invitationLinkSecret, 'SENTRY_FUNCTIONS_DSN'], cors: false, maxInstances: 10 },
   async (req, res) => {
     res.set('Content-Type', 'text/html; charset=utf-8');
     res.set('Cache-Control', 'no-store');

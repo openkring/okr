@@ -2,7 +2,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 
 import { AvatarInfo, JournalChange, PlannedStop, PrivacyUsage, JournalGuestLink, SectionFeedback, SectionModel } from '@okr/shared-models';
 import {
-  asGuestBrowser, asGuestOs, COMMENT_MAX, entityStateKey, FeedbackParent, feedbackOf, GuestBrowser, GuestOs, isEmoji, isGuestBrowserId, isJournalSectionType, plannedStopStates, PlannedStopState, planOf, JournalSectionType, materialize, parseParentKey,
+  asGuestBrowser, asGuestOs, COMMENT_MAX, entityStateKey, FeedbackParent, feedbackOf, GuestBrowser, GuestOs, guestSectionItems, isEmoji, isGuestBrowserId, isJournalSectionType, plannedStopStates, PlannedStopState, planOf, JournalSectionType, materialize, parseParentKey,
   reactionKey, ReactionSummary, reactionWrite, ReactionWrite, routePoints, sectionClipKeys, sectionModelOf, SectionView, sectionImageKeys, sectionTrackKey, simplifyTrack,
   summarizeReactions, TRACK_MAX_POINTS, TRACK_TOLERANCE_M, TrackCopy, trackCopyFrom, TrackCopyPhoto, viewOf,
 } from '@okr/travel-journal-util';
@@ -307,7 +307,7 @@ export type SignPath = (path: string, width: number) => string;
 
 /**
  * The guest's track of a `tracks/{key}` doc, or `undefined` for a missing or archived doc. Photos only of live
- * journal images with a file (`imageById` holds the live images only); others are left out, never an unsigned link.
+ * journal images with a path (`imageById` holds the live images only); others are left out, never an unsigned link.
  */
 export function guestTrackOf(doc: Record<string, unknown> | undefined, imageById: Map<string, Record<string, unknown>>, sign: SignPath): GuestTrack | undefined {
   if (!doc || doc['isArchived'] === true) return undefined;
@@ -414,9 +414,10 @@ function markedProperties(section: GuestSection, photoKeys: Set<string>, clipKey
 }
 
 /**
- * What a guest's content mark covers (spec 1.243, «New and changed»): title, place, date, time and the guest-visible
- * sections in their order with texts, photos, clips and tracks — from the stored data, never a signed URL. Comments,
- * reactions, weather and the feedback switches do not count.
+ * What a guest's content mark covers (spec 1.243, «New and changed»); a change here needs a new `MARK_VERSION`. Title,
+ * place, date, time and the sections that the guest page shows, in its order (`guestSectionItems`), with texts, photos,
+ * clips and tracks — from the stored data, never a signed URL. Comments, reactions, weather and the feedback switches
+ * do not count.
  * A photo counts from the moment its record is there. The record, `path2048` included, is uploaded before the file, and
  * a view does not list the bucket: a file that arrives later does not change the mark. For clips the view does ask, and
  * `missingClips` are those without a file.
@@ -426,24 +427,32 @@ export function footprintContent(
   tenant: string, journalKey: string, tracks: Map<string, GuestTrack>, missingClips: Set<string> = new Set(),
 ): Record<string, unknown> {
   const { title, placeName, date, time, latitude, longitude } = footprint;
+  const marked = sections.map((section) => {
+    const track = section.trackKey ? tracks.get(section.trackKey) : undefined;
+    const photos = section.imageKeys.flatMap((key) => {
+      const image = imageById.get(key);
+      // an animation is shown instead of the photo (`guestView`)
+      return image?.['path2048'] ? [{ key, path: String(image['path2048']), animPath: image['animPath'] || undefined }] : [];
+    });
+    const clips = guestVideoClips(section.clipKeys, imageById, tenant, journalKey)
+      .map(({ key, objectPath, posterPath }) => ({ key, objectPath, posterPath, uploaded: !missingClips.has(key) }));
+    return {
+      key: section.key, type: section.type, title: section.title, html: section.html,
+      properties: markedProperties(section, new Set(photos.map((p) => p.key)), new Set(clips.map((c) => c.key))),
+      photos,
+      clips,
+      track,
+    };
+  });
+  // the same rule as on the page; a path stands for the url it would get
+  const shown = guestSectionItems(marked.map((s) => ({
+    key: s.key, type: s.type, title: s.title, html: s.html, properties: s.properties, authorName: '',
+    photos: s.photos.map(({ key, path }) => ({ key, url: path })), videos: s.clips.map((c) => ({ key: c.key, poster: c.posterPath, url: c.objectPath })), track: s.track,
+  })), tenant).map((item) => item.section.okey);
   return {
     title, placeName, date, time, latitude, longitude,
-    sections: sections.map((section) => {
-      const track = section.trackKey ? tracks.get(section.trackKey) : undefined;
-      const photos = section.imageKeys.flatMap((key) => {
-        const path = imageById.get(key)?.['path2048'];
-        return path ? [{ key, path }] : [];
-      });
-      const clips = guestVideoClips(section.clipKeys, imageById, tenant, journalKey)
-        .map(({ key, objectPath, posterPath }) => ({ key, objectPath, posterPath, uploaded: !missingClips.has(key) }));
-      return {
-        key: section.key, type: section.type, title: section.title, html: section.html,
-        properties: markedProperties(section, new Set(photos.map((p) => p.key)), new Set(clips.map((c) => c.key))),
-        photos,
-        clips,
-        track: track && { ...track, photos: track.photos.map((photo) => ({ ...photo, url: undefined, thumb: undefined })) },
-      };
-    }),
+    sections: marked.filter((s) => shown.includes(s.key)).sort((a, b) => shown.indexOf(a.key) - shown.indexOf(b.key))
+      .map((s) => ({ ...s, track: s.track && { ...s.track, photos: s.track.photos.map((photo) => ({ ...photo, url: undefined, thumb: undefined })) } })),
   };
 }
 

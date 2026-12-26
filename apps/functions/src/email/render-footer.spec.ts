@@ -5,7 +5,7 @@ import { JSDOM } from 'jsdom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../auth/email-templates', () => ({ getAppEmailConfig: vi.fn() }));
-vi.mock('../srv/sentry', () => ({ reportToSentry: vi.fn(async () => undefined) }));
+vi.mock('../srv/sentry', () => ({ reportToSentry: vi.fn(async () => true) }));
 vi.mock('firebase-functions/v2', () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
 import { logger } from 'firebase-functions/v2';
@@ -43,7 +43,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   footerReports.clear();
   vi.mocked(getAppEmailConfig).mockResolvedValue(config('a&b@example.org'));
-  vi.mocked(reportToSentry).mockResolvedValue(undefined);
+  vi.mocked(reportToSentry).mockResolvedValue(true);
 });
 
 describe('renderFooter', () => {
@@ -88,7 +88,7 @@ describe('renderFooter', () => {
   it.each(unusable)('gives nothing and reports: %s', async (_name, entry) => {
     expect(await renderFooter('scs', 'f_scs', readerOf({ f_scs: entry }))).toBeUndefined();
     expect(logger.error).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ tenantId: 'scs', footerKey: 'f_scs' }));
-    expect(reportToSentry).toHaveBeenCalledWith(expect.objectContaining({ tags: { appId: 'scs', footerKey: 'f_scs' }, fingerprint: ['footer-template', 'f_scs'] }));
+    expect(reportToSentry).toHaveBeenCalledWith(expect.objectContaining({ tags: { appId: 'scs', footerKey: 'f_scs', reason: expect.any(String) }, fingerprint: ['footer-template', 'f_scs'] }));
   });
 
   it('keeps the source of a faulty footer, and so its addresses, out of the log and out of Sentry', async () => {
@@ -113,8 +113,18 @@ describe('renderFooter', () => {
     expect(reportToSentry).toHaveBeenCalledTimes(3);
   });
 
+  it.each<[string, () => void]>([
+    ['refused', () => vi.mocked(reportToSentry).mockResolvedValueOnce(false)],
+    ['failed', () => vi.mocked(reportToSentry).mockRejectedValueOnce(new Error('down'))],
+  ])('reports again after a report that %s, with the reason to search for', async (_name, fail) => {
+    fail();
+    for (let i = 0; i < 3; i++) await reportFooterFault('scs', 'f_scs', 'too-long');
+    expect(reportToSentry).toHaveBeenCalledTimes(2);
+    expect(reportToSentry).toHaveBeenLastCalledWith(expect.objectContaining({ tags: { appId: 'scs', footerKey: 'f_scs', reason: 'too-long' } }));
+  });
+
   it('does not wait for a report that is still on its way', async () => {
-    vi.mocked(reportToSentry).mockReturnValue(new Promise<void>(() => undefined));
+    vi.mocked(reportToSentry).mockReturnValue(new Promise<boolean>(() => undefined));
     void reportFooterFault('scs', 'f_scs', 'not-usable');
     await reportFooterFault('scs', 'f_scs', 'not-usable');
     expect(logger.error).toHaveBeenCalledTimes(2);

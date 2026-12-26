@@ -186,8 +186,8 @@ describe('reportVisit', () => {
 });
 
 describe('badges', () => {
-  const A = 'a'.repeat(16);
-  const B = 'b'.repeat(16);
+  const A = `1${'a'.repeat(15)}`;
+  const B = `1${'b'.repeat(15)}`;
   const NONE = { new: [], changed: [] };
   const badges = { seen: { f1: A }, baseline: { f1: B }, seenAt: '2027-01-10T09:50:00.000Z' };
   const totals = { personKey: 'anna', firstAt: '2027-01-01T00:00:00.000Z', lastAt: '2027-01-10T09:50:00.000Z', visits: 4, footprints: {} };
@@ -218,6 +218,18 @@ describe('badges', () => {
     for (let i = 0; i < 30; i++) h.store.set(`${VISITS}/v${i}`, visitDoc({ deviceId: `x${i}` }));
     await recordVisit(db, 'j1', CODE, input({ marks: { f1: A } }));
     expect(h.store.get(STATS)).toEqual({ personKey: 'anna', seen: { f1: A }, seenAt: NOW });
+  });
+
+  it.each<[string, Record<string, unknown> | undefined]>([
+    ['its last visit is long over', { ...totals, ...badges, seenAt: '2027-01-10T08:00:00.000Z' }],
+    ['it has totals only', totals],
+    ['nothing is stored', undefined],
+    ['the time is the same', { ...totals, ...badges, seenAt: NOW }],
+  ])('an open beyond the hourly limit writes nothing when %s', async (_name, stats) => {
+    for (let i = 0; i < 30; i++) h.store.set(`${VISITS}/v${i}`, visitDoc({ deviceId: `x${i}` }));
+    if (stats) h.store.set(STATS, stats);
+    expect(await recordVisit(db, 'j1', CODE, input({ footprintKey: 'f1' }))).toEqual(NONE);
+    expect(h.writes).toEqual([]);
   });
 
   it('answers empty lists for a revoked link and for an author', async () => {

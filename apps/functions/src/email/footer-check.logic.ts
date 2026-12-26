@@ -23,9 +23,9 @@ export function hasTooManyPlaceholders(source: string): boolean {
 
 /**
  * Whether no tag of a source holds a parenthesis, a string or a literal name (`[a]`). The parser takes a minute
- * for 100 KB of nested parentheses, so this runs before it. Strings and literal names are never plain either, and
- * without them the first `}}` really is the end of a tag, so that none can hide in one. A raw
- * block (`{{{{`) is refused at once.
+ * for 100 KB of nested parentheses, so this runs before it. Strings and literal names go too because they can hold a
+ * `}}`: without them the first `}}` really is the end of a tag, and none can hide in one. (A string is never plain
+ * anyway; `{{[a]}}` would be, it means the same as `{{a}}`.) A raw block (`{{{{`) is refused at once.
  *
  * It follows the tokens of Handlebars: `\{{` is text and `\\{{` is not, and a comment runs to its own end. Where the
  * parser stops with an error anyway (an unclosed comment, a stray character in a tag) it looks no further there, so

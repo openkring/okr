@@ -15,13 +15,16 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Under Firestore's limit of 500 writes per batch. */
 const DELETE_BATCH = 400;
 
+/** `planSeen` passes on what it keeps, so a comparison by reference finds every change. */
+const SEEN_FIELDS = ['seen', 'baseline', 'seenAt'] as const;
+
 const noChanges = (): GuestChanges => ({ new: [], changed: [] });
 
 /**
  * Records one call of the guest page: the visit, the guest's totals and what the guest has seen, in one transaction so
  * two tabs do not count twice. Answers what is new or changed since the guest's previous visit.
  * Writes nothing when the link does not work any more: it may have been revoked since the caller checked it.
- * At the hourly limit no visit is recorded, but what was seen still is.
+ * At the hourly limit no visit is recorded, but what was seen still is, if the call changes it.
  */
 export async function recordVisit(db: Firestore, journalKey: string, code: string, input: VisitInput): Promise<GuestChanges> {
   const journalRef = `${JournalCollection}/${journalKey}`;
@@ -40,7 +43,7 @@ export async function recordVisit(db: Firestore, journalKey: string, code: strin
     const write = planVisit(input, recentSnap.docs.map((d) => ({ key: d.id, visit: d.data() as JournalGuestVisit })), stored);
     if (!write) {
       // only the three fields, each as a whole: a merge would keep the old marks inside `seen`
-      if (Object.keys(seen).length > 0) {
+      if (SEEN_FIELDS.some((field) => seen[field] !== stored?.[field])) {
         if (stored) tx.update(statsRef, { ...seen });
         else tx.set(statsRef, { personKey: input.personKey, ...seen });
       }
