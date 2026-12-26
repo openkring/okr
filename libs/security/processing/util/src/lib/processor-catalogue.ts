@@ -86,7 +86,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
       'Ausführung der serverseitigen Funktionen (Cloud Functions)',
     ],
     dataClasses: ['identity', 'contact', 'membership', 'financial', 'communication', 'content', 'consent', 'log'],
-    retentionText: 'Für die Dauer der Nutzung; Backups gemäss Point-in-Time-Recovery (7 Tage). Zugriffe von Gästen eines Reisetagebuchs mit IP-Adresse: 90 Tage',
+    retentionText: 'Für die Dauer der Nutzung; Backups gemäss Point-in-Time-Recovery (7 Tage). Zugriffe von Gästen eines Reisetagebuchs mit IP-Adresse: 90 Tage; erster und letzter Besuch, Anzahl und gelesene Beiträge: bis der Gast entfernt wird',
     securityMeasures: [
       'Verschlüsselung bei Übertragung und Speicherung',
       'Zugriffskontrolle über Firebase Authentication und Firestore Security Rules',

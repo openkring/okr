@@ -401,6 +401,11 @@ export class JournalGuestsSheet {
     await sheet.present();
   }
 
+  /**
+   * Blocks the guest's link; `remove` also takes the guest off the list. `release` comes before that: the server deletes
+   * the guest's recorded visits and archives a person `invite` created once nothing uses it (spec 1.232 §5.7). When it
+   * fails, the guest stays on the list with a blocked link, so the author can remove them again.
+   */
   private async confirmRevoke(journalKey: string, guest: AvatarInfo, remove: boolean, changed: () => void): Promise<void> {
     const i18n = this.store.i18n;
     const sheet = await this.actionSheetController.create({
@@ -409,6 +414,7 @@ export class JournalGuestsSheet {
         {
           text: remove ? i18n.guest_remove() : i18n.guest_revoke(), role: 'destructive',
           handler: () => void (async () => {
+            let blocked = false;
             try {
               try {
                 await this.guestService.revoke(journalKey, guest.key);
@@ -416,12 +422,14 @@ export class JournalGuestsSheet {
                 // only «no live link» means there is nothing to block; anything else must not look like success
                 if (guestErrorOf(error).code !== 'not-found') throw error;
               }
+              blocked = true;
               if (remove) {
+                await this.guestService.release(journalKey, guest.key);
                 await this.store.removeGuest(journalKey, guest.key);
-                void this.release(journalKey, guest.key);
               }
               changed();
             } catch (error) {
+              if (blocked) changed(); // the list shows that the link no longer works
               await showJournalError(this.toastController, i18n, error);
             }
           })(),
@@ -430,18 +438,6 @@ export class JournalGuestsSheet {
       ],
     });
     await sheet.present();
-  }
-
-  /**
-   * After a guest was removed (link revoked, record gone): the server archives a person `invite` created once
-   * nothing uses it (spec 1.232 §5.7). Never blocks or undoes the removal — a failure is only logged.
-   */
-  private async release(journalKey: string, personKey: string): Promise<void> {
-    try {
-      await this.guestService.release(journalKey, personKey);
-    } catch (error) {
-      console.warn('journal: the removed guest could not be released', error);
-    }
   }
 
   private async toast(message: string): Promise<void> {

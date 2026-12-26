@@ -739,6 +739,7 @@ export class JournalGuestPage {
     try {
       const view = await this.guestService.view(this.journalKey(), this.code());
       this.readLayout(view.me.personKey);
+      this.visits.guest(view.me.personKey);
       this.view.set(view);
       this.error.set('');
     } catch (error) {
