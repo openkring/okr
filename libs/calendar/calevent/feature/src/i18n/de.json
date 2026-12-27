@@ -714,6 +714,14 @@
     "reset": {
       "label": "Link zurücksetzen",
       "confirm": "Der bisherige Link wird ungültig. Alle Geräte, die diesen Kalender abonniert haben, müssen neu eingerichtet werden. Fortfahren?"
+    },
+    "error": {
+      "notAllowed": "Du kannst diese Funktion gerade nicht verwenden.",
+      "invalid": "Das hat nicht geklappt. Bitte starte die Verbindung noch einmal.",
+      "grantInvalid": "Die Verbindung konnte nicht abgeschlossen werden. Bitte verbinde dich noch einmal.",
+      "reconnect": "Die Verbindung mit Google besteht nicht mehr. Bitte verbinde dich neu.",
+      "busy": "Es läuft bereits ein Abgleich. Bitte versuche es in ein paar Minuten noch einmal.",
+      "failed": "Der Abgleich mit Google hat nicht geklappt. Bitte versuche es später noch einmal."
     }
   },
   "pollSeries": {
@@ -872,5 +880,49 @@
       "unknown": "Das hat leider nicht geklappt. Versuche es später noch einmal."
     },
     "subscribedWithoutEvents": "Der Kalender ist angelegt, aber die Termine konnten noch nicht übernommen werden. Sie werden heute Nacht noch einmal abgerufen."
+  },
+  "googleSync": {
+    "title": "Kalender synchronisieren",
+    "intro": "Deine Termine erscheinen in deinem Google Kalender und damit auch in Apple Kalender oder Outlook. Kring schreibt dafür in einen eigenen Kalender, deine anderen Kalender bleiben unberührt.",
+    "data": {
+      "title": "Das geht an Google",
+      "events": "Deine Termine mit Titel, Datum, Zeit, Ort und Beschreibung",
+      "organisers": "Die Namen der Organisatoren",
+      "comments": "Die neuesten Kommentare zu einem Termin, mit den Namen der Schreibenden"
+    },
+    "privateAccount": "Bei einem privaten Gmail-Konto gibt es keine Zusage, dass deine Daten in der EU gespeichert werden.",
+    "connect": "Mit Google verbinden",
+    "reconnect": "Neu verbinden",
+    "nativeHint": "Die Verbindung mit Google richtest du in der Web-App im Browser ein.",
+    "connecting": "Die Verbindung wird eingerichtet. Das kann ein paar Minuten dauern.",
+    "connected": "Dein Google-Konto ist verbunden.",
+    "connectFailed": "Die Verbindung mit Google hat nicht geklappt. Bitte versuche es noch einmal.",
+    "account": "Google-Konto",
+    "lastSync": "Letzter Abgleich",
+    "never": "Noch nie",
+    "status": {
+      "label": "Status",
+      "active": "Verbunden",
+      "error": "Der letzte Abgleich hat nicht geklappt",
+      "revoked": "Google hat den Zugriff beendet"
+    },
+    "syncNow": "Jetzt abgleichen",
+    "syncing": "Die Termine werden abgeglichen. Das kann ein paar Minuten dauern.",
+    "synced": "Der Abgleich ist fertig.",
+    "disconnect": {
+      "label": "Trennen",
+      "confirm": "Möchtest du die Verbindung trennen? Der Kalender, den Kring in Google angelegt hat, wird gelöscht.",
+      "conf": "Die Verbindung ist getrennt."
+    },
+    "answerHint": "An- und Abmelden machst du in Kring.",
+    "apple": {
+      "title": "Apple Kalender",
+      "account": "Füge auf deinem iPhone oder Mac in den Einstellungen dein Google-Konto als Kalender-Account hinzu.",
+      "select": "Öffne danach calendar.google.com/calendar/syncselect, wähle den Kalender «Kring» aus und speichere."
+    },
+    "outlook": {
+      "title": "Outlook",
+      "text": "Füge in der Outlook-App oder im neuen Outlook dein Google-Konto hinzu. Der Kalender «Kring» erscheint dann bei deinen Kalendern."
+    }
   }
 }

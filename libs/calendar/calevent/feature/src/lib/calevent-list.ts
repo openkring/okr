@@ -9,6 +9,7 @@ import type { CaleventFullcalendarView } from './calevent-fullcalendar-view';
 import { DEFAULT_DATE } from '@okr/shared-constants';
 import { AvatarInfo, CalendarSmallScreenView, CalEventModel, CourseModel, InvitationModel, PersonModel, RoleName } from '@okr/shared-models';
 import { ModelSelectService } from '@okr/shared-feature';
+import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { DateTimeSelectModal, EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 import { AppNavigationService, confirm, createActionSheetButton, showToast, createActionSheetDivider, createActionSheetOptions, error, isBrowser, keepDefaultTrue, lazyService, navigateByUrl, okrPrompt, QuickEntryService, resourceParams } from '@okr/shared-util-angular';
@@ -18,8 +19,8 @@ import { Menu } from '@okr/cms-menu-feature';
 import { AvatarDisplay } from '@okr/avatar-ui';
 import { isAdminMember } from '@okr/subject-group-util';
 
-import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, groupAttendeesForEmail, getOfferedOnlineMeetingWindow, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayChangeCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resetExternalOrigin, resolveCalendars, upcomingOccurrences, type CaleventRange, extendRange, LIST_STEP_MONTHS, rangeForYearParam, legacyYearToOpen, rangeFromCalendarView, rangeStartingAt, SEARCH_STEP_MONTHS, isDateInRange, savedOutsideRangeMessage, EXTERNAL_CALENDAR_ERROR_KEYS, externalCalendarErrorCode, externalCalendarOwners } from '@okr/calendar-calevent-util';
-import { ExternalCalendarBanner, OrganiserContactModal, showCalendarSync, showExternalCalendarSubscribe } from '@okr/calendar-calevent-ui';
+import { CalEventDurationPipe, canAttendCalevent, isCaleventAttendee, courseKeysOf, courseOfKey, courseSeriesPatch, isCourseOver, isCourseTrainerFor, countPollAcceptances, countPollResponses, formatDateTimeLabel, getCalEventCssClass, groupAttendeesForEmail, getOfferedOnlineMeetingWindow, isAttendanceClosed, isPastCalevent, isPersonalCalendarName, isPersonalCalevent, mayChangeCalevent, mayJoinOpenCalevent, newCalEvent, SUBSCRIBE_FOR, UNSUBSCRIBE_FOR, resetActivity, resetAttendance, resetExternalOrigin, resolveCalendars, upcomingOccurrences, type CaleventRange, extendRange, LIST_STEP_MONTHS, rangeForYearParam, legacyYearToOpen, rangeFromCalendarView, rangeStartingAt, SEARCH_STEP_MONTHS, isDateInRange, savedOutsideRangeMessage, EXTERNAL_CALENDAR_ERROR_KEYS, externalCalendarErrorCode, externalCalendarOwners, GOOGLE_SYNC_I18N_KEYS, readGoogleSyncReturn } from '@okr/calendar-calevent-util';
+import { ExternalCalendarBanner, OrganiserContactModal, showCalendarSync, showExternalCalendarSubscribe, showGoogleCalendarSync } from '@okr/calendar-calevent-ui';
 import { CalendarFeedService, ExternalCalendarService } from '@okr/calendar-calevent-data-access';
 import type { OrganiserContactAction, OrganiserContactResult } from '@okr/calendar-calevent-ui';
 import { browseUrl } from '@okr/subject-address-util';
@@ -407,6 +408,7 @@ export class CalEventList implements OnInit {
   private readonly router = inject(Router);
   private readonly appNavigationService = inject(AppNavigationService);
   private readonly injector = inject(Injector);
+  private readonly i18nService = inject(I18nService);
   // Lazy: a static import here would drag matrix-js-sdk before the LCP (spec 1.49, F1).
   private readonly matrixChatService = lazyService(this.injector, () =>
     import('@okr/chat-data-access').then(m => m.MatrixChatService));
@@ -765,6 +767,7 @@ export class CalEventList implements OnInit {
   protected readonly showFilter = signal(isBrowser(this.platformId) && window.innerWidth >= 576);
 
   constructor() {
+    this.handleGoogleSyncReturn();
     effect(() => this.store.setCalendarName(this.listId()));
     // 1.197: the store loads the months of the range on screen
     effect(() => this.store.setRange(this.isListView() ? this.listRange() : this.calendarRange() ?? this.listRange()));
@@ -932,6 +935,35 @@ export class CalEventList implements OnInit {
       untracked(() => this.addCourseSeries(courseOfKey(courseKey, courses)).finally(() =>
         this.router.navigate([], { queryParams: { addCourse: null }, queryParamsHandling: 'merge', replaceUrl: true })));
     });
+  }
+
+  /**
+   * Return from Google's consent page (spec 1.244): `?calsync=1#grant=<code>` or `?calsync=0`. The url is read
+   * and cleared synchronously, so that the one-time grant does not stay in the address bar or the history.
+   */
+  private handleGoogleSyncReturn(): void {
+    if (!isBrowser(this.platformId)) return;
+    const ret = readGoogleSyncReturn(globalThis.location.search, globalThis.location.hash);
+    if (ret.kind === 'none') return;
+    // address bar + history entry only; no router navigation (Ionic could stack a second page instance)
+    globalThis.history.replaceState(globalThis.history.state, '', globalThis.location.pathname);
+    if (ret.kind === 'failed') {
+      void this.i18nService.translateOnce(GOOGLE_SYNC_I18N_KEYS.connect_failed)
+        .then(message => showToast(this.store.toastController, message));
+      return;
+    }
+    // the modal finishes the connection, once the signed-in user is known
+    const opened = effect(() => {
+      if (!this.currentUser()) return;
+      opened.destroy();
+      untracked(() => void this.openGoogleSync(ret.grant));
+    }, { injector: this.injector });
+  }
+
+  private async openGoogleSync(grant?: string): Promise<void> {
+    const uid = this.currentUser()?.okey;
+    if (!uid) return;
+    await showGoogleCalendarSync(this.modalController, { syncId: `${uid}_${this.store.tenantId()}`, grant });
   }
 
   ngOnInit(): void {
@@ -1152,6 +1184,7 @@ export class CalEventList implements OnInit {
         });
         break;
       }
+      case 'googleSync': await this.openGoogleSync(); break;
       case 'subscribeExternal': await this.subscribeExternalCalendar(); break;
       case 'schedule':
         if (this.store.schedule() && !this.isSubscribedCalendar()) await this.openSchedulePoll('');   // schedule() = the group-calendar guard

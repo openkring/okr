@@ -431,3 +431,28 @@ describe('chat block club-chat row (2.174)', () => {
     });
   });
 });
+
+describe('FEATURE_BLOCKS calendarsync block (1.244)', () => {
+  const block = FEATURE_BLOCKS.find(b => b.id === 'calendarsync');
+
+  it('exists as a beta block on calevent, owning the calendar-syncs collection', () => {
+    expect(block?.defaultAvailability).toBe('beta');
+    expect(block?.dependsOn).toEqual(['calevent']);
+    expect(block?.collections).toEqual(['calendar-syncs']);
+  });
+
+  it('adds one row for registered users to the calendar context menu', () => {
+    expect(block?.menu).toEqual([
+      expect.objectContaining({ key: 'c-calevents', action: 'context', children: [
+        expect.objectContaining({
+          key: 'calevent-google-sync', name: 'calevent-google-sync', url: 'googleSync', action: 'call',
+          roleNeeded: 'registered', icon: 'sync', label: '@item.calevent-google-sync',
+        }),
+      ] }),
+    ]);
+  });
+
+  it('is the only owner of the row, so the row hides with the block', () => {
+    expect(blockOwnersOfMenuKey(FEATURE_BLOCKS, 'calevent-google-sync')).toEqual(['calendarsync']);
+  });
+});

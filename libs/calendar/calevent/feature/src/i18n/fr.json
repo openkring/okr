@@ -714,6 +714,14 @@
     "reset": {
       "label": "Réinitialiser le lien",
       "confirm": "L'ancien lien deviendra invalide. Tous les appareils abonnés à ce calendrier devront être reconfigurés. Continuer ?"
+    },
+    "error": {
+      "notAllowed": "Tu ne peux pas utiliser cette fonction pour le moment.",
+      "invalid": "Cela n’a pas abouti. Recommence la connexion.",
+      "grantInvalid": "La connexion n’a pas pu être terminée. Connecte-toi à nouveau.",
+      "reconnect": "La connexion avec Google n’existe plus. Connecte-toi à nouveau.",
+      "busy": "Une synchronisation est déjà en cours. Réessaie dans quelques minutes.",
+      "failed": "La synchronisation avec Google n’a pas abouti. Réessaie plus tard."
     }
   },
   "pollSeries": {
@@ -872,5 +880,49 @@
       "unknown": "Cela n’a malheureusement pas fonctionné. Réessaie plus tard."
     },
     "subscribedWithoutEvents": "Le calendrier est créé, mais ses rendez-vous n’ont pas encore pu être repris. Ils seront récupérés à nouveau cette nuit."
+  },
+  "googleSync": {
+    "title": "Synchroniser le calendrier",
+    "intro": "Tes rendez-vous apparaissent dans ton Google Agenda, et ainsi aussi dans Calendrier d’Apple ou Outlook. Kring écrit dans un agenda à part, tes autres agendas ne sont pas touchés.",
+    "data": {
+      "title": "Ce qui est transmis à Google",
+      "events": "Tes rendez-vous avec titre, date, heure, lieu et description",
+      "organisers": "Les noms des organisateurs",
+      "comments": "Les derniers commentaires d’un rendez-vous, avec les noms de leurs auteurs"
+    },
+    "privateAccount": "Avec un compte Gmail privé, rien ne garantit que tes données soient conservées dans l’UE.",
+    "connect": "Connecter à Google",
+    "reconnect": "Reconnecter",
+    "nativeHint": "Tu configures la connexion avec Google dans l’application web, dans ton navigateur.",
+    "connecting": "La connexion est en cours de configuration. Cela peut prendre quelques minutes.",
+    "connected": "Ton compte Google est connecté.",
+    "connectFailed": "La connexion avec Google n’a pas abouti. Réessaie.",
+    "account": "Compte Google",
+    "lastSync": "Dernière synchronisation",
+    "never": "Jamais",
+    "status": {
+      "label": "Statut",
+      "active": "Connecté",
+      "error": "La dernière synchronisation n’a pas abouti",
+      "revoked": "Google a mis fin à l’accès"
+    },
+    "syncNow": "Synchroniser maintenant",
+    "syncing": "Tes rendez-vous sont en cours de synchronisation. Cela peut prendre quelques minutes.",
+    "synced": "La synchronisation est terminée.",
+    "disconnect": {
+      "label": "Déconnecter",
+      "confirm": "Veux-tu supprimer la connexion ? L’agenda que Kring a créé dans Google sera effacé.",
+      "conf": "La connexion est supprimée."
+    },
+    "answerHint": "Tu t’inscris et te désinscris dans Kring.",
+    "apple": {
+      "title": "Calendrier d’Apple",
+      "account": "Sur ton iPhone ou ton Mac, ajoute ton compte Google comme compte de calendrier dans les réglages.",
+      "select": "Ouvre ensuite calendar.google.com/calendar/syncselect, coche l’agenda « Kring » et enregistre."
+    },
+    "outlook": {
+      "title": "Outlook",
+      "text": "Ajoute ton compte Google dans l’application Outlook ou dans le nouvel Outlook. L’agenda « Kring » apparaît alors parmi tes calendriers."
+    }
   }
 }

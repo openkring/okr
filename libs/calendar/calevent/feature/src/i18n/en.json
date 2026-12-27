@@ -714,6 +714,14 @@
     "reset": {
       "label": "Reset link",
       "confirm": "The previous link will become invalid. Any device that subscribed to this calendar will need to be set up again. Continue?"
+    },
+    "error": {
+      "notAllowed": "You cannot use this feature at the moment.",
+      "invalid": "That did not work. Please start the connection again.",
+      "grantInvalid": "The connection could not be completed. Please connect again.",
+      "reconnect": "The connection with Google no longer exists. Please connect again.",
+      "busy": "A sync is already running. Please try again in a few minutes.",
+      "failed": "Syncing with Google did not work. Please try again later."
     }
   },
   "pollSeries": {
@@ -872,5 +880,49 @@
       "unknown": "Sorry, that did not work. Please try again later."
     },
     "subscribedWithoutEvents": "The calendar has been created, but its events could not be imported yet. They will be fetched again tonight."
+  },
+  "googleSync": {
+    "title": "Sync calendar",
+    "intro": "Your events appear in your Google Calendar, and with that in Apple Calendar or Outlook too. Kring writes to a calendar of its own, your other calendars stay untouched.",
+    "data": {
+      "title": "What goes to Google",
+      "events": "Your events with title, date, time, place and description",
+      "organisers": "The names of the organisers",
+      "comments": "The latest comments on an event, with the names of the people who wrote them"
+    },
+    "privateAccount": "With a private Gmail account there is no promise that your data is stored in the EU.",
+    "connect": "Connect with Google",
+    "reconnect": "Connect again",
+    "nativeHint": "You set up the connection with Google in the web app in your browser.",
+    "connecting": "Setting up the connection. This can take a few minutes.",
+    "connected": "Your Google account is connected.",
+    "connectFailed": "Connecting with Google did not work. Please try again.",
+    "account": "Google account",
+    "lastSync": "Last sync",
+    "never": "Never",
+    "status": {
+      "label": "Status",
+      "active": "Connected",
+      "error": "The last sync did not work",
+      "revoked": "Google has ended the access"
+    },
+    "syncNow": "Sync now",
+    "syncing": "Syncing your events. This can take a few minutes.",
+    "synced": "The sync is done.",
+    "disconnect": {
+      "label": "Disconnect",
+      "confirm": "Do you want to disconnect? The calendar Kring created in Google will be deleted.",
+      "conf": "The connection is removed."
+    },
+    "answerHint": "You sign up and sign off in Kring.",
+    "apple": {
+      "title": "Apple Calendar",
+      "account": "On your iPhone or Mac, add your Google account as a calendar account in the settings.",
+      "select": "Then open calendar.google.com/calendar/syncselect, tick the «Kring» calendar and save."
+    },
+    "outlook": {
+      "title": "Outlook",
+      "text": "Add your Google account in the Outlook app or in the new Outlook. The «Kring» calendar then appears among your calendars."
+    }
   }
 }

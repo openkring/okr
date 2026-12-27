@@ -714,6 +714,14 @@
     "reset": {
       "label": "Restablecer enlace",
       "confirm": "El enlace anterior dejará de ser válido. Todos los dispositivos que se suscribieron a este calendario deberán configurarse de nuevo. ¿Continuar?"
+    },
+    "error": {
+      "notAllowed": "Ahora mismo no puedes usar esta función.",
+      "invalid": "No ha funcionado. Vuelve a iniciar la conexión.",
+      "grantInvalid": "No se ha podido completar la conexión. Vuelve a conectarte.",
+      "reconnect": "La conexión con Google ya no existe. Vuelve a conectarte.",
+      "busy": "Ya hay una sincronización en marcha. Inténtalo de nuevo en unos minutos.",
+      "failed": "La sincronización con Google no ha funcionado. Inténtalo más tarde."
     }
   },
   "pollSeries": {
@@ -872,5 +880,49 @@
       "unknown": "Lo siento, no ha funcionado. Vuelve a intentarlo más tarde."
     },
     "subscribedWithoutEvents": "El calendario se ha creado, pero sus citas aún no se han podido importar. Se volverán a consultar esta noche."
+  },
+  "googleSync": {
+    "title": "Sincronizar calendario",
+    "intro": "Tus citas aparecen en tu Google Calendar y, con ello, también en Calendario de Apple u Outlook. Kring escribe en un calendario propio; tus otros calendarios no se tocan.",
+    "data": {
+      "title": "Qué se envía a Google",
+      "events": "Tus citas con título, fecha, hora, lugar y descripción",
+      "organisers": "Los nombres de quienes organizan",
+      "comments": "Los últimos comentarios de una cita, con los nombres de quienes los escribieron"
+    },
+    "privateAccount": "Con una cuenta privada de Gmail no hay garantía de que tus datos se guarden en la UE.",
+    "connect": "Conectar con Google",
+    "reconnect": "Volver a conectar",
+    "nativeHint": "La conexión con Google la configuras en la aplicación web, en tu navegador.",
+    "connecting": "Se está configurando la conexión. Puede tardar unos minutos.",
+    "connected": "Tu cuenta de Google está conectada.",
+    "connectFailed": "La conexión con Google no ha funcionado. Inténtalo de nuevo.",
+    "account": "Cuenta de Google",
+    "lastSync": "Última sincronización",
+    "never": "Nunca",
+    "status": {
+      "label": "Estado",
+      "active": "Conectado",
+      "error": "La última sincronización no ha funcionado",
+      "revoked": "Google ha retirado el acceso"
+    },
+    "syncNow": "Sincronizar ahora",
+    "syncing": "Se están sincronizando tus citas. Puede tardar unos minutos.",
+    "synced": "La sincronización ha terminado.",
+    "disconnect": {
+      "label": "Desconectar",
+      "confirm": "¿Quieres quitar la conexión? El calendario que Kring creó en Google se eliminará.",
+      "conf": "La conexión se ha quitado."
+    },
+    "answerHint": "Las altas y bajas las haces en Kring.",
+    "apple": {
+      "title": "Calendario de Apple",
+      "account": "En tu iPhone o Mac, añade tu cuenta de Google como cuenta de calendario en los ajustes.",
+      "select": "Después abre calendar.google.com/calendar/syncselect, marca el calendario «Kring» y guarda."
+    },
+    "outlook": {
+      "title": "Outlook",
+      "text": "Añade tu cuenta de Google en la aplicación Outlook o en el nuevo Outlook. El calendario «Kring» aparecerá entre tus calendarios."
+    }
   }
 }

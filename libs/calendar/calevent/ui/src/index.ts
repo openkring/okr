@@ -9,3 +9,4 @@ export * from './lib/online-meeting-button';
 export * from './lib/external-calendar-subscribe.form';
 export * from './lib/external-calendar-subscribe.modal';
 export * from './lib/external-calendar-banner';
+export * from './lib/google-calendar-sync.modal';

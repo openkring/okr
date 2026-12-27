@@ -18,3 +18,5 @@ export * from './lib/online-meeting.util';
 export * from './lib/calevent-rights.util';
 export * from './lib/calevent-range.util';
 export * from './lib/calevent-organiser.util';
+export * from './lib/google-sync.util';
+export * from './lib/google-sync-i18n';

@@ -237,6 +237,9 @@
     "file-transfer": {
       "label": "Dateien senden (Transfer)"
     },
+    "calendarsync": {
+      "label": "Kalenderabgleich mit Google"
+    },
     "externalDocs": {
       "label": "Google-Dokumente"
     },

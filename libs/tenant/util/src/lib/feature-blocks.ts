@@ -426,6 +426,28 @@ const course: FeatureBlock = {
   ],
 };
 
+/**
+ * Calendar sync (spec 1.244): Kring writes a member's calendar into an app-created Google calendar, one way.
+ * `beta`: offered to the tenants of the `feature-rollout/calendarsync` doc only. `dependsOn: ['calevent']`.
+ * `calendar-syncs` is written by the server only (`calendarSync` callable, push engine).
+ *
+ * Menu: one row in the calendar's context menu; this block is its only owner, so it hides with the block.
+ */
+const calendarSync: FeatureBlock = {
+  id: 'calendarsync',
+  bundle: 'events',
+  label: '@tenant/util.feature.calendarsync.label',
+  icon: 'sync',
+  defaultAvailability: 'beta',
+  dependsOn: ['calevent'],
+  collections: ['calendar-syncs'],
+  menu: [
+    { key: 'c-calevents', name: 'c-calevents', url: '', action: 'context', roleNeeded: 'privileged', icon: 'help-circle', label: '', children: [
+      { key: 'calevent-google-sync', name: 'calevent-google-sync', url: 'googleSync', action: 'call', roleNeeded: 'registered', icon: 'sync', label: '@item.calevent-google-sync' },
+    ] },
+  ],
+};
+
 const aoc: FeatureBlock = {
   id: 'aoc',
   bundle: 'core',
@@ -4270,7 +4292,7 @@ const mailing: FeatureBlock = {
 };
 
 export const FEATURE_BLOCKS: FeatureBlock[] = [
-  calevent, course, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, swot, pestel, bmc, eisenhower, whiteboard, vectordraw, presentation, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
+  calevent, course, calendarSync, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, swot, pestel, bmc, eisenhower, whiteboard, vectordraw, presentation, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

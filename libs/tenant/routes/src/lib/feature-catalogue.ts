@@ -2183,6 +2183,15 @@ const fileTransfer: BlockRoutes = {
 };
 
 /**
+ * `calendarsync` — Kalender synchronisieren (spec 1.244). No route of its own: a modal of the calendar list,
+ * and the OAuth return lands on `/calevent/my/c-calevents`.
+ */
+const calendarSync: BlockRoutes = {
+  id: 'calendarsync',
+  routes: (): Route[] => [],
+};
+
+/**
  * `externalDocs` — Google-Dokumente (plan 2026-12-12 external office integration). `/private/external-docs`
  * is also the OAuth return target (`?connected=1#grant=…`). Listed before `cms` in `FEATURE_ROUTES`, like
  * `file-transfer`: after it, `/private/external-docs` would render `PageDispatcher` for a missing page.
@@ -2324,7 +2333,7 @@ const vault: BlockRoutes = {
 };
 
 export const FEATURE_ROUTES: BlockRoutes[] = [
-  calevent, course, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, whiteboard, vectordraw, presentation, instruments, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
+  calevent, course, calendarSync, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, whiteboard, vectordraw, presentation, instruments, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,
