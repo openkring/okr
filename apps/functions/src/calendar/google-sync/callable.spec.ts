@@ -256,6 +256,18 @@ describe('syncNow gates', () => {
   });
 });
 
+describe('connectFinish eligibility', () => {
+  it('refuses a caller who may not sync, leaving the grant and writing nothing', async () => {
+    db.seed('users/u1', { tenants: ['t1'], personKey: 'p1', isArchived: true });
+    grant();
+    await expect(connectFinish(caller, { grant: CODE }, deps)).rejects.toMatchObject({ code: 'permission-denied', message: CALSYNC_ERROR.notAllowed });
+    expect(db.dump(`provider-tokens/${GRANT}`)).toBeDefined();
+    expect(syncDoc()).toBeUndefined();
+    expect(tokenDoc()).toBeUndefined();
+    expect(stateDoc()).toBeUndefined();
+  });
+});
+
 describe('syncNow eligibility', () => {
   it.each([
     ['the user is archived', () => db.seed('users/u1', { tenants: ['t1'], personKey: 'p1', isArchived: true })],

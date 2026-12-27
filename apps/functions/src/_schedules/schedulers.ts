@@ -112,7 +112,7 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   // can never cut it off. Starts no new calendar after NIGHTLY_SYNC_BUDGET_MS (120 s); order per tenant: healthy and failing interleaved, at most 5, tenants round-robin.
   { name: 'externalCalendarSync', run: (now) => runExternalCalendarSync(now) },
   // spec 1.244: ends connections that may no longer exist, brings every other Google calendar up to date (repairs
-  // what the triggers missed); longest unsynced first, no new member after 90 s
+  // what the triggers missed); longest without a full run first, no new member after 90 s (60 s for ending connections)
   { name: 'calendarSync', run: (now) => runCalendarSyncNightly(now) },
   // spec 1.228: GeoLite2 databases for the security event rules; downloads only when a file is older than 30 days.
   // Late on purpose: it needs the most memory, and running out of it would end every job behind it

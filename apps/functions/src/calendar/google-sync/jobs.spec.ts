@@ -76,10 +76,21 @@ describe('nightly', () => {
     fullRunAt('gone1', 8000);
     fullRunAt('gone2', 9000);
     const log: string[] = [];
-    disconnect.mockImplementation(async (id: string) => { clock += 100_000; log.push(id); });
+    disconnect.mockImplementation(async (id: string) => { clock += 50_000; log.push(id); });
     syncAll.mockImplementation(async (id: string) => { clock += 50_000; log.push(id); });
     await runCalendarSyncNightly(NOW, deps);
     expect(log).toEqual(['gone1_t1', 'gone2_t1', 'a_t1', 'b_t1']);
+  });
+
+  it('starts no disconnect after 60 s of them, leaving the rest for the next night, and still syncs', async () => {
+    member('a');
+    member('gone1', { user: null });
+    member('gone2', { user: null });
+    member('gone3', { user: null });
+    disconnect.mockImplementation(async () => { clock += 40_000; });
+    await runCalendarSyncNightly(NOW, deps);
+    expect(disconnect).toHaveBeenCalledTimes(2);
+    expect(synced()).toEqual(['a_t1']);
   });
 
   it('takes the longest without a full run first, never-run before all, and starts nobody after 90 s', async () => {

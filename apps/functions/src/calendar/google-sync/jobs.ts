@@ -3,7 +3,7 @@
 // The scheduled side of the calendar sync (spec 1.244). Nightly: end the connections that may no longer exist
 // and bring every other calendar up to date — this is what repairs a change the triggers missed. Half-hourly:
 // run the syncs in 'error' again. Both go member by member, the longest without a full run first, within a time
-// budget. Ending connections comes before the nightly budget.
+// budget. Ending connections comes first, with a budget of its own.
 //
 // The schedulers bind CALSYNC_SECRETS.
 
@@ -21,6 +21,8 @@ import { readLastFullRun } from './store';
 /** No new member is started after this much of a run. */
 export const NIGHTLY_BUDGET_MS = 90_000;
 export const RETRY_BUDGET_MS = 60_000;
+/** Nightly, the time spent ending connections; what is left waits for the next night. */
+export const DISCONNECT_BUDGET_MS = 60_000;
 
 type LoadEvents = (ctx: SyncContext) => Promise<CalEventModel[]>;
 
@@ -81,12 +83,20 @@ async function eachSync(
 export async function runCalendarSyncNightly(_now: Date, deps: JobDeps = realJobDeps): Promise<void> {
   const { docs } = await getFirestore().collection(CalendarSyncCollection).get();
   const mayExist = eligibility();
-  // first the connections that have to end: every one of them, whatever the sync runs then need
+  // first the connections that have to end, on their own budget: they never cost the sync runs theirs
   const eligible: CalendarSyncModel[] = [];
+  let disconnecting = 0;
   for (const sync of docs.map(toSync)) {
     try {
       if (await mayExist(sync)) eligible.push(sync);
-      else await deps.disconnectSync(sync.okey, sync.accountEmail);
+      else if (disconnecting < DISCONNECT_BUDGET_MS) {
+        const start = deps.nowMs();
+        try {
+          await deps.disconnectSync(sync.okey, sync.accountEmail);
+        } finally {
+          disconnecting += deps.nowMs() - start;
+        }
+      }
     } catch (err) {
       warn('calendarSync', sync.okey, err);
     }

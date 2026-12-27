@@ -199,6 +199,9 @@ export async function connectFinish(caller: Caller, data: Data, deps: CalendarSy
   if (!isGrantCode(code)) return refuse('invalid-argument', CALSYNC_ERROR.invalid);
   await enabledConfig(caller, deps);
   const syncId = syncIdOf(caller);
+  const connecting = Object.assign(new CalendarSyncModel(caller.tenantId), { okey: syncId, personKey: caller.personKey });
+  // before the grant is taken: a user who may not sync gets no calendar filled
+  if (!(await eligibility()(connecting))) return refuse('permission-denied', CALSYNC_ERROR.notAllowed);
   try {
     // the grant is taken inside the lock: a busy sync leaves the code usable
     await store.withSyncLock(syncId, async () => {
