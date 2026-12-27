@@ -161,7 +161,10 @@ type ModeChoice = TransportMode | typeof AUTO;
         <ion-list>
           <ion-list-header><ion-label>{{ i18n.calibration_title() }}</ion-label></ion-list-header>
           <ion-item>
-            <ion-toggle [checked]="store.calibrating()" (ionChange)="setCalibration($event.detail.checked)">{{ i18n.calibration_toggle() }}</ion-toggle>
+            <!-- drawn only once its text is there: Ionic hides a label that starts empty for good -->
+            @if (i18n.calibration_toggle(); as label) {
+              <ion-toggle [checked]="store.calibrating()" (ionChange)="setCalibration($event.detail.checked)">{{ label }}</ion-toggle>
+            }
           </ion-item>
           @for (file of calibrationFiles(); track file) {
             <ion-item>

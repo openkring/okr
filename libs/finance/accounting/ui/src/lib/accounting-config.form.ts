@@ -159,16 +159,21 @@ export type { AccountingI18n };
               <!-- VAT liability: off = vatMethod 'exempt', which also hides the MWST codes (spec 1.100) -->
               <ion-row>
                 <ion-col size="12" size-md="6">
-                  <ion-toggle [checked]="vatLiable()" [disabled]="isReadOnly()"
-                    (ionChange)="onVatLiableChange($event.detail.checked)">{{ i18n().vat_liable() }}</ion-toggle>
+                  <!-- drawn only once its text is there: Ionic hides a label that starts empty for good -->
+                  @if (i18n().vat_liable(); as label) {
+                    <ion-toggle [checked]="vatLiable()" [disabled]="isReadOnly()"
+                      (ionChange)="onVatLiableChange($event.detail.checked)">{{ label }}</ion-toggle>
+                  }
                   <ion-note>{{ i18n().vat_liable_helper() }}</ion-note>
                 </ion-col>
               </ion-row>
               <!-- daily task for the payment_approver (spec 1.94) -->
               <ion-row>
                 <ion-col size="12" size-md="6">
-                  <ion-toggle [checked]="paymentApproverTask()" [disabled]="isReadOnly()"
-                    (ionChange)="onFieldChange('paymentApproverTask', $event.detail.checked)">{{ i18n().payment_approver_task() }}</ion-toggle>
+                  @if (i18n().payment_approver_task(); as label) {
+                    <ion-toggle [checked]="paymentApproverTask()" [disabled]="isReadOnly()"
+                      (ionChange)="onFieldChange('paymentApproverTask', $event.detail.checked)">{{ label }}</ion-toggle>
+                  }
                   <ion-note>{{ i18n().payment_approver_task_helper() }}</ion-note>
                   @if (paymentApproverTask() && approverMissing()) {
                     <ion-note color="warning">{{ i18n().payment_approver_task_missing() }}</ion-note>

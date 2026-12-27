@@ -80,12 +80,15 @@ import { BillingStore, CreditEntryRow } from './billing.store';
               @for (opt of store.optionRows(); track opt.id) {
                 <ion-item>
                   @if (opt.available || opt.subscribed) {
-                    <ion-toggle justify="space-between" [checked]="opt.subscribed"
-                      [disabled]="store.busy() || !store.canChangeOptions() || (!opt.available && !opt.subscribed)"
-                      (ionChange)="onToggle(opt, $event)">
-                      <span class="ion-text-wrap">{{ store.optionName(opt.id) }}</span><br />
-                      <ion-note>{{ perMonth(opt.price) }}</ion-note>
-                    </ion-toggle>
+                    <!-- drawn only once its text is there: Ionic hides a label that starts empty for good -->
+                    @if (store.optionName(opt.id); as label) {
+                      <ion-toggle justify="space-between" [checked]="opt.subscribed"
+                        [disabled]="store.busy() || !store.canChangeOptions() || (!opt.available && !opt.subscribed)"
+                        (ionChange)="onToggle(opt, $event)">
+                        <span class="ion-text-wrap">{{ label }}</span><br />
+                        <ion-note>{{ perMonth(opt.price) }}</ion-note>
+                      </ion-toggle>
+                    }
                   } @else {
                     <ion-label class="ion-text-wrap">
                       <h3>{{ store.optionName(opt.id) }}</h3>

@@ -18,12 +18,16 @@
  *      Full-screen media viewers are listed in TOOLBAR_ALLOWLIST, each with its reason.
  *   6. a modal's cssClass is one of the five box classes in libs/shared/ui/src/styles/modals.scss
  *      (modal-narrow, modal-wide, modal-fit, modal-fixed-height, modal-fullscreen) or none.
+ *   7. an ion-toggle / ion-radio label must not start empty: Ionic then hides it for good (slow
+ *      connection). Wrap it in `@if (i18n.x(); as label)` and render `{{ label }}`. Controls that
+ *      only appear once their text is loaded are listed in LABEL_ALLOWLIST, each with its reason.
  *
  * Usage: node scripts/check-forms.mjs   (exit 1 on any finding — CI friendly)
  */
 import { readFileSync } from 'node:fs';
 import { globSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { emptyLabelControls } from './check-forms-labels.logic.mjs';
 
 const files = (pattern) =>
   execSync(`find libs -name '${pattern}' -not -path '*/node_modules/*'`, { encoding: 'utf8' })
@@ -271,10 +275,40 @@ for (const path of files('*.ts')) {
   for (const m of src.matchAll(/[(,]\s*cssClass\s*=\s*('[^']*')/g)) check(m[1], m.index);
 }
 
+// ---------------------------------------------------------------- toggle / radio labels (rule 7)
+/** Files whose controls appear only once their text is loaded. Needs a reason; the list only shrinks. */
+const LABEL_ALLOWLIST = {
+  'libs/chat/feature/src/lib/pin-message.modal.ts': 'opened from a message, text loaded by the chat',
+  'libs/security/vault/feature/src/lib/vault-auto-lock.ts': 'shown only in the unlocked vault',
+  'libs/aoc/feature/src/lib/tenant-allocation-confirm.modal.ts': 'the label contains an email address, never empty',
+  'libs/cms/section/ui/src/lib/article-block-panel.ts': 'panel of the section editor, opened by click',
+  'libs/cms/section/ui/src/lib/testimonial-configuration.ts': 'panel of the section editor, opened by click',
+  'libs/cms/section/ui/src/lib/toc-configuration.ts': 'panel of the section editor, opened by click',
+  'libs/cms/section/feature/src/lib/imagemap-editor.ts': 'editor opened by click',
+  'libs/cms/website/feature/src/lib/sitemap-detail.ts': 'shown only after a click in the sitemap',
+  'libs/vcard/feature/src/lib/vcard-import-review.modal.ts': 'opened after picking a file, text loaded by the service',
+  'libs/vcard/feature/src/lib/vcard-export-scope.modal.ts': 'opened by the export action, text loaded by the service',
+  'libs/finance/invoice/ui/src/lib/invoice-reminder.form.ts': 'opened from an invoice, text loaded by the list',
+  'libs/travel/journal/ui/src/lib/journal-book-editor.ts': 'shown only once a page is selected',
+  'libs/travel/journal/feature/src/lib/journal-photo-sync.modal.ts': 'opened from the journal, text loaded by its store',
+};
+const labelHits = new Set();
+for (const path of execSync(`grep -rlE '<ion-(toggle|radio)' libs apps --include='*.ts' --include='*.html' --exclude='*.spec.ts' --exclude-dir=node_modules --exclude-dir=dist`, { encoding: 'utf8' })
+  .split('\n').filter(Boolean).sort()) {
+  const src = readFileSync(path, 'utf8');
+  for (const { index, tag } of emptyLabelControls(src)) {
+    labelHits.add(path);
+    if (!(path in LABEL_ALLOWLIST)) report(path, lineOf(src, index), `rule 7: <${tag}> label can start empty and then stays hidden — wrap it in @if (i18n.x(); as label) and render {{ label }}`);
+  }
+}
+for (const path of Object.keys(LABEL_ALLOWLIST)) {
+  if (!labelHits.has(path)) report(path, 1, 'rule 7: stale LABEL_ALLOWLIST entry (file gone or now compliant) — remove it');
+}
+
 if (findings.length) {
   console.error(`check-forms: ${findings.length} finding(s)\n`);
   for (const f of findings) console.error('  ' + f);
-  console.error('\nSee the `building-forms` skill: "The three length rules", "Per-field error notes are mandatory" and "The parent (edit modal or page)" and "The modal box".');
+  console.error('\nSee the `building-forms` skill: "The three length rules", "Per-field error notes are mandatory" and "The parent (edit modal or page)" and "The modal box" and "Rule 7".');
   process.exit(1);
 }
 console.log('check-forms: ok');

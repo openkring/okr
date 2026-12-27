@@ -77,8 +77,11 @@ interface ProbeCell { kind: ReviewPageKind; symbol: string; url: string | null; 
         <okr-list-filter (searchTermChanged)="store.setFilter($event)" [showIcons]="false" />
         <ion-toolbar>
           <ion-item lines="none">
-            <ion-toggle [checked]="store.showArchived()" (ionChange)="store.setShowArchived($event.detail.checked)"
-              labelPlacement="end" justify="start">{{ i18n.review_show_archived() }}</ion-toggle>
+            <!-- drawn only once its text is there: Ionic hides a label that starts empty for good -->
+            @if (i18n.review_show_archived(); as label) {
+              <ion-toggle [checked]="store.showArchived()" (ionChange)="store.setShowArchived($event.detail.checked)"
+                labelPlacement="end" justify="start">{{ label }}</ion-toggle>
+            }
           </ion-item>
         </ion-toolbar>
       </div>

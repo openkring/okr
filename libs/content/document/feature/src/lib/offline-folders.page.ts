@@ -112,7 +112,10 @@ interface OfflineMenuRow {
       @if(hasSaved()) {
         <ion-list lines="none">
           <ion-item>
-            <ion-toggle [checked]="allowMobileData()" (ionChange)="setMobileData($event.detail.checked)">{{ i18n.offline_page_mobileData() }}</ion-toggle>
+            <!-- drawn only once its text is there: Ionic hides a label that starts empty for good -->
+            @if (i18n.offline_page_mobileData(); as label) {
+              <ion-toggle [checked]="allowMobileData()" (ionChange)="setMobileData($event.detail.checked)">{{ label }}</ion-toggle>
+            }
           </ion-item>
           <ion-item>
             <ion-button color="danger" fill="outline" (click)="removeAll()">{{ i18n.offline_page_removeAll() }}</ion-button>
