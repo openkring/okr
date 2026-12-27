@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AVATAR_INFO_SHAPE, AvatarInfo, ContractDocumentRef, ContractParty, GeneratedInfo, SigningState } from '@okr/shared-models';
 import {
-  ChainDoc, ContractPeople, ContractStandardFields, defaultConfidentiality, findGeneratedChain, invalidPeople, invalidStandardFields, lastGenerated,
+  ChainDoc, collectChainDocs, ContractPeople, ContractStandardFields, defaultConfidentiality, earlierVersions, findGeneratedChain, invalidPeople, invalidStandardFields, lastGenerated,
   MAX_SIGNERS_PER_SIDE, replaceParties, versionBlock,
 } from './contract-generated.util';
 
@@ -149,5 +149,46 @@ describe('the chain of the generated file', () => {
     for (const state of ['rejected', 'withdrawn', 'failed'] as const) expect(versionBlock(ref('d1'), signing(state))).toBeUndefined();
     expect(versionBlock(ref('d1'), generated('d1'))).toBeUndefined();
     expect(versionBlock(undefined, undefined)).toBeUndefined();
+  });
+});
+
+describe('collectChainDocs', () => {
+  const doc = (okey: string, priorVersionKey = ''): ChainDoc => ({ okey, priorVersionKey, version: '1', mimeType: 'application/pdf' });
+  const ref = (docKey: string) => ({ docKey, role: 'contract', title: '', docState: 'draft' }) as ContractDocumentRef;
+  const readFrom = (docs: ChainDoc[], asked: string[] = []) => async (key: string) => { asked.push(key); return docs.find((d) => d.okey === key); };
+
+  it('reads the files of the contract and everything they replace, each once', async () => {
+    const asked: string[] = [];
+    const docs = await collectChainDocs([ref('c'), ref('x')], readFrom([doc('c', 'b'), doc('b', 'a'), doc('a'), doc('x')], asked));
+    expect([...docs.keys()].sort()).toEqual(['a', 'b', 'c', 'x']);
+    expect(asked.sort()).toEqual(['a', 'b', 'c', 'x']);
+  });
+  it('leaves out what is missing, and ends in a circle', async () => {
+    expect([...(await collectChainDocs([ref('c'), ref('gone')], readFrom([doc('c', 'b'), doc('b', 'c')]))).keys()]).toEqual(['c', 'b']);
+    expect((await collectChainDocs([], readFrom([]))).size).toBe(0);
+    expect((await collectChainDocs(undefined as never, readFrom([]))).size).toBe(0);
+  });
+  it('fails when a file could not be read, so that the chain does not look shorter than it is', async () => {
+    await expect(collectChainDocs([ref('c')], async () => { throw new Error('offline'); })).rejects.toThrow('offline');
+  });
+});
+
+describe('earlierVersions', () => {
+  const generated = { templateKey: 't' } as GeneratedInfo;
+  const doc = (okey: string, over: Partial<ChainDoc> = {}): ChainDoc => ({ okey, priorVersionKey: '', version: '1', mimeType: 'application/pdf', ...over });
+  it('lists all but the newest file, with number, date and state', () => {
+    const signing = { esignId: 'e', state: 'filed', startedAt: '', startedBy: '' } as const;
+    expect(earlierVersions([doc('d4', { version: '4' }), doc('d3', { version: '3', date: '20270103' }), doc('d2', { version: '2', generated, signing }), doc('d1', { generated })])).toEqual([
+      { docKey: 'd3', version: '3', date: '20270103', state: 'uploaded', mimeType: 'application/pdf' },
+      { docKey: 'd2', version: '2', date: '', state: 'signed', mimeType: 'application/pdf' },
+      { docKey: 'd1', version: '1', date: '', state: 'draft', mimeType: 'application/pdf' },
+    ]);
+  });
+  it('counts a file that has no number', () => {
+    expect(earlierVersions([doc('b'), doc('a', { version: '' })])[0].version).toBe('1');
+  });
+  it('is empty for a single file or none', () => {
+    expect(earlierVersions([doc('a')])).toEqual([]);
+    expect(earlierVersions([])).toEqual([]);
   });
 });

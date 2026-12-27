@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { LONG_NAME_LENGTH } from '@okr/shared-constants';
-import type { AvatarInfo, Field, TemplateModel, TemplateVersionModel } from '@okr/shared-models';
+import type { AvatarInfo, ContractModel, Field, GeneratedInfo, TemplateModel, TemplateVersionModel } from '@okr/shared-models';
+import type { ChainDoc } from './contract-generated.util';
 import {
-  answersFor, areSameAnswers, canLeaveStep, changeAnswers, changeRecipient, changeStandard, firstStep, generateInput, hasUnsaved, historyAfterSave, isOffered, keepAnswers,
-  offeredTemplates, openDetails, overlongAnswers, peopleFrom, presetName, presetPeople, standardFrom, startAnswers, stepAfter, stepBefore, togglePerson, type TemplateAnswers, type WizardData, type WizardEntries,
+  answersFor, areSameAnswers, canLeaveStep, changeAnswers, changeRecipient, changeStandard, firstStep, generateInput, hasChanged, hasUnsaved, historyAfterSave, isOffered, keepAnswers,
+  newVersionData, newVersionHints, offeredTemplates, openDetails, peopleChoicesOf, overlongAnswers, peopleFrom, presetName, presetPeople, standardFrom, startAnswers, stepAfter, stepBefore, togglePerson, type TemplateAnswers, type WizardData, type WizardEntries,
 } from './contract-wizard.util';
 
 const avatar = (key: string, name1: string, name2: string, modelType: AvatarInfo['modelType']) =>
@@ -300,6 +301,20 @@ describe('offeredTemplates', () => {
   });
 });
 
+describe('offeredTemplates while the templates are read again', () => {
+  const failed = (loaded: { template: TemplateModel; version: TemplateVersionModel | undefined; hasFailed: boolean }[]) => ({ loaded, fromCache: true, failed: true });
+  it('keeps the list that is there', () => {
+    expect(offeredTemplates(failed([{ template, version, hasFailed: false }]), true, true))
+      .toEqual({ state: 'list', entries: [{ template, version }], hasFailed: false, isConfirmed: false });
+  });
+  it('is loading when there is none', () => {
+    expect(offeredTemplates(failed([]), true, true)).toEqual({ state: 'loading', entries: [], hasFailed: false, isConfirmed: false });
+  });
+  it('ends when nothing answers', () => {
+    expect(offeredTemplates(failed([]), false, true)).toMatchObject({ state: 'failed', hasFailed: true });
+  });
+});
+
 describe('generateInput', () => {
   it('builds the request', () => {
     expect(generateInput(complete)).toEqual({ templateKey: 't1', templateVersion: 2, standard: complete.standard, people: complete.people, answers: { scope: 'Coaching' } });
@@ -332,5 +347,67 @@ describe('historyAfterSave', () => {
   it('goes back to the page before the wizard, never to the wizard', () => {
     expect(historyAfterSave(['/contract/all/c-contracts', '/contract/new'], '/contract/detail/k')).toEqual(['/contract/all/c-contracts', '/contract/detail/k']);
     expect(historyAfterSave([], '/contract/detail/k')).toEqual(['/contract/detail/k']);
+  });
+  it('names the contract once when the wizard was opened there', () => {
+    expect(historyAfterSave(['/contract/detail/k', '/contract/new-version/k'], '/contract/detail/k')).toEqual(['/contract/detail/k']);
+  });
+});
+
+describe('a new version', () => {
+  const generatedInfo = (templateVersion: number, over: Partial<GeneratedInfo> = {}): GeneratedInfo => ({
+    templateKey: 't1', templateVersion, answers: { honorar: 500, removed: 'x' }, recipient: org, contact: anna, sender: own,
+    signers: [{ side: 'theirs', person: anna }, { side: 'ours', person: me }], ...over,
+  });
+  const uploaded: ChainDoc = { okey: 'd3', priorVersionKey: 'd2', version: '3', mimeType: 'application/pdf' };
+  const generatedWith = (templateVersion: number, over: Partial<GeneratedInfo> = {}): ChainDoc =>
+    ({ okey: 'd2', priorVersionKey: '', version: '2', mimeType: 'application/pdf', generated: generatedInfo(templateVersion, over) });
+  const generatedWithV2 = generatedWith(2);
+  const generatedWithV3 = generatedWith(3);
+  const chain = [uploaded, generatedWithV2];
+  const contract = {
+    okey: 'c1', name: 'Mandat', contractType: 'mandate', contractNumber: 'M-1', startDate: '20270101', endDate: '20271231', confidentiality: 'confidential',
+  } as unknown as ContractModel;
+  const tpl = { ...template, currentVersion: 3 } as TemplateModel;
+  const v3 = { version: 3, status: 'published', fields: [field('honorar', 'number'), field('neu'), field('isNew', 'checkbox')] } as unknown as TemplateVersionModel;
+  const data = newVersionData(contract, chain, tpl, v3);
+
+  it('starts with the saved answers, the contract of today and the file it replaces', () => {
+    expect(newVersionData(contract, chain, tpl, v3).answers).toEqual({ honorar: 500 });
+    expect(newVersionData(contract, chain, tpl, v3).standard.endDate).toBe(contract.endDate);
+    expect(newVersionData(contract, chain, tpl, v3).baseDocKey).toBe(chain[0].okey);
+    expect(data.standard).toEqual({ name: 'Mandat', contractType: 'mandate', contractNumber: 'M-1', startDate: '20270101', endDate: '20271231', confidentiality: 'confidential' });
+    expect(data).toMatchObject({ template: tpl, version: v3 });
+  });
+  it('fills what an old contract does not have', () => {
+    expect(newVersionData({ okey: 'c1', name: 'Alt', contractType: 'loan' } as unknown as ContractModel, chain, tpl, v3).standard)
+      .toEqual({ name: 'Alt', contractType: 'loan', contractNumber: '', startDate: '', endDate: '', confidentiality: 'confidential' });
+  });
+  it('takes the people of the newest generated file, also when they are chosen again', () => {
+    expect(data.people).toEqual({ recipient: org, contact: anna, sender: own, signers: [{ side: 'theirs', person: anna }, { side: 'ours', person: me }] });
+    expect(peopleFrom(peopleChoicesOf(data.people), bea, org)).toEqual(data.people);
+    const person = newVersionData(contract, [generatedWith(2, { recipient: bea, contact: undefined })], tpl, v3).people;
+    expect('contact' in person).toBe(false);
+  });
+  it('says what differs from the last version', () => {
+    expect(newVersionHints([generatedWithV2], 3)).toEqual(['templateChanged']);
+    expect(newVersionHints([uploaded, generatedWithV3], 3)).toEqual(['uploadedNewer']);
+    expect(newVersionHints([uploaded, generatedWithV2], 3)).toEqual(['uploadedNewer', 'templateChanged']);
+    expect(newVersionHints([generatedWithV3], 3)).toEqual([]);
+    expect(newVersionHints([], 3)).toEqual([]);
+  });
+  it('has nothing to lose until something differs from what was loaded', () => {
+    expect(hasChanged(data, { ...data, answers: { ...data.answers } })).toBe(false);
+    // the form reports its empty fields too
+    expect(hasChanged(data, { ...data, answers: { honorar: 500, neu: '', isNew: false } })).toBe(false);
+    expect(hasChanged(data, { ...data, answers: { honorar: 500, isNew: true } })).toBe(true);
+    expect(hasChanged(data, { ...data, answers: { honorar: 600 } })).toBe(true);
+    expect(hasChanged(data, { ...data, answers: {} })).toBe(true);
+    expect(hasChanged(data, { ...data, standard: { ...data.standard, endDate: '' } })).toBe(true);
+    expect(hasChanged(data, { ...data, people: { ...data.people, contact: bea } })).toBe(true);
+    expect(hasChanged(data, { ...data, people: { ...data.people, signers: [{ side: 'theirs', person: anna }] } })).toBe(true);
+    // the wizard lists the signers by side
+    expect(hasChanged(data, { ...data, people: { ...data.people, signers: [...(data.people.signers ?? [])].reverse() } })).toBe(false);
+    // the same person under a new name is no change of the user
+    expect(hasChanged(data, { ...data, people: { ...data.people, contact: { ...anna, name2: 'Neu' } } })).toBe(false);
   });
 });

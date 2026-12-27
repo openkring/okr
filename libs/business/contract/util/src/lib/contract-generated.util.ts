@@ -57,6 +57,8 @@ export interface ChainDoc {
   signing?: SigningInfo;
   version: string;
   mimeType: string;
+  /** the day it was stored (StoreDate) */
+  date?: string;
 }
 
 export const MAX_SIGNERS_PER_SIDE = 5;
@@ -112,6 +114,28 @@ export function replaceParties(current: ContractParty[], previous: GeneratedInfo
   return parties;
 }
 
+const MAX_CHAIN_LENGTH = 50;
+
+/**
+ * Reads the files of a contract and everything they replace, for `findGeneratedChain`. `read` answers undefined for a file
+ * that does not exist, and rejects when it cannot tell.
+ */
+export async function collectChainDocs(
+  refs: ContractDocumentRef[], read: (docKey: string) => Promise<ChainDoc | undefined>,
+): Promise<Map<string, ChainDoc>> {
+  const docs = new Map<string, ChainDoc>();
+  const asked = new Set<string>();
+  let keys = (refs ?? []).map((ref) => ref.docKey);
+  for (let level = 0; level < MAX_CHAIN_LENGTH && keys.length > 0; level++) {
+    const open = [...new Set(keys)].filter((key) => key && !asked.has(key));
+    open.forEach((key) => asked.add(key));
+    const found = (await Promise.all(open.map(read))).filter((doc) => doc !== undefined);
+    found.forEach((doc) => docs.set(doc.okey, doc));
+    keys = found.map((doc) => doc.priorVersionKey);
+  }
+  return docs;
+}
+
 /** The generated file of a contract with its earlier versions, newest first. The newest one can be an upload. */
 export function findGeneratedChain(refs: ContractDocumentRef[], docs: ReadonlyMap<string, ChainDoc>): ChainDoc[] {
   for (const ref of refs ?? []) {
@@ -140,6 +164,30 @@ export function versionBlock(ref: ContractDocumentRef | undefined, head: ChainDo
 export function signatureBlock(signing: SigningInfo | undefined): 'signed' | 'signing' | undefined {
   if (signing?.state === 'signed' || signing?.state === 'filed') return 'signed';
   return signing?.state === 'running' ? 'signing' : undefined;
+}
+
+/** A file that was replaced by a newer version. */
+export interface EarlierVersion {
+  docKey: string;
+  version: string;
+  /** StoreDate, '' when unknown */
+  date: string;
+  state: 'draft' | 'signed' | 'uploaded';
+  mimeType: string;
+}
+
+/**
+ * The chain without its newest file. The state a file had in the contract is gone once it is replaced, so it is derived:
+ * a generated file is a draft until it is signed, and of an uploaded one only that is known.
+ */
+export function earlierVersions(chain: ChainDoc[]): EarlierVersion[] {
+  return chain.map((doc, index): EarlierVersion => ({
+    docKey: doc.okey,
+    version: doc.version || String(chain.length - index),
+    date: doc.date ?? '',
+    state: signatureBlock(doc.signing) === 'signed' ? 'signed' : doc.generated ? 'draft' : 'uploaded',
+    mimeType: doc.mimeType,
+  })).slice(1);
 }
 
 export function defaultConfidentiality(type: ContractType): Confidentiality {

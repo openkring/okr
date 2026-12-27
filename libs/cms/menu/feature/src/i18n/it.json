@@ -815,6 +815,7 @@
     "contract-all": "Contratti",
     "contract-my": "I miei contratti",
     "contract-add": "Nuovo contratto",
+    "contract-add-from-template": "Contratto da modello",
     "contract-reload": "Ricarica",
     "accounting-open-items": "Partite aperte",
     "bill-open-items": "Riconcilia partite aperte",

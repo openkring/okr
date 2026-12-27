@@ -1,16 +1,21 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, resource } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { Router } from '@angular/router';
 import {
   IonBackButton, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonContent, IonGrid,
   IonHeader, IonIcon, IonItem, IonLabel, IonList, IonNote, IonRow, IonTitle, IonToolbar,
 } from '@ionic/angular';
 import { catchError, of } from 'rxjs';
 
+import { ContractDocumentService } from '@okr/business-contract-data-access';
 import { ContractDeadlines, ContractDossier } from '@okr/business-contract-ui';
+import { ChainDoc, isOffered, lastGenerated } from '@okr/business-contract-util';
+import { TemplateService } from '@okr/content-pdf-template-data-access';
 import { FirestoreService } from '@okr/shared-data-access';
 import { ContractCollection, ContractModel, MoneyModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, formatMinorAmount, Spinner } from '@okr/shared-ui';
+import { AppNavigationService } from '@okr/shared-util-angular';
 import { convertDateFormatToString, DateFormat } from '@okr/shared-util-core';
 
 import { ContractStore } from './contract.store';
@@ -120,7 +125,8 @@ interface InfoRow { label: string; value: string; }
             </ion-col>
 
             <ion-col size="12" size-md="6">
-              <okr-contract-dossier [contract]="c" [canEdit]="store.canEdit()" (changed)="reload()" />
+              <okr-contract-dossier [contract]="c" [canEdit]="store.canEdit()" [chain]="chain()" [isTemplateGone]="isTemplateGone()"
+                (changed)="reload()" (newVersion)="createNewVersion()" />
 
               @if (c.abstract) {
                 <ion-card>
@@ -146,6 +152,10 @@ export class ContractPage {
 
   protected readonly store = inject(ContractStore);
   private readonly firestoreService = inject(FirestoreService);
+  private readonly documentService = inject(ContractDocumentService);
+  private readonly templateService = inject(TemplateService);
+  private readonly appNavigationService = inject(AppNavigationService);
+  private readonly router = inject(Router);
 
   private readonly contractResource = rxResource<ContractModel | undefined, string>({
     params: () => this.contractKey(),
@@ -163,6 +173,37 @@ export class ContractPage {
     if (!c || c.isArchived || !(c.tenants ?? []).includes(this.store.tenantId())) return undefined;
     return c;
   });
+
+  /** a string, so that the files are read again only when they changed */
+  private readonly dossierKey = computed(() => {
+    const c = this.contract();
+    return c ? JSON.stringify([c.okey, (c.documents ?? []).map((ref) => [ref.docKey, ref.docState])]) : undefined;
+  });
+  private readonly chainResource = resource<ChainDoc[], string | undefined>({
+    params: () => this.dossierKey(),
+    loader: async () => {
+      const contract = this.contract();
+      if (!contract) return [];
+      try {
+        return await this.documentService.readGeneratedChain(contract);
+      } catch (error) {
+        console.error('ContractPage: could not read the earlier versions', error);
+        return [];
+      }
+    },
+  });
+  /** the generated file with its earlier versions; the dossier works without it */
+  protected readonly chain = computed(() => (this.chainResource.hasValue() ? this.chainResource.value() : []));
+  private readonly templateGoneResource = resource<boolean, string | undefined>({
+    params: () => (this.store.canEdit() ? lastGenerated(this.chain())?.generated?.templateKey : undefined),
+    loader: async ({ params }) => {
+      const entry = await this.templateService.readPublished(params ?? '');
+      return !entry || !isOffered(entry.template, entry.version);
+    },
+  });
+  /** false also when it is not known: the wizard checks it again */
+  protected readonly isTemplateGone = computed(() => this.templateGoneResource.hasValue() && this.templateGoneResource.value());
+
   /** staff come from the full list, everybody else from their own contracts */
   protected readonly backHref = computed(() => this.store.canEdit() ? '/contract/all/c-contracts' : '/contract/my/c-contracts-my');
 
@@ -211,6 +252,13 @@ export class ContractPage {
 
   protected reload(): void {
     this.contractResource.reload();
+  }
+
+  protected async createNewVersion(): Promise<void> {
+    const url = `/contract/new-version/${this.contractKey()}`;
+    this.appNavigationService.resetLinkHistory(this.router.url);
+    this.appNavigationService.pushLink(url);
+    await this.router.navigateByUrl(url);
   }
 
   private viewDate(storeDate: string): string {

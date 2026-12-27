@@ -815,6 +815,7 @@
     "contract-all": "Verträge",
     "contract-my": "Meine Verträge",
     "contract-add": "Neuer Vertrag",
+    "contract-add-from-template": "Vertrag aus Vorlage",
     "contract-reload": "Neu laden",
     "accounting-open-items": "Offene Posten",
     "bill-open-items": "Offene Posten abstimmen",

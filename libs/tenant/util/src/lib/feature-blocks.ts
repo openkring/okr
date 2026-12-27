@@ -3934,9 +3934,10 @@ const energy: FeatureBlock = {
  *
  * CONTEXT MENUS. `c-contracts` is gated `registered`, not `privileged`: a context root's own
  * `roleNeeded` decides whether the popover renders at all, and it must render for treasurers and
- * auditors too. Its children carry the real gates — `contract-add` treasurer (only treasurers
- * write contracts, spec 1.5 §5.1; `ContractList` re-checks `canEdit()`), `contract-reload`
- * registered. `c-contracts-my` reuses the SAME `contract-reload` doc (field-identical).
+ * auditors too. Its children carry the real gates — `contract-add-from-template` (the wizard of
+ * spec 1.246, whose route has the same gate) and `contract-add` treasurer (only treasurers write
+ * contracts, spec 1.5 §5.1; `ContractList` re-checks `canEdit()`), `contract-reload` registered.
+ * `c-contracts-my` reuses the SAME `contract-reload` doc (field-identical).
  *
  * `dependsOn: ['subject']` — parties are persons/orgs (`@okr/subject-*` pickers and avatars).
  * `ga` since 2026-12-11: offered to every tenant (the live `feature-rollout/contracts` doc says the same).
@@ -3968,6 +3969,7 @@ const contracts: FeatureBlock = {
       { key: 'subscription-cost', name: 'subscription-cost', url: '/subscription-cost', action: 'navigate', roleNeeded: 'admin', icon: 'chart', label: '@item.subscription-cost' },
     ]),
     { key: 'c-contracts', name: 'c-contracts', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
+      { key: 'contract-add-from-template', name: 'contract-add-from-template', url: 'addFromTemplate', action: 'call', roleNeeded: 'treasurer', icon: 'document', label: '@item.contract-add-from-template' },
       { key: 'contract-add', name: 'contract-add', url: 'add', action: 'call', roleNeeded: 'treasurer', icon: 'add-circle', label: '@item.contract-add' },
       { key: 'contract-reload', name: 'contract-reload', url: 'reload', action: 'call', roleNeeded: 'registered', icon: 'sync', label: '@item.contract-reload' },
     ] },

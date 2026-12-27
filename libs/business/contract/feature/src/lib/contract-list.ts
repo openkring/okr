@@ -10,7 +10,7 @@ import { contractStateFilterCategory, contractTypeFilterCategory, ContractSortFi
 import { ContractModel, DeadlineKind, MoneyModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, formatMinorAmount, ListFilter, Spinner } from '@okr/shared-ui';
-import { AlertService, createActionSheetButton, createActionSheetDivider, createActionSheetOptions } from '@okr/shared-util-angular';
+import { AlertService, AppNavigationService, createActionSheetButton, createActionSheetDivider, createActionSheetOptions } from '@okr/shared-util-angular';
 import { convertDateFormatToString, DateFormat, fill, contextMenuId } from '@okr/shared-util-core';
 
 import { ContractListId, ContractStore } from './contract.store';
@@ -28,7 +28,7 @@ function toListId(value: string | undefined | null): ContractListId {
  * - `all` — staff list (treasurer/privileged/auditor, see isContractReaderGuard); treasurer edits.
  * - `my`  — contracts where the current person is a party; read-only.
  *
- * List-level actions come from the DB context menu (`c-contracts`: add, reload; `c-contracts-my`: reload).
+ * List-level actions come from the DB context menu (`c-contracts`: addFromTemplate, add, reload; `c-contracts-my`: reload).
  */
 @Component({
   selector: 'okr-contract-list',
@@ -148,6 +148,7 @@ export class ContractList {
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly alertService = inject(AlertService);
   private readonly router = inject(Router);
+  private readonly appNavigationService = inject(AppNavigationService);
 
   // inputs (route binding)
   public readonly listId = input<ContractListId, string | undefined | null>('my', { transform: toListId });
@@ -226,10 +227,18 @@ export class ContractList {
     const selectedMethod = $event.detail.data;
     if (!selectedMethod) return;   // dismissed via backdrop/escape — not an error
     switch (selectedMethod) {
+      case 'addFromTemplate': if (this.canEdit()) await this.openWizard(); break;
       case 'add': if (this.canEdit()) await this.store.add(); break;
       case 'reload': this.store.reload(); break;
       default: this.alertService.error(`ContractList.onPopoverDismiss: unknown method ${selectedMethod}`);
     }
+  }
+
+  /** «Vertrag aus Vorlage» (spec 1.246) */
+  private async openWizard(): Promise<void> {
+    this.appNavigationService.resetLinkHistory(this.router.url);
+    this.appNavigationService.pushLink('/contract/new');
+    await this.router.navigateByUrl('/contract/new');
   }
 
   protected async showActions(contract: ContractModel): Promise<void> {

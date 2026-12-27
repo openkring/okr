@@ -57,7 +57,10 @@ export class TemplateService {
       map((templates): TemplateListWithMeta => ({
         items: templates.filter(t => templateKindOf(t) === 'pdf').sort((a, b) => a.name.localeCompare(b.name)), fromCache: false, failed: false,
       })),
-      catchError(() => of('failed' as const)),
+      catchError((err) => {
+        console.error('TemplateService.listAgainWithMeta: could not read the templates', err);
+        return of('failed' as const);
+      }),
     );
     return combineLatest([asked$.pipe(startWith(undefined)), this.listWithMeta().pipe(startWith(undefined))]).pipe(
       map(([asked, live]): TemplateListWithMeta | undefined => {
@@ -257,6 +260,20 @@ export class TemplateService {
       doc(this.firestoreService.firestore, TemplateCollection, templateKey, TemplateVersionSubcollection, String(version)),
       { idField: 'okey' }
     ) as Observable<TemplateVersionModel | undefined>;
+  }
+
+  /**
+   * A template with its published version, as the server knows them now. Undefined when one of them does not exist;
+   * rejects when the server cannot be asked. Whether the template can still be used is up to the caller.
+   */
+  public async readPublished(templateKey: string): Promise<{ template: TemplateModel; version: TemplateVersionModel } | undefined> {
+    if (!templateKey) return undefined;
+    const path = `${TemplateCollection}/${templateKey}`;
+    const template = await this.firestoreService.readObjectStrict<TemplateModel>(path);
+    if (!template?.currentVersion) return undefined;
+    const versionKey = String(template.currentVersion);
+    const version = await this.firestoreService.readObjectStrict<TemplateVersionModel>(`${path}/${TemplateVersionSubcollection}/${versionKey}`);
+    return version ? { template: { ...template, okey: templateKey }, version: { ...version, okey: versionKey } } : undefined;
   }
 
   public async saveDraftVersion(

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Field } from '@okr/shared-models';
 import type { GenerateInput } from './contract-generated.util';
-import { attemptFor, callWithRetry, problemFieldLabels, wizardProblem } from './contract-wizard-request.util';
+import { attemptFor, callWithRetry, needsContract, problemFieldLabels, requestDownload, wizardProblem } from './contract-wizard-request.util';
 
 const error = (code: string, details?: object) => Object.assign(new Error('x'), { code: 'functions/' + code, details });
 const busy = error('resource-exhausted', { retryAfterSeconds: 2 });
@@ -93,5 +93,34 @@ describe('attemptFor', () => {
     const second = attemptFor(first, changed, newKey);
     expect(second.docKey).toBe('new');
     expect(attemptFor(second, changed, () => 'other').docKey).toBe('new');
+  });
+});
+
+describe('requestDownload', () => {
+  const input = { templateKey: 't' } as GenerateInput;
+  it('asks for a new link every time, because a link expires', async () => {
+    let count = 0;
+    const preview = vi.fn(async () => ({ url: `link-${++count}` }));
+    expect(await requestDownload(preview, input, 'pdf')).toBe('link-1');
+    expect(await requestDownload(preview, input, 'pdf')).toBe('link-2');
+    expect(preview).toHaveBeenLastCalledWith(input, 'pdf');
+  });
+  it('has no link when there is none, and passes a refusal on', async () => {
+    expect(await requestDownload(async () => ({}), input, 'docx')).toBe('');
+    await expect(requestDownload(async () => { throw busy; }, input, 'docx')).rejects.toBe(busy);
+  });
+});
+
+describe('a refused new version', () => {
+  it('stays where it is when the template is the reason: another one cannot be chosen', () => {
+    const refused = error('failed-precondition', { reason: 'template-not-available' });
+    expect(wizardProblem(refused, false)).toMatchObject({ kind: 'template', step: undefined });
+    expect(wizardProblem(refused, true)).toMatchObject({ kind: 'template', step: 'template' });
+  });
+  it('sends the user to the contract when saving again would be refused too', () => {
+    expect((['alreadySaved', 'changed', 'signed', 'signing', 'template'] as const).map((kind) => needsContract(kind, true))).toEqual([true, true, true, true, true]);
+    expect(needsContract('template', false)).toBe(false);
+    expect(needsContract('connection', true)).toBe(false);
+    expect(needsContract(undefined, true)).toBe(false);
   });
 });

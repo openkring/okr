@@ -2,10 +2,14 @@
 // The steps, presets and request of the contract wizard (spec 1.246). Pure: the store holds what the user chose, and
 // everything preset is computed from it, so that a preset never overwrites an entry.
 import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
-import { type AvatarInfo, type Field, type GeneratedInfo, OTHER_OPTION_VALUE, type TemplateModel, type TemplateVersionModel } from '@okr/shared-models';
+import { carryOverAnswers } from '@okr/content-pdf-template-util';
+import {
+  type AvatarInfo, type ContractModel, type Field, type GeneratedInfo, OTHER_OPTION_VALUE, type TemplateModel, type TemplateVersionModel,
+} from '@okr/shared-models';
 import { FORM_OTHER_TEXT_MAX, getAvatarName, modelSelectKeyOf } from '@okr/shared-util-core';
 import {
-  type ContractPeople, type ContractStandardFields, defaultConfidentiality, type GenerateInput, invalidPeople, invalidStandardFields,
+  type ChainDoc, type ContractPeople, type ContractStandardFields, defaultConfidentiality, type GenerateInput, invalidPeople, invalidStandardFields,
+  lastGenerated,
 } from './contract-generated.util';
 
 export type WizardStep = 'template' | 'parties' | 'details' | 'preview';
@@ -110,11 +114,13 @@ export function isOffered(template: TemplateModel, version: TemplateVersionModel
 
 /**
  * What step 1 shows. `read` is undefined before the first answer; `isWaiting` is false when the device is offline or the
- * server took too long, so that loading always ends.
+ * server took too long, so that loading always ends. `isReadAgain`: the user asked for the templates again, and `read` is
+ * still the former answer.
  */
-export function offeredTemplates(read: TemplateRead | undefined, isWaiting: boolean): TemplateList {
+export function offeredTemplates(read: TemplateRead | undefined, isWaiting: boolean, isReadAgain = false): TemplateList {
   const loaded = read?.loaded ?? [];
   const entries = loaded.flatMap(({ template, version }) => (version && isOffered(template, version) ? [{ template, version }] : []));
+  if (isReadAgain && isWaiting) return { state: entries.length > 0 ? 'list' : 'loading', entries, hasFailed: false, isConfirmed: false };
   // the current version of a template exists: if there is none, it is not in the cache of an offline device
   const isUnread = !!read?.failed || loaded.some(({ version, hasFailed }) => hasFailed || !version);
   const isFromServer = !!read && !read.fromCache && !isUnread;
@@ -149,6 +155,12 @@ export function peopleFrom(choices: PeopleChoices, currentUser: AvatarInfo | und
   const signersOf = (side: 'ours' | 'theirs', chosen: AvatarInfo[] | undefined) =>
     chosen ? toSigners(side, chosen) : (preset.signers ?? []).filter((signer) => signer.side === side);
   return { ...preset, signers: [...signersOf('theirs', theirs), ...signersOf('ours', ours)] };
+}
+
+/** The people of an earlier version, as if the user had chosen them: nothing is preset for them. */
+export function peopleChoicesOf({ recipient, contact, sender, signers }: ContractPeopleDraft): PeopleChoices {
+  const signersOf = (side: 'ours' | 'theirs') => (signers ?? []).filter((signer) => signer.side === side).map((signer) => signer.person);
+  return { recipient, contact, sender, ours: signersOf('ours'), theirs: signersOf('theirs') };
 }
 
 /** The contact person and the signers of the other side belong to the recipient, and go with it. */
@@ -315,6 +327,53 @@ export function openDetails(data: WizardData, answersValid: boolean, invalidAnsw
 }
 
 // ──────────────────────────────────────────
+// New version
+// ──────────────────────────────────────────
+
+/**
+ * What a new version starts with: the standard fields of the contract as it is now, and the people and the answers of its
+ * newest generated file. An answer is dropped when `version` has no field for it any more.
+ */
+export function newVersionData(contract: ContractModel, chain: ChainDoc[], template: TemplateModel, version: TemplateVersionModel): WizardData {
+  const generated = lastGenerated(chain)?.generated;
+  const { name, contractType, contractNumber, startDate, endDate, confidentiality } = contract;
+  return {
+    template,
+    version,
+    people: generated ? {
+      recipient: generated.recipient, ...(generated.contact ? { contact: generated.contact } : {}), sender: generated.sender, signers: generated.signers,
+    } : {},
+    standard: {
+      name: name ?? '', contractType, contractNumber: contractNumber ?? '', startDate: startDate ?? '', endDate: endDate ?? '',
+      confidentiality: confidentiality ?? defaultConfidentiality(contractType),
+    },
+    answers: carryOverAnswers(version.fields ?? [], generated?.answers ?? {}),
+    baseDocKey: chain[0]?.okey,
+  };
+}
+
+/** What the user should know before a new version is made with version `version` of the template. */
+export function newVersionHints(chain: ChainDoc[], version: number): ('templateChanged' | 'uploadedNewer')[] {
+  const last = lastGenerated(chain);
+  if (!last) return [];
+  return [
+    ...(last === chain[0] ? [] : ['uploadedNewer' as const]),
+    ...(last.generated?.templateVersion === version ? [] : ['templateChanged' as const]),
+  ];
+}
+
+/** The user changed something of what a new version started with. The empty fields that the form reports do not count. */
+export function hasChanged(loaded: WizardData, current: WizardData): boolean {
+  const peopleKeys = (people: ContractPeopleDraft) => {
+    const { recipient, contact, sender, ours, theirs } = peopleChoicesOf(people);
+    return JSON.stringify([recipient?.modelType, ...[recipient, contact, sender].map((avatar) => avatar?.key), ours?.map(({ key }) => key), theirs?.map(({ key }) => key)]);
+  };
+  return (Object.keys(loaded.standard) as (keyof ContractStandardFields)[]).some((key) => loaded.standard[key] !== current.standard[key])
+    || peopleKeys(loaded.people) !== peopleKeys(current.people)
+    || !areSameAnswers(loaded.answers, current.answers);
+}
+
+// ──────────────────────────────────────────
 // Leaving and saving
 // ──────────────────────────────────────────
 
@@ -354,7 +413,8 @@ export function generateInput(data: WizardData): GenerateInput | undefined {
 
 /** The pages to go back to from the saved contract: the wizard is not one of them. */
 export function historyAfterSave(history: readonly string[], contractUrl: string): string[] {
-  return [...history.filter((url) => !/^\/contract\/new(-version)?(\/|\?|$)/.test(url)), contractUrl];
+  const before = history.filter((url) => !/^\/contract\/new(-version)?(\/|\?|$)/.test(url));
+  return before.at(-1) === contractUrl ? before : [...before, contractUrl];
 }
 
 function isAnswered(value: unknown): boolean {

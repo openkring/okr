@@ -46,7 +46,15 @@ export function wizardProblem(error: unknown, isNewContract: boolean): WizardPro
   const details = detailsOf(error);
   const byReason = typeof details['reason'] === 'string' ? BY_REASON[details['reason']] : undefined;
   const kind = byReason?.kind ?? (code === 'aborted' ? (isNewContract ? 'alreadySaved' : 'changed') : BY_CODE[code] ?? 'unknown');
-  return { kind, step: byReason?.step, keys: textsOf(details['keys']), names: textsOf(details['names']) };
+  // a new version keeps its template: there is no other one to choose
+  const step = !isNewContract && byReason?.step === 'template' ? undefined : byReason?.step;
+  return { kind, step, keys: textsOf(details['keys']), names: textsOf(details['names']) };
+}
+
+/** Saving again would be refused too: the user has to go on from the contract. */
+export function needsContract(kind: WizardProblemKind | undefined, isNewVersion: boolean): boolean {
+  if (kind === 'template') return isNewVersion;
+  return kind === 'alreadySaved' || kind === 'changed' || kind === 'signed' || kind === 'signing';
 }
 
 /**
@@ -87,6 +95,16 @@ export async function callWithRetry<T>(
       if (!isNewest()) return undefined;
     }
   }
+}
+
+/**
+ * The link to a file to download, '' when there is none. It is asked for every time: a link expires, so the one of the
+ * preview may not work any more.
+ */
+export async function requestDownload(
+  preview: (input: GenerateInput, format: 'pdf' | 'docx') => Promise<{ url?: string }>, input: GenerateInput, format: 'pdf' | 'docx',
+): Promise<string> {
+  return (await preview(input, format)).url ?? '';
 }
 
 /** The key of the file to save, with the input it was last sent with. */

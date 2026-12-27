@@ -1,16 +1,16 @@
 import { computed, effect, inject, signal, untracked } from '@angular/core';
-import { rxResource, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 import { collection, doc } from 'firebase/firestore';
 import { catchError, combineLatest, concat, filter, fromEvent, map, merge, Observable, of, switchMap, timer } from 'rxjs';
 
-import { ContractGeneratorService } from '@okr/business-contract-data-access';
+import { ContractDocumentService, ContractGeneratorService } from '@okr/business-contract-data-access';
 import {
   answersFor, areSameAnswers, attemptFor, callWithRetry, canLeaveStep, changeAnswers, changeRecipient, changeStandard, CONTRACT_I18N_KEYS, CONTRACT_WIZARD_I18N_KEYS,
-  ContractStandardFields, ContractWizardI18n, firstStep, generateInput, hasUnsaved, invalidPeople, keepAnswers, offeredTemplates, openDetails, overlongAnswers, ContractPeople, PeopleChoices,
-  peopleFrom, problemFieldLabels, SaveAttempt, StandardChoices, standardFrom, startAnswers, stepAfter, stepBefore, TemplateAnswers, TemplateEntry, TemplateList, TemplateRead,
-  togglePerson, WizardAnswers,
-  WizardData, WizardProblem, wizardProblem, WizardStep,
+  ContractPeople, ContractStandardFields, ContractWizardI18n, firstStep, generateInput, GenerateInput, hasChanged, hasUnsaved, invalidPeople, isOffered, keepAnswers, lastGenerated, needsContract,
+  newVersionData, newVersionHints, offeredTemplates, openDetails, overlongAnswers, PeopleChoices, peopleChoicesOf, peopleFrom, problemFieldLabels, requestDownload, SaveAttempt,
+  StandardChoices, standardFrom, startAnswers, stepAfter, stepBefore, TemplateAnswers, TemplateEntry, TemplateList, TemplateRead, togglePerson, versionBlock, WizardAnswers, WizardData,
+  WizardProblem, wizardProblem, WizardStep,
 } from '@okr/business-contract-util';
 import { TemplateService } from '@okr/content-pdf-template-data-access';
 import { carryOverAnswers, checkAnswers } from '@okr/content-pdf-template-util';
@@ -18,8 +18,11 @@ import { FORM_I18N_KEYS, FormI18n } from '@okr/forms-util';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { AvatarInfo, ContractCollection, ContractDocumentCollection, Field, FormDefinitionModel } from '@okr/shared-models';
-import { fill, getAvatarInfo, getAvatarName, getTodayStr, hasRole, isModelSelect, ModelSelectChoice, projectModelChoices } from '@okr/shared-util-core';
+import { AvatarInfo, ContractCollection, ContractDocumentCollection, ContractModel, Field, FormDefinitionModel } from '@okr/shared-models';
+import { fill, getAvatarInfo, getAvatarName, getTodayStr, hasRole, isModelSelect, ModelSelectChoice, projectModelChoices, sanitizeFileName } from '@okr/shared-util-core';
+
+/** Why a contract gets no new version. */
+type NewVersionBlock = 'notFound' | 'noFile' | 'signed' | 'signing' | 'template';
 
 interface ContractWizardState {
   step: WizardStep;
@@ -27,13 +30,19 @@ interface ContractWizardState {
   hasStarted: boolean;
   /** the contract that gets a new version; '' for a new contract */
   baseContractKey: string;
+  /** a new version: `asking` waits for `startNewVersion`; the steps are there once it is `ready` */
+  newVersionState: 'loading' | 'failed' | 'blocked' | 'asking' | 'ready';
+  newVersionBlock: NewVersionBlock | undefined;
+  /** what the new version started with */
+  loaded: WizardData | undefined;
+  isTemplateChanged: boolean;
   chosen: TemplateEntry | undefined;
   peopleChoices: PeopleChoices;
   standardChoices: StandardChoices;
   answers: WizardAnswers;
   /** the answers for the templates chosen before; a template gets its own ones back */
   keptAnswers: TemplateAnswers[];
-  /** the keys of the new contract and its file, made once when the wizard opens */
+  /** the keys of the contract and the new file, set once when the wizard opens */
   contractKey: string;
   attempt: SaveAttempt;
   isSaving: boolean;
@@ -41,6 +50,10 @@ interface ContractWizardState {
   previewUrl: string;
   isPreviewLoading: boolean;
   missingAddress: string[];
+  /** the file that is being made; one at a time */
+  downloading: 'pdf' | 'docx' | '';
+  /** the signers for whom the Word file has no marks */
+  missingEmail: string[];
   problem: WizardProblem | undefined;
 }
 
@@ -48,6 +61,10 @@ const initialState: ContractWizardState = {
   step: 'template',
   hasStarted: false,
   baseContractKey: '',
+  newVersionState: 'loading',
+  newVersionBlock: undefined,
+  loaded: undefined,
+  isTemplateChanged: false,
   chosen: undefined,
   peopleChoices: {},
   standardChoices: {},
@@ -60,6 +77,8 @@ const initialState: ContractWizardState = {
   previewUrl: '',
   isPreviewLoading: false,
   missingAddress: [],
+  downloading: '',
+  missingEmail: [],
   problem: undefined,
 };
 
@@ -80,6 +99,7 @@ export const ContractWizardStore = signalStore(
   withProps(() => ({
     appStore: inject(AppStore),
     firestoreService: inject(FirestoreService),
+    documentService: inject(ContractDocumentService),
     generatorService: inject(ContractGeneratorService),
     modelSelectService: inject(ModelSelectService),
     templateService: inject(TemplateService),
@@ -99,10 +119,10 @@ export const ContractWizardStore = signalStore(
       fromEvent(window, 'offline').pipe(map(() => false)),
       toObservable(store.templateRetries).pipe(filter((count) => count > 0), map(() => true)),
     ).pipe(switchMap((canAnswer) => (canAnswer ? concat(of(true), timer(MAX_LOADING_MS).pipe(map(() => false))) : of(false)))), { initialValue: true }),
-    templatesResource: rxResource({
-      params: () => store.templateRetries(),
-      stream: ({ params: retries }): Observable<TemplateRead> => (retries === 0 ? store.templateService.listWithMeta() : store.templateService.listAgainWithMeta()).pipe(
-        switchMap(({ items, fromCache, failed }) => {
+    /** the templates, with the number of retries they answer; the former answer stays until there is a new one */
+    templateAnswer: toSignal(toObservable(store.templateRetries).pipe(
+      switchMap((retries) => (retries === 0 ? store.templateService.listWithMeta() : store.templateService.listAgainWithMeta()).pipe(
+        switchMap(({ items, fromCache, failed }): Observable<TemplateRead> => {
           const candidates = items.filter((template) => template.category === 'contract' && !template.isArchived && template.currentVersion > 0);
           if (candidates.length === 0) return of({ loaded: [], fromCache, failed });
           return combineLatest(candidates.map((template) =>
@@ -111,22 +131,20 @@ export const ContractWizardStore = signalStore(
               catchError(() => of({ template, version: undefined, hasFailed: true })),
             ))).pipe(map((loaded) => ({ loaded, fromCache, failed })));
         }),
-      ),
-    }),
+        catchError((error) => {
+          console.error('ContractWizardStore: could not read the templates', error);
+          return of<TemplateRead>({ loaded: [], fromCache: false, failed: true });
+        }),
+        map((read) => ({ read, retries })),
+      )),
+    )),
   })),
 
   withComputed((state) => ({
     templateList: computed<TemplateList>(() => {
-      const failedRead: TemplateRead | undefined = state.templatesResource.error() ? { loaded: [], fromCache: false, failed: true } : undefined;
-      return offeredTemplates(state.templatesResource.hasValue() ? state.templatesResource.value() : failedRead, state.isWaitingForTemplates());
+      const answer = state.templateAnswer();
+      return offeredTemplates(answer?.read, state.isWaitingForTemplates(), !!answer && answer.retries !== state.templateRetries());
     }),
-    /** something the user entered would be lost */
-    hasUnsaved: computed(() => hasUnsaved({
-      template: state.chosen()?.template,
-      people: state.peopleChoices(),
-      standard: state.standardChoices(),
-      answers: [state.answers().answers, ...state.keptAnswers().map((kept) => kept.answers)],
-    }, state.isSaved())),
     isNewVersion: computed(() => state.baseContractKey() !== ''),
     canManageTemplates: computed(() => hasRole('contentAdmin', state.appStore.currentUser())),
     people: computed(() => {
@@ -138,13 +156,19 @@ export const ContractWizardStore = signalStore(
   })),
 
   withComputed((state) => ({
-    templates: computed(() => state.templateList().entries),
+    /** a new version keeps the template of its contract */
+    templates: computed<TemplateEntry[]>(() => {
+      if (!state.isNewVersion()) return state.templateList().entries;
+      const chosen = state.chosen();
+      return chosen ? [chosen] : [];
+    }),
     data: computed<WizardData>(() => ({
       template: state.chosen()?.template,
       version: state.chosen()?.version,
       people: state.people(),
       standard: state.standard(),
       answers: state.answers().answers,
+      baseDocKey: state.loaded()?.baseDocKey,
     })),
     /** the form of the template */
     definition: computed(() => {
@@ -185,10 +209,36 @@ export const ContractWizardStore = signalStore(
   })),
 
   withComputed((state) => ({
+    /** something the user entered would be lost */
+    hasUnsaved: computed(() => {
+      const loaded = state.loaded();
+      if (state.isNewVersion()) return !!loaded && !state.isSaved() && hasChanged(loaded, state.data());
+      return hasUnsaved({
+        template: state.chosen()?.template,
+        people: state.peopleChoices(),
+        standard: state.standardChoices(),
+        answers: [state.answers().answers, ...state.keptAnswers().map((kept) => kept.answers)],
+      }, state.isSaved());
+    }),
     canGoOn: computed(() => canLeaveStep(state.step(), state.data(), state.answers().isValid)),
-    /** a contract that is stored already would be refused again: it can only be opened */
-    canSave: computed(() => state.step() === 'preview' && state.problem()?.kind !== 'alreadySaved' && !state.isSaving() && !state.isSaved() && !state.isPreviewLoading()
+    /** the user can only go on in the contract */
+    needsContract: computed(() => needsContract(state.problem()?.kind, state.isNewVersion())),
+    /** nothing else is going on, and everything is filled in: the file can be made */
+    canMakeFile: computed(() => state.step() === 'preview' && !needsContract(state.problem()?.kind, state.isNewVersion())
+      && !state.isSaving() && !state.isSaved() && !state.isPreviewLoading() && state.downloading() === ''
       && canLeaveStep('parties', state.data(), true) && canLeaveStep('details', state.data(), state.answers().isValid)),
+    /** why there are no steps for a new version */
+    newVersionText: computed(() => {
+      if (state.newVersionState() === 'failed') return state.i18n.wizard_newVersion_failed();
+      switch (state.newVersionBlock()) {
+        case 'notFound': return state.i18n.wizard_newVersion_notFound();
+        case 'noFile': return state.i18n.wizard_newVersion_noFile();
+        case 'signed': return state.i18n.wizard_error_signed();
+        case 'signing': return state.i18n.wizard_error_signing();
+        case 'template': return state.i18n.version_templateGone();
+        default: return '';
+      }
+    }),
     /** which template the later steps are about; it may have been chosen without asking */
     templateText: computed(() => {
       const template = state.chosen()?.template;
@@ -197,6 +247,9 @@ export const ContractWizardStore = signalStore(
     problemText: computed(() => {
       const problem = state.problem();
       if (!problem) return '';
+      // the texts for a new contract tell the user to choose another template
+      if (state.isNewVersion() && problem.kind === 'template') return state.i18n.wizard_newVersion_templateOutdated();
+      if (state.isNewVersion() && problem.kind === 'mismatch') return state.i18n.wizard_newVersion_mismatch();
       const fields = problemFieldLabels(problem.keys, state.fields(), state.problemLabels()).join(', ');
       if ((problem.kind === 'people' || problem.kind === 'answers') && fields === '') return state.i18n.wizard_error_check();
       return fill(state.i18n[`wizard_error_${problem.kind}`](), { fields, names: problem.names.join(', ') });
@@ -224,6 +277,8 @@ export const ContractWizardStore = signalStore(
     }),
     missingAddressText: computed(() =>
       state.missingAddress().length === 0 ? '' : fill(state.i18n.wizard_preview_missingAddress(), { names: state.missingAddress().join(', ') })),
+    missingEmailText: computed(() =>
+      state.missingEmail().length === 0 ? '' : fill(state.i18n.wizard_download_missingEmail(), { names: state.missingEmail().join(', ') })),
     accessText: computed(() => {
       const recipient = state.people().recipient;
       return recipient?.modelType === 'person' ? fill(state.i18n.wizard_preview_access(), { name: getAvatarName(recipient) }) : '';
@@ -231,7 +286,9 @@ export const ContractWizardStore = signalStore(
   })),
 
   withMethods((store) => {
+    let newestWizard = 0;
     let newestPreview = 0;
+    let newestDownload = 0;
 
     const newKey = (collectionName: string) => doc(collection(store.firestoreService.firestore, collectionName)).id;
 
@@ -245,19 +302,38 @@ export const ContractWizardStore = signalStore(
       const request = ++newestPreview;
       patchState(store, { isPreviewLoading: true, previewUrl: '', missingAddress: [], problem: undefined });
       try {
-        const answer = await callWithRetry(() => store.generatorService.preview(input, 'pdf'), () => request === newestPreview, wait);
+        const answer = await callWithRetry(() => store.generatorService.preview(input, 'pdf', store.data().baseDocKey), () => request === newestPreview, wait);
         if (answer) patchState(store, { isPreviewLoading: false, previewUrl: answer.url ?? '', missingAddress: answer.missingAddress });
       } catch (error) {
         // callWithRetry has dropped the error of an older request
         patchState(store, { isPreviewLoading: false });
-        showProblem(wizardProblem(error, true));
+        showProblem(wizardProblem(error, !store.isNewVersion()));
       }
     };
 
     /** An answer that is still on its way does not count any more, and the link is not kept: it expires. */
     const dropPreview = () => {
       newestPreview++;
-      patchState(store, { isPreviewLoading: false, previewUrl: '', missingAddress: [] });
+      newestDownload++;
+      patchState(store, { isPreviewLoading: false, previewUrl: '', missingAddress: [], downloading: '', missingEmail: [] });
+    };
+
+    /** What a new version of the contract starts with, or why there is none. Rejects when the server cannot be asked. */
+    const readNewVersion = async (contractKey: string): Promise<{ block: NewVersionBlock } | { loaded: WizardData; hints: string[] }> => {
+      const stored = await store.firestoreService.readObjectStrict<ContractModel>(`${ContractCollection}/${contractKey}`).catch((error) => {
+        if (error?.code === 'permission-denied') return null;
+        throw error;
+      });
+      if (!stored || stored.isArchived || !(stored.tenants ?? []).includes(store.appStore.tenantId())) return { block: 'notFound' };
+      const contract: ContractModel = { ...stored, okey: contractKey };
+      const chain = await store.documentService.readGeneratedChain(contract);
+      const generated = lastGenerated(chain)?.generated;
+      if (!generated) return { block: 'noFile' };
+      const block = versionBlock(contract.documents?.find((ref) => ref.docKey === chain[0].okey), chain[0]);
+      if (block) return { block };
+      const entry = await store.templateService.readPublished(generated.templateKey);
+      if (!entry || !isOffered(entry.template, entry.version)) return { block: 'template' };
+      return { loaded: newVersionData(contract, chain, entry.template, entry.version), hints: newVersionHints(chain, entry.version.version) };
     };
 
     const goTo = (step: WizardStep) => {
@@ -287,14 +363,75 @@ export const ContractWizardStore = signalStore(
       },
 
       /** Starts the wizard anew, for a new contract or for a new version of `baseContractKey`. */
-      open(baseContractKey = ''): void {
+      async open(baseContractKey = ''): Promise<void> {
+        const opened = ++newestWizard;
         newestPreview++;
+        newestDownload++;
         patchState(store, {
           ...initialState,
           baseContractKey,
-          contractKey: newKey(ContractCollection),
+          contractKey: baseContractKey || newKey(ContractCollection),
           attempt: { docKey: newKey(ContractDocumentCollection) },
         });
+        if (!baseContractKey) return;
+        try {
+          const read = await readNewVersion(baseContractKey);
+          if (opened !== newestWizard) return;
+          if ('block' in read) {
+            patchState(store, { newVersionState: 'blocked', newVersionBlock: read.block });
+            return;
+          }
+          const { loaded, hints } = read;
+          patchState(store, {
+            loaded,
+            hasStarted: true,
+            step: firstStep(1, true),
+            chosen: loaded.template && loaded.version && { template: loaded.template, version: loaded.version },
+            peopleChoices: peopleChoicesOf(loaded.people),
+            standardChoices: loaded.standard,
+            answers: startAnswers(loaded.answers),
+            isTemplateChanged: hints.includes('templateChanged'),
+            newVersionState: hints.includes('uploadedNewer') ? 'asking' : 'ready',
+          });
+          // with the presets for what the contract does not say: the user did not enter those either
+          patchState(store, { loaded: store.data() });
+        } catch (error) {
+          if (opened !== newestWizard) return;
+          console.error('ContractWizardStore.open: could not read the contract', error);
+          patchState(store, { newVersionState: 'failed' });
+        }
+      },
+
+      /** The user knows that the changes of an uploaded file are not in the new version. */
+      startNewVersion(): void {
+        if (store.newVersionState() === 'asking') patchState(store, { newVersionState: 'ready' });
+      },
+
+      /** Makes a file and hands its link to `openFile`. Nothing is saved. */
+      async download(format: 'pdf' | 'docx', openFile: (url: string, name: string) => Promise<void>): Promise<void> {
+        const input = generateInput(store.data());
+        if (!store.canMakeFile() || !input) return;
+        const request = ++newestDownload;
+        const isNewest = () => request === newestDownload;
+        const { baseDocKey } = store.data();
+        patchState(store, { downloading: format, problem: undefined, missingEmail: [] });
+        try {
+          // the server may still count the preview: then it is asked again, and the button just stays busy
+          const preview = async (asked: GenerateInput, askedFormat: 'pdf' | 'docx') => {
+            const answer = await callWithRetry(() => store.generatorService.preview(asked, askedFormat, baseDocKey), isNewest, wait);
+            if (answer) patchState(store, { missingEmail: answer.missingEmail });
+            return answer ?? {};
+          };
+          const url = await requestDownload(preview, input, format);
+          if (!isNewest()) return;
+          if (!url) throw new Error('ContractWizardStore.download: no link');
+          await openFile(url, `${sanitizeFileName(input.standard.name)}.${format}`);
+          if (isNewest()) patchState(store, { downloading: '' });
+        } catch (error) {
+          if (!isNewest()) return;
+          patchState(store, { downloading: '' });
+          showProblem(wizardProblem(error, !store.isNewVersion()));
+        }
       },
 
       next(): void {
@@ -353,21 +490,23 @@ export const ContractWizardStore = signalStore(
         patchState(store, { answers: { ...store.answers(), isValid } });
       },
 
-      /** Saves the contract as a draft. True when it is stored and the wizard is still the same one. */
+      /** Saves the contract, or its new version, as a draft. True when it is stored and the wizard is still the same one. */
       async save(): Promise<boolean> {
         const input = generateInput(store.data());
-        if (!store.canSave() || !input) return false;
+        if (!store.canMakeFile() || !input) return false;
         const contractKey = store.contractKey();
-        const isSameWizard = () => store.contractKey() === contractKey;
+        const { baseDocKey } = store.data();
+        const opened = newestWizard;
+        const isSameWizard = () => opened === newestWizard;
         const attempt = attemptFor(store.attempt(), input, () => newKey(ContractDocumentCollection));
         patchState(store, { isSaving: true, problem: undefined, attempt });
         try {
-          const answer = await callWithRetry(() => store.generatorService.save(input, contractKey, attempt.docKey), isSameWizard, wait);
+          const answer = await callWithRetry(() => store.generatorService.save(input, contractKey, attempt.docKey, baseDocKey), isSameWizard, wait);
           if (!answer) return false;
           patchState(store, { isSaving: false, isSaved: true });
           return true;
         } catch (error) {
-          const problem = wizardProblem(error, true);
+          const problem = wizardProblem(error, !store.isNewVersion());
           const isRefusedKey = problem.kind === 'alreadySaved' || problem.kind === 'changed';
           patchState(store, { isSaving: false, ...(isRefusedKey ? { attempt: { docKey: newKey(ContractDocumentCollection) } } : {}) });
           showProblem(problem);
@@ -375,8 +514,8 @@ export const ContractWizardStore = signalStore(
         }
       },
 
-      /** The first save did get through: nothing is left to save. */
-      markSaved(): void {
+      /** What is left in the wizard is given up: the user goes on in the contract. */
+      giveUp(): void {
         patchState(store, { isSaved: true, problem: undefined });
       },
     };

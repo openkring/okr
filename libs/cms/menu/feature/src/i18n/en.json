@@ -815,6 +815,7 @@
     "contract-all": "Contracts",
     "contract-my": "My contracts",
     "contract-add": "New contract",
+    "contract-add-from-template": "Contract from template",
     "contract-reload": "Reload",
     "accounting-open-items": "Open items",
     "bill-open-items": "Reconcile open items",

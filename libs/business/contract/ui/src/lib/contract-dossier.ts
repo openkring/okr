@@ -1,17 +1,20 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import {
   IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonChip, IonIcon, IonItem, IonLabel, IonList,
-  IonListHeader, IonNote, IonSpinner, IonThumbnail, ModalController,
+  IonListHeader, IonNote, IonSpinner, IonThumbnail, ModalController, ToastController,
 } from '@ionic/angular';
+import { Capacitor } from '@capacitor/core';
 
 import { ContractDocumentRole, ContractDocState, ContractModel } from '@okr/shared-models';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
+import { downloadToBrowser } from '@okr/shared-util-angular';
+import { convertDateFormatToString, DateFormat, fill } from '@okr/shared-util-core';
 
 import { ContractDocumentService, SignedContractDocument } from '@okr/business-contract-data-access';
 import {
-  CONTRACT_I18N_KEYS, contractFileIconName, contractFileMimeType, ContractI18n, documentKeysSignature, groupDocumentsByRole,
-  pickFreshUrl,
+  ChainDoc, CONTRACT_I18N_KEYS, contractFileIconName, contractFileMimeType, ContractI18n, documentKeysSignature, EarlierVersion, earlierVersions,
+  groupDocumentsByRole, pickFreshUrl, versionBlock,
 } from '@okr/business-contract-util';
 
 import { ContractDocumentUploadModal, ContractDocumentUploadResult } from './contract-document-upload.modal';
@@ -106,6 +109,35 @@ const SIGNED_URL_FRESH_MS = 8 * 60 * 1000;
             }
           </ion-list>
         }
+        @if (canCreateVersion()) {
+          @if (isTemplateGone()) {
+            <ion-item lines="none"><ion-note>{{ i18n.version_templateGone() }}</ion-note></ion-item>
+          } @else {
+            <ion-button class="ion-margin-start" fill="clear" size="small" (click)="newVersion.emit()">
+              <ion-icon slot="start" src="{{ 'document' | svgIcon }}" />
+              {{ i18n.version_new() }}
+            </ion-button>
+          }
+        }
+        @if (earlier().length > 0) {
+          <ion-list lines="inset">
+            <ion-list-header><ion-label>{{ i18n.priorVersions() }}</ion-label></ion-list-header>
+            @for (version of earlier(); track version.docKey) {
+              <ion-item button [detail]="false" [disabled]="opening() !== ''" (click)="openEarlier(version)">
+                <ion-thumbnail slot="start"><ion-icon src="{{ versionIcon(version) | svgIcon:'filetypes' }}" /></ion-thumbnail>
+                <ion-label class="ion-text-wrap">
+                  {{ versionLabel(version) }}
+                  @if (versionDate(version); as date) { <p>{{ date }}</p> }
+                </ion-label>
+                @if (opening() === version.docKey) { <ion-spinner slot="end" name="crescent" /> }
+                <ion-chip slot="end" [outline]="true">{{ versionState(version) }}</ion-chip>
+              </ion-item>
+            }
+          </ion-list>
+          @if (openFailed()) {
+            <ion-item lines="none"><ion-note color="warning" role="alert">{{ i18n.file_signError() }}</ion-note></ion-item>
+          }
+        }
       </ion-card-content>
     </ion-card>
   `,
@@ -113,14 +145,28 @@ const SIGNED_URL_FRESH_MS = 8 * 60 * 1000;
 export class ContractDossier {
   private readonly documentService = inject(ContractDocumentService);
   private readonly modalController = inject(ModalController);
+  private readonly toastController = inject(ToastController);
   protected readonly i18n = inject(I18nService).translateAll(CONTRACT_I18N_KEYS) as ContractI18n;
 
   public readonly contract = input.required<ContractModel>();
   public readonly canEdit = input(false);
+  /** the generated file with its earlier versions, newest first (spec 1.246) */
+  public readonly chain = input<ChainDoc[]>([]);
+  public readonly isTemplateGone = input(false);
+  /** the user wants a new version of the generated file */
+  public readonly newVersion = output<void>();
   /** emitted after a successful upload or share change, so the store reloads the contract */
   public readonly changed = output<void>();
 
   protected readonly groups = computed(() => groupDocumentsByRole(this.contract().documents));
+  protected readonly earlier = computed(() => earlierVersions(this.chain()));
+  protected readonly canCreateVersion = computed(() => {
+    const head = this.chain().at(0);
+    return this.canEdit() && !!head && !versionBlock(this.contract().documents?.find((ref) => ref.docKey === head.okey), head);
+  });
+  /** docKey of the earlier version that is being opened, '' = none */
+  protected readonly opening = signal('');
+  protected readonly openFailed = signal(false);
   /** a string, so the effect below re-runs only when the key list really changes */
   private readonly keySignature = computed(() => documentKeysSignature(this.contract().documents));
 
@@ -197,6 +243,43 @@ export class ContractDossier {
     const url = pickFreshUrl(signedOk, this.signedByKey().get(docKey));
     if (tab && url) tab.location.href = url;
     else tab?.close();
+  }
+
+  protected versionIcon(version: EarlierVersion): string {
+    return contractFileIconName(version.mimeType);
+  }
+
+  protected versionLabel(version: EarlierVersion): string {
+    return fill(this.i18n.version_number(), { version: version.version });
+  }
+
+  protected versionDate(version: EarlierVersion): string {
+    return version.date ? convertDateFormatToString(version.date, DateFormat.StoreDate, DateFormat.ViewDate, false) : '';
+  }
+
+  protected versionState(version: EarlierVersion): string {
+    return version.state === 'uploaded' ? this.i18n.version_uploaded() : this.docStateLabel(version.state);
+  }
+
+  /** Opens an earlier version with a link of its own; in the browser the tab is opened inside the tap, as in `onOpen`. */
+  protected async openEarlier(version: EarlierVersion): Promise<void> {
+    if (this.opening() !== '') return;
+    const tab = Capacitor.isNativePlatform() ? null : window.open('', '_blank');
+    if (tab) tab.opener = null;
+    this.opening.set(version.docKey);
+    this.openFailed.set(false);
+    try {
+      const url = (await this.documentService.sign([version.docKey])).find((signed) => signed.key === version.docKey)?.url;
+      if (!url) throw new Error('no link for this file');
+      if (tab) tab.location.href = url;
+      else await downloadToBrowser(this.toastController, url);
+    } catch (error) {
+      tab?.close();
+      console.error('ContractDossier.openEarlier: could not open the file', error);
+      this.openFailed.set(true);
+    } finally {
+      this.opening.set('');
+    }
   }
 
   /** spec 1.97 §5.2: the button sits inside the file's link item, so the tap must not open the file. */

@@ -27,6 +27,12 @@
   "deadlines": "Fristen",
   "upload": "Datei hinzufügen",
   "priorVersions": "Frühere Versionen",
+  "version": {
+    "new": "Neue Version erstellen",
+    "number": "Version {version}",
+    "uploaded": "Hochgeladen",
+    "templateGone": "Die Vorlage dieses Vertrags ist nicht mehr verfügbar. Eine neue Version kannst du darum nicht erstellen."
+  },
   "empty": "Noch keine Verträge erfasst.",
   "loadFailed": "Die Verträge können gerade nicht geladen werden. Es wird automatisch erneut versucht.",
   "type": {
@@ -404,7 +410,18 @@
     "tooLong": "{field}: Der Text ist zu lang. Möglich sind höchstens {max} Zeichen.",
     "retry": "Nochmals versuchen",
     "openContract": "Vertrag öffnen",
-    "newVersion": "Eine neue Version kannst du hier noch nicht erstellen.",
+    "newVersion": {
+      "saved": "Die neue Version ist als Entwurf gespeichert.",
+      "leaveSaving": "Die neue Version wird gerade gespeichert. Wenn du jetzt gehst, schaue danach im Vertrag nach, ob sie dort ist. Möchtest du die Seite trotzdem verlassen?",
+      "uploadedNewer": "Die neueste Datei dieses Vertrags wurde hochgeladen. Was darin geändert wurde, ist in der neuen Version nicht enthalten. Möchtest du trotzdem weitermachen?",
+      "templateChanged": "Die Vorlage wurde seit der letzten Version geändert. Bitte prüfe alle Angaben.",
+      "templateOutdated": "Die Vorlage wurde inzwischen geändert oder ist nicht mehr verfügbar. Bitte öffne den Vertrag und beginne nochmals.",
+      "mismatch": "In der Vorlage dieses Vertrags passen der Text und die Felder nicht zusammen. Bitte einen Admin, sie zu korrigieren.",
+      "noFile": "Dieser Vertrag wurde nicht aus einer Vorlage erstellt. Eine neue Version kannst du hier darum nicht erstellen.",
+      "notFound": "Diesen Vertrag gibt es nicht, oder du darfst ihn nicht öffnen.",
+      "failed": "Der Vertrag konnte nicht geladen werden. Prüfe deine Internetverbindung und versuche es nochmals.",
+      "contracts": "Zu den Verträgen"
+    },
     "step": {
       "template": "Vorlage",
       "parties": "Beteiligte",
@@ -464,8 +481,16 @@
       "signed": "Dieser Vertrag ist schon unterschrieben und lässt sich nicht mehr ändern.",
       "signing": "Dieser Vertrag wird gerade unterschrieben. Du kannst ihn erst danach wieder ändern.",
       "alreadySaved": "Der Vertrag wurde bereits gespeichert. Was du danach geändert hast, ist nicht dabei. Öffne ihn, um ihn zu prüfen.",
-      "changed": "Der Vertrag wurde inzwischen geändert. Bitte öffne ihn und beginne nochmals.",
+      "changed": "Inzwischen wurde eine andere Version dieses Vertrags gespeichert. Bitte öffne den Vertrag und beginne nochmals.",
       "unknown": "Das hat nicht geklappt. Bitte versuche es später nochmals."
+    },
+    "download": {
+      "pdf": "PDF herunterladen",
+      "docx": "Word herunterladen",
+      "running": "Die Datei wird erstellt …",
+      "wordNote": "Die Word-Datei enthält Zeichen für die elektronische Unterschrift. Lass sie stehen, wenn du den Vertrag später zur Unterschrift senden willst.",
+      "missingEmail": "Keine E-Mail-Adresse gefunden für: {names}. Die Zeichen für diese Unterschriften fehlen darum in der Word-Datei.",
+      "ready": "Die Datei ist bereit. Möchtest du sie jetzt öffnen?"
     }
   }
 }

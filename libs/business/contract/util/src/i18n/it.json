@@ -27,6 +27,12 @@
   "deadlines": "Scadenze",
   "upload": "Aggiungi file",
   "priorVersions": "Versioni precedenti",
+  "version": {
+    "new": "Crea una nuova versione",
+    "number": "Versione {version}",
+    "uploaded": "Caricato",
+    "templateGone": "Il modello di questo contratto non è più disponibile. Per questo non puoi creare una nuova versione."
+  },
   "empty": "Nessun contratto ancora registrato.",
   "loadFailed": "Al momento non è possibile caricare i contratti. Nuovo tentativo automatico.",
   "type": {
@@ -404,7 +410,18 @@
     "tooLong": "{field}: il testo è troppo lungo. Può avere al massimo {max} caratteri.",
     "retry": "Riprova",
     "openContract": "Apri il contratto",
-    "newVersion": "Qui non puoi ancora creare una nuova versione.",
+    "newVersion": {
+      "saved": "La nuova versione è salvata come bozza.",
+      "leaveSaving": "La nuova versione viene salvata. Se esci ora, controlla poi nel contratto se è presente. Vuoi uscire comunque dalla pagina?",
+      "uploadedNewer": "Il file più recente di questo contratto è stato caricato. Le modifiche che contiene non fanno parte della nuova versione. Vuoi continuare comunque?",
+      "templateChanged": "Il modello è cambiato dall’ultima versione. Controlla tutti i dati.",
+      "templateOutdated": "Il modello è stato modificato nel frattempo o non è più disponibile. Apri il contratto e ricomincia.",
+      "mismatch": "Nel modello di questo contratto il testo e i campi non corrispondono. Chiedi a un admin di correggerlo.",
+      "noFile": "Questo contratto non è stato creato da un modello. Per questo non puoi creare qui una nuova versione.",
+      "notFound": "Questo contratto non esiste oppure non puoi aprirlo.",
+      "failed": "Non è stato possibile caricare il contratto. Controlla la connessione internet e riprova.",
+      "contracts": "Vai ai contratti"
+    },
     "step": {
       "template": "Modello",
       "parties": "Partecipanti",
@@ -464,8 +481,16 @@
       "signed": "Questo contratto è già firmato e non si può più modificare.",
       "signing": "Questo contratto viene firmato in questo momento. Potrai modificarlo solo dopo.",
       "alreadySaved": "Il contratto è già stato salvato. Ciò che hai modificato dopo non è incluso. Aprilo per controllarlo.",
-      "changed": "Il contratto è stato modificato nel frattempo. Aprilo e ricomincia.",
+      "changed": "Nel frattempo è stata salvata un’altra versione di questo contratto. Apri il contratto e ricomincia.",
       "unknown": "Non ha funzionato. Riprova più tardi."
+    },
+    "download": {
+      "pdf": "Scarica PDF",
+      "docx": "Scarica Word",
+      "running": "Il file viene creato …",
+      "wordNote": "Il file Word contiene segni per la firma elettronica. Lasciali se più tardi vuoi inviare il contratto per la firma.",
+      "missingEmail": "Nessun indirizzo e-mail trovato per: {names}. Per questo nel file Word mancano i segni per queste firme.",
+      "ready": "Il file è pronto. Vuoi aprirlo ora?"
     }
   }
 }
