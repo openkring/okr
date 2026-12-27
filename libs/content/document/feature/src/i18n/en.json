@@ -433,6 +433,56 @@
       "reading": "Reading pages …",
       "failed": "The pages could not be read. Check your internet connection and try again.",
       "hint": "Texts and photos are saved. Interactive maps, videos and links still need the internet."
+    },
+    "info": {
+      "title": "What stays saved?",
+      "button": "What stays saved after a restart or an update?",
+      "intro": "This overview shows which data stays on your device when you restart or update the app.",
+      "col": {
+        "data": "Data",
+        "kept": "After a restart or update",
+        "removed": "Removed by"
+      },
+      "maps": {
+        "data": "Offline maps",
+        "kept": "Kept",
+        "removed": "Deleting the area or the map layer. They stay when you sign out."
+      },
+      "folders": {
+        "data": "Saved folders with documents and drawings",
+        "kept": "Kept",
+        "removed": "Removing the folder or signing out. The online sync also removes documents that were deleted or that you may no longer see."
+      },
+      "pages": {
+        "data": "Saved pages with texts and photos",
+        "kept": "Kept",
+        "removed": "Removing the pages or signing out"
+      },
+      "journal": {
+        "data": "Travel journal with entries, photos and posts not sent yet",
+        "kept": "Kept",
+        "removed": "Deleting the entries. Send everything that is still waiting before an update."
+      },
+      "tracker": {
+        "data": "Recorded tours",
+        "kept": "Kept",
+        "removed": "Deleting the recording"
+      },
+      "other": {
+        "data": "Other data you have opened, for example lists, menu and profile",
+        "kept": "Usually, but not guaranteed",
+        "removed": "Little storage space: what you have not opened for the longest time is removed first."
+      },
+      "login": {
+        "data": "Sign-in, settings, game scores, drafts of drawings and chat history",
+        "kept": "Kept",
+        "removed": "Signing out ends your session in the app and in the chat."
+      },
+      "note": {
+        "delete": "If you delete the app, all data on the device is lost. Always install an update over the existing app.",
+        "logout": "Do not sign out while travelling: without internet you cannot sign in again or download anything.",
+        "thumbnails": "The device may delete the small preview images of tour photos at any time when space runs low."
+      }
     }
   }
 }

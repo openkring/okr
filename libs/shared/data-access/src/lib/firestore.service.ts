@@ -27,11 +27,11 @@ import { captureMessage } from '@sentry/angular';
 import { arrayRemove, collection, deleteDoc, doc, getCountFromServer, getDoc, getDocFromServer, getDocs, getDocsFromServer, query, runTransaction, setDoc, Transaction, updateDoc, WriteBatch, writeBatch } from 'firebase/firestore';
 import type { FieldPath, Query } from 'firebase/firestore';
 import { collectionData, docData, fromRef } from 'rxfire/firestore';
-import { catchError, concat, defer, delay, firstValueFrom, from, map, MonoTypeOperatorFunction, Observable, of, race, ReplaySubject, retry, share, startWith, Subject, switchMap, tap, timer } from 'rxjs';
+import { catchError, concat, defer, delay, distinctUntilChanged, firstValueFrom, from, map, MonoTypeOperatorFunction, Observable, of, race, ReplaySubject, retry, share, startWith, Subject, switchMap, tap, timer } from 'rxjs';
 
 import { attestAppCheck, AUTH, ENV, FIRESTORE, isAttested, isFirestoreInitializedCheck, requestFirestoreStreamRestartInOtherTabs, type AppCheckOutcome } from '@okr/shared-config';
-import { OkrModel, CommentCollection, CommentModel, DbQuery, PersonCollection, PersonModel, UserModel } from "@okr/shared-models";
-import { auditDelete, type BadgeSourceMeta, canWriteTenant, debugData, debugMessage, generateRandomString, getDeletePatch, getFullName, getQuery, isBrowser, removeKeyFromOkrModel, removeUndefinedFields, SYSTEM_TENANT } from '@okr/shared-util-core';
+import { OkrModel, CommentCollection, CommentModel, DbQuery, PageCollection, PersonCollection, PersonModel, SectionCollection, UserModel } from "@okr/shared-models";
+import { auditDelete, type BadgeSourceMeta, canWriteTenant, debugData, debugMessage, generateRandomString, getDeletePatch, getFullName, getQuery, isBrowser, offlineDocs$, removeKeyFromOkrModel, removeUndefinedFields, SYSTEM_TENANT } from '@okr/shared-util-core';
 import { TOAST_LENGTH } from '@okr/shared-constants';
 import { I18nService } from "@okr/shared-i18n";
 
@@ -39,6 +39,9 @@ import { createComment } from '@okr/comment-util';
 
 import { PFX } from "./scope";
 import { firestoreSubscriptionMonitor } from './firestore-subscription-monitor';
+
+/** Collections whose documents a member can save on the device («Offline gespeichert» → «Seiten»). */
+const OFFLINE_DOC_COLLECTIONS: readonly string[] = [PageCollection, SectionCollection];
 
 /**
  * A `createModel` call named a document id that is already taken. Its own error type so the catch
@@ -717,7 +720,7 @@ export class FirestoreService {
 
     const ref = doc(this.firestore, path);
     const shared$ = (withOkey
-      ? docData(ref, { idField: 'okey' }) as Observable<T>
+      ? (OFFLINE_DOC_COLLECTIONS.includes(path.split('/')[0]) ? this.savedDocData<T>(path) : docData(ref, { idField: 'okey' })) as Observable<T>
       : docData(ref) as Observable<T>
     ).pipe(
       // Survive a resume-time App Check expiry before treating the denial as final.
@@ -743,6 +746,25 @@ export class FirestoreService {
     this.docCache.set(cacheKey, data$);
     firestoreSubscriptionMonitor.opened('doc', path.split('/')[0], cacheKey);
     return data$;
+  }
+
+  /**
+   * docData for a page or a section, with the copy saved on the device (spec 1.247) in place of a document the
+   * Firestore cache does not hold (evicted, or the memory cache after a start). Only for an answer from the cache:
+   * a document the server reports missing stays missing.
+   */
+  private savedDocData<T>(path: string): Observable<T | undefined> {
+    return fromRef(doc(this.firestore, path), { includeMetadataChanges: true }).pipe(
+      switchMap(snap => {
+        if (snap.exists()) return of({ ...snap.data(), okey: snap.id } as T);
+        if (!snap.metadata.fromCache) return of(undefined);
+        return offlineDocs$.pipe(
+          map(saved => saved.get(path)),
+          distinctUntilChanged(),
+          map(data => data ? { ...data, okey: snap.id } as T : undefined),
+        );
+      }),
+    );
   }
 
   /**

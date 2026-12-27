@@ -433,6 +433,56 @@
       "reading": "Lecture des pages …",
       "failed": "Les pages n’ont pas pu être lues. Vérifie ta connexion internet et réessaie.",
       "hint": "Les textes et les photos sont enregistrés. Les cartes interactives, les vidéos et les liens ont toujours besoin d’internet."
+    },
+    "info": {
+      "title": "Qu’est-ce qui reste enregistré ?",
+      "button": "Qu’est-ce qui reste enregistré après un redémarrage ou une mise à jour ?",
+      "intro": "Cet aperçu montre quelles données restent sur ton appareil quand tu redémarres ou mets à jour l’app.",
+      "col": {
+        "data": "Données",
+        "kept": "Après un redémarrage ou une mise à jour",
+        "removed": "Supprimé par"
+      },
+      "maps": {
+        "data": "Cartes hors ligne",
+        "kept": "Conservées",
+        "removed": "La suppression de la zone ou de la couche de carte. Elles restent quand tu te déconnectes."
+      },
+      "folders": {
+        "data": "Dossiers enregistrés avec documents et dessins",
+        "kept": "Conservés",
+        "removed": "La suppression du dossier ou la déconnexion. La synchronisation en ligne retire aussi les documents supprimés ou que tu ne peux plus voir."
+      },
+      "pages": {
+        "data": "Pages enregistrées avec textes et photos",
+        "kept": "Conservées",
+        "removed": "La suppression des pages ou la déconnexion"
+      },
+      "journal": {
+        "data": "Journal de voyage avec entrées, photos et contributions pas encore envoyées",
+        "kept": "Conservé",
+        "removed": "La suppression des entrées. Avant une mise à jour, envoie tout ce qui est encore en attente."
+      },
+      "tracker": {
+        "data": "Tours enregistrés",
+        "kept": "Conservés",
+        "removed": "La suppression de l’enregistrement"
+      },
+      "other": {
+        "data": "Autres données que tu as ouvertes, par exemple listes, menu et profil",
+        "kept": "En général, mais sans garantie",
+        "removed": "Peu d’espace libre : ce que tu n’as pas ouvert depuis le plus longtemps est supprimé en premier."
+      },
+      "login": {
+        "data": "Connexion, réglages, scores, brouillons de dessins et historique du chat",
+        "kept": "Conservés",
+        "removed": "La déconnexion met fin à ta session dans l’app et dans le chat."
+      },
+      "note": {
+        "delete": "Si tu supprimes l’app, toutes les données de l’appareil sont perdues. Installe donc toujours une mise à jour par-dessus l’app existante.",
+        "logout": "Ne te déconnecte pas en voyage : sans internet, tu ne peux ni te reconnecter ni rien télécharger.",
+        "thumbnails": "L’appareil peut supprimer à tout moment les petits aperçus des photos de tours quand l’espace manque."
+      }
     }
   }
 }

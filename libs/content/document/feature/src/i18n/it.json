@@ -433,6 +433,56 @@
       "reading": "Lettura delle pagine …",
       "failed": "Non è stato possibile leggere le pagine. Controlla la tua connessione a internet e riprova.",
       "hint": "Vengono salvati testi e foto. Le mappe interattive, i video e i link hanno sempre bisogno di internet."
+    },
+    "info": {
+      "title": "Che cosa resta salvato?",
+      "button": "Che cosa resta salvato dopo un riavvio o un aggiornamento?",
+      "intro": "Questa panoramica mostra quali dati restano sul tuo dispositivo quando riavvii o aggiorni l’app.",
+      "col": {
+        "data": "Dati",
+        "kept": "Dopo un riavvio o un aggiornamento",
+        "removed": "Rimosso da"
+      },
+      "maps": {
+        "data": "Mappe offline",
+        "kept": "Restano",
+        "removed": "Eliminazione della zona o del livello della mappa. Restano quando esci dall’account."
+      },
+      "folders": {
+        "data": "Cartelle salvate con documenti e disegni",
+        "kept": "Restano",
+        "removed": "Rimozione della cartella o uscita dall’account. La sincronizzazione online rimuove anche i documenti eliminati o che non puoi più vedere."
+      },
+      "pages": {
+        "data": "Pagine salvate con testi e foto",
+        "kept": "Restano",
+        "removed": "Rimozione delle pagine o uscita dall’account"
+      },
+      "journal": {
+        "data": "Diario di viaggio con voci, foto e contributi non ancora inviati",
+        "kept": "Resta",
+        "removed": "Eliminazione delle voci. Prima di un aggiornamento invia tutto ciò che è in sospeso."
+      },
+      "tracker": {
+        "data": "Tour registrati",
+        "kept": "Restano",
+        "removed": "Eliminazione della registrazione"
+      },
+      "other": {
+        "data": "Altri dati che hai aperto, per esempio elenchi, menu e profilo",
+        "kept": "Di solito, ma senza garanzia",
+        "removed": "Poco spazio libero: viene rimosso per primo ciò che non apri da più tempo."
+      },
+      "login": {
+        "data": "Accesso, impostazioni, punteggi, bozze di disegni e cronologia della chat",
+        "kept": "Restano",
+        "removed": "L’uscita dall’account termina l’accesso all’app e alla chat."
+      },
+      "note": {
+        "delete": "Se elimini l’app, tutti i dati sul dispositivo vanno persi. Installa quindi sempre un aggiornamento sopra l’app esistente.",
+        "logout": "Non uscire dall’account in viaggio: senza internet non puoi accedere di nuovo né scaricare nulla.",
+        "thumbnails": "Il dispositivo può eliminare in qualsiasi momento le piccole anteprime delle foto dei tour se lo spazio è poco."
+      }
     }
   }
 }

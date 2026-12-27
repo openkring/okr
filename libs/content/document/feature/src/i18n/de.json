@@ -433,6 +433,56 @@
       "reading": "Seiten werden gelesen …",
       "failed": "Die Seiten konnten nicht gelesen werden. Prüfe deine Internetverbindung und versuche es noch einmal.",
       "hint": "Gespeichert werden Texte und Fotos. Interaktive Karten, Videos und Links brauchen weiterhin Internet."
+    },
+    "info": {
+      "title": "Was bleibt gespeichert?",
+      "button": "Was bleibt nach einem Neustart oder Update gespeichert?",
+      "intro": "Diese Übersicht zeigt, welche Daten auf deinem Gerät bleiben, wenn du die App neu startest oder aktualisierst.",
+      "col": {
+        "data": "Daten",
+        "kept": "Nach Neustart oder Update",
+        "removed": "Wird entfernt durch"
+      },
+      "maps": {
+        "data": "Offline-Karten",
+        "kept": "Bleiben erhalten",
+        "removed": "Löschen des Gebiets oder der Kartenebene. Beim Abmelden bleiben sie erhalten."
+      },
+      "folders": {
+        "data": "Gespeicherte Ordner mit Dokumenten und Zeichnungen",
+        "kept": "Bleiben erhalten",
+        "removed": "Entfernen des Ordners oder Abmelden. Beim Online-Abgleich verschwinden auch Dokumente, die gelöscht wurden oder die du nicht mehr sehen darfst."
+      },
+      "pages": {
+        "data": "Gespeicherte Seiten mit Texten und Fotos",
+        "kept": "Bleiben erhalten",
+        "removed": "Entfernen der Seiten oder Abmelden"
+      },
+      "journal": {
+        "data": "Reisetagebuch mit Einträgen, Fotos und noch nicht übertragenen Beiträgen",
+        "kept": "Bleibt erhalten",
+        "removed": "Löschen der Einträge. Übertrage vor einem Update alles, was noch aussteht."
+      },
+      "tracker": {
+        "data": "Aufgezeichnete Touren",
+        "kept": "Bleiben erhalten",
+        "removed": "Löschen der Aufzeichnung"
+      },
+      "other": {
+        "data": "Andere Daten, die du geöffnet hast, zum Beispiel Listen, Menü und Profil",
+        "kept": "Meistens, aber nicht garantiert",
+        "removed": "Wenig Speicherplatz: Was du am längsten nicht geöffnet hast, wird zuerst entfernt."
+      },
+      "login": {
+        "data": "Anmeldung, Einstellungen, Spielstände, Entwürfe von Zeichnungen und Chatverlauf",
+        "kept": "Bleiben erhalten",
+        "removed": "Abmelden beendet die Anmeldung in der App und im Chat."
+      },
+      "note": {
+        "delete": "Wenn du die App löschst, gehen alle Daten auf dem Gerät verloren. Installiere ein Update deshalb immer über die bestehende App.",
+        "logout": "Melde dich unterwegs nicht ab: Ohne Internet kannst du dich nicht wieder anmelden und nichts neu laden.",
+        "thumbnails": "Die kleinen Vorschaubilder von Tourenfotos kann das Gerät jederzeit löschen, wenn der Platz knapp wird."
+      }
     }
   }
 }

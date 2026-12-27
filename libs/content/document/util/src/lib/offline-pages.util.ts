@@ -35,6 +35,27 @@ export function emptyOfflinePagesIndex(): OfflinePagesIndex {
   return { version: OFFLINE_PAGES_INDEX_VERSION, menus: {}, images: {} };
 }
 
+/** The documents of the saved pages as read from the server: menu item name -> `collection/key` -> data. */
+export type OfflinePageDocs = Record<string, Record<string, Record<string, unknown>>>;
+
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+
+/** Parses the stored documents; garbage, missing or other-version content yields none, and the next sync reads them again. */
+export function parseOfflinePageDocs(json: string | undefined): OfflinePageDocs {
+  if (!json) return {};
+  try {
+    const raw = JSON.parse(json) as { version?: number; menus?: unknown } | null;
+    if (raw?.version !== OFFLINE_PAGES_INDEX_VERSION || !isRecord(raw.menus)) return {};
+    return Object.fromEntries(Object.entries(raw.menus).filter(([, docs]) => isRecord(docs) && Object.values(docs).every(isRecord))) as OfflinePageDocs;
+  } catch {
+    return {};
+  }
+}
+
+export function serializeOfflinePageDocs(menus: OfflinePageDocs): string {
+  return JSON.stringify({ version: OFFLINE_PAGES_INDEX_VERSION, menus });
+}
+
 const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every(v => typeof v === 'string');
 
 /** Parses a stored index; garbage, missing or other-version content yields an empty index. */

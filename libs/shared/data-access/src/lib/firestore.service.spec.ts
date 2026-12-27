@@ -1,11 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { PLATFORM_ID } from '@angular/core';
-import { concat, defer, firstValueFrom, Observable, of, throwError } from 'rxjs';
+import { concat, defer, firstValueFrom, NEVER, Observable, of, Subject, throwError } from 'rxjs';
 
 import { AUTH, ENV, FIRESTORE } from '@okr/shared-config';
 import { DbQuery, OkrModel } from '@okr/shared-models';
 import { I18nService } from '@okr/shared-i18n';
+import { setOfflineDocs } from '@okr/shared-util-core';
 import { ToastController } from '@ionic/angular';
 
 // Controllable stand-in for the rxfire real-time stream. Each test swaps the
@@ -585,6 +586,45 @@ describe('FirestoreService.readModel', () => {
     error.mockRestore();
     vi.restoreAllMocks();
     vi.useRealTimers();
+  });
+});
+
+describe('FirestoreService.readModel with pages saved on the device', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    TestBed.resetTestingModule();
+  });
+  afterEach(() => setOfflineDocs(new Map()));
+
+  const snap = (data: unknown, fromCache: boolean) => ({ id: 'p1', exists: () => data !== undefined, data: () => data, metadata: { fromCache } });
+
+  it('shows the saved copy while only the cache answers, and drops it when the server says the page is gone', () => {
+    setOfflineDocs(new Map([['pages/p1', { name: 'saved' }]]));
+    const live = new Subject<unknown>();
+    fromRefMock.mockReturnValue(live);
+    const seen: unknown[] = [];
+    const sub = makeService().readModel('pages', 'p1').subscribe(v => seen.push(v));
+    live.next(snap(undefined, true));
+    live.next(snap({ name: 'live' }, false));
+    live.next(snap(undefined, false));
+    sub.unsubscribe();
+    expect(seen).toEqual([{ name: 'saved', okey: 'p1' }, { name: 'live', okey: 'p1' }, undefined]);
+  });
+
+  it('takes a copy that is loaded after the read has started', () => {
+    fromRefMock.mockReturnValue(concat(of(snap(undefined, true)), NEVER));
+    const seen: unknown[] = [];
+    const sub = makeService().readModel('sections', 'p1').subscribe(v => seen.push(v));
+    setOfflineDocs(new Map([['sections/p1', { name: 'saved' }]]));
+    sub.unsubscribe();
+    expect(seen).toEqual([undefined, { name: 'saved', okey: 'p1' }]);
+  });
+
+  it('leaves other collections alone', async () => {
+    setOfflineDocs(new Map([['calevents/p1', { name: 'saved' }]]));
+    docDataMock.mockReturnValue(of(undefined));
+    await expect(firstValueFrom(makeService().readModel('calevents', 'p1'))).resolves.toBeUndefined();
+    expect(fromRefMock).not.toHaveBeenCalled();
   });
 });
 

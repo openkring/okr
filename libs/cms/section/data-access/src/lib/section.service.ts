@@ -1,11 +1,11 @@
 import { Injectable, inject } from "@angular/core";
-import { Observable, combineLatest, first, forkJoin, map, of } from "rxjs";
+import { Observable, combineLatest, distinctUntilChanged, first, forkJoin, map, of, switchMap } from "rxjs";
 
 import { ENV } from "@okr/shared-config";
 import { FirestoreService, type CheckedDecision, type CheckedWriteResult } from "@okr/shared-data-access";
 import { I18nService } from "@okr/shared-i18n";
 import { DbQuery, SectionCollection, SectionModel, UserModel } from "@okr/shared-models";
-import { addSystemQueries, belongsToTenant, forkKeyFor, getSystemQuery, isOwnedBy } from "@okr/shared-util-core";
+import { addSystemQueries, belongsToTenant, forkKeyFor, getSystemQuery, isOwnedBy, offlineDocs$ } from "@okr/shared-util-core";
 
 import { compactSectionForSave, getSectionIndex } from "@okr/cms-section-util";
 import { PFX } from "./scope";
@@ -149,13 +149,37 @@ export class SectionService {
     if (wanted.length === 0) return of([]);
     const chunks: string[][] = [];
     for (let i = 0; i < wanted.length; i += KEYS_PER_QUERY) chunks.push(wanted.slice(i, i + KEYS_PER_QUERY));
-    return combineLatest(chunks.map(chunk => this.firestoreService.searchData<SectionModel>(
-      SectionCollection, [{ key: '__name__', operator: 'in', value: chunk.flatMap(key => [key, forkKeyFor(key, tenantId)]) }], 'none'))
-    ).pipe(map(results => {
+    return combineLatest(chunks.map(chunk => this.readByIds(chunk.flatMap(key => [key, forkKeyFor(key, tenantId)])))).pipe(map(results => {
       // read by document id: the query filters neither tenant nor archive, so it is done here
       const byKey = new Map(results.flat().filter(s => !s.isArchived && belongsToTenant(s, tenantId)).map(s => [s.okey, s]));
       return wanted.map(key => byKey.get(forkKeyFor(key, tenantId)) ?? byKey.get(key)).filter((s): s is SectionModel => !!s);
     }));
+  }
+
+  /**
+   * Sections by document id. With pages saved on the device (spec 1.247), an answer from the cache is completed with
+   * the saved copies of the sections it lacks; an answer of the server never is. Without saved pages: a plain list.
+   */
+  private readByIds(ids: string[]): Observable<SectionModel[]> {
+    const dbQuery: DbQuery[] = [{ key: '__name__', operator: 'in', value: ids }];
+    return offlineDocs$.pipe(
+      map(saved => ids.some(id => saved.has(`${SectionCollection}/${id}`)) ? saved : undefined),
+      distinctUntilChanged(),
+      switchMap(saved => {
+        if (!saved) return this.firestoreService.searchData<SectionModel>(SectionCollection, dbQuery, 'none');
+        return this.firestoreService.searchDataWithMeta<SectionModel>(SectionCollection, dbQuery, 'none').pipe(
+          map(({ items, fromCache }) => {
+            if (!fromCache) return items;
+            const found = new Set(items.map(s => s.okey));
+            const copies = ids.filter(id => !found.has(id)).flatMap(id => {
+              const data = saved.get(`${SectionCollection}/${id}`);
+              return data ? [{ ...data, okey: id } as unknown as SectionModel] : [];
+            });
+            return [...items, ...copies];
+          }),
+        );
+      }),
+    );
   }
 
   /*-------------------------- SEARCH --------------------------------*/

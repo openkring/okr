@@ -9,18 +9,19 @@ import { FirestoreService } from '@okr/shared-data-access';
 import {
   MenuItemCollection, MenuItemModel, OkrModel, PageCollection, PageModel, SectionCollection, SectionModel,
 } from '@okr/shared-models';
-import { SYSTEM_TENANT, forkKeyFor, getSystemQuery, offlineAreaPath } from '@okr/shared-util-core';
+import { SYSTEM_TENANT, forkKeyFor, getSystemQuery, offlineAreaPath, setOfflineDocs } from '@okr/shared-util-core';
 
 import {
-  OFFLINE_PAGES_DIR, OFFLINE_PAGE_IMAGE_BYTES, OfflinePagesIndex, OfflineQuotaVerdict, checkOfflineQuota, emptyOfflinePagesIndex,
+  OFFLINE_PAGES_DIR, OFFLINE_PAGE_IMAGE_BYTES, OfflinePageDocs, OfflinePagesIndex, OfflineQuotaVerdict, checkOfflineQuota, emptyOfflinePagesIndex,
   isOfflinePagesStale, menuPageKeys, nestedSectionKeys, offlineImageFile, offlineImagePaths, offlineImageSource, pageSectionKeys,
-  parseOfflinePagesIndex, pendingOfflineImages, pruneOfflineImages,
+  parseOfflinePageDocs, parseOfflinePagesIndex, pendingOfflineImages, pruneOfflineImages, serializeOfflinePageDocs,
 } from '@okr/content-document-util';
 
 import { OFFLINE_FILE_STORE } from './offline-file.store';
 import { OfflineFolderService, OfflineProgress } from './offline-folder.service';
 
 const INDEX_FILE = 'pages-index.json';
+const DOCS_FILE = 'pages-docs.json';
 /** Pages read at the same time. */
 const READ_BATCH = 10;
 
@@ -29,6 +30,8 @@ export interface OfflinePagesEstimate {
   menuName: string;
   pages: string[];
   images: string[];
+  /** the documents of the pages, `collection/key` -> data */
+  docs: OfflinePageDocs[string];
   /** estimated size of the images not stored yet */
   bytes: number;
   verdict: OfflineQuotaVerdict;
@@ -37,15 +40,17 @@ export interface OfflinePagesEstimate {
 interface MenuContent {
   pages: string[];
   images: string[];
+  docs: OfflinePageDocs[string];
 }
 
-/** Reads documents once per pass, also when several menus or pages share them. */
-type DocReader = <T extends OkrModel>(collection: string, key: string) => Promise<T | undefined>;
+/** Reads documents once per pass, also when several menus or pages share them; adds what it read to `docs`. */
+type DocReader = <T extends OkrModel>(collection: string, key: string, docs: OfflinePageDocs[string]) => Promise<T | undefined>;
 
 /**
  * Keeps the CMS pages below a menu, with their images, available offline on the native apps (spec 1.247).
- * Texts go into Firestore's persistent cache by reading the documents the page view reads; images are stored in
- * `offline/<tenantId>/<uid>/pages/` and registered with `setOfflineImages`, so every renderer shows the saved file.
+ * Texts go into Firestore's persistent cache by reading the documents the page view reads, and into `pages-docs.json`:
+ * the cache drops documents above 40 MB, the file (registered with `setOfflineDocs`) then stands in for them. Images are
+ * stored in `offline/<tenantId>/<uid>/pages/` and registered with `setOfflineImages`, so every renderer shows the saved file.
  * All reads are strict server reads: one failed read leaves the index as it is, nothing is deleted.
  */
 @Injectable({ providedIn: 'root' })
@@ -64,6 +69,8 @@ export class OfflinePagesService {
   public readonly enabled: Signal<boolean> = this.folders.enabled;
   public readonly index: Signal<OfflinePagesIndex> = this._index.asReadonly();
   public readonly progress: Signal<OfflineProgress | undefined> = this._progress.asReadonly();
+
+  private docs: OfflinePageDocs = {};
 
   private starting: Promise<void> | undefined;
   private uid: string | undefined;
@@ -104,6 +111,7 @@ export class OfflinePagesService {
     this.rerun = 'no';
     this._progress.set(undefined);
     this.setIndex(emptyOfflinePagesIndex());
+    this.setDocs({});
     this.areaReady = area ? this.loadArea(area, gen) : Promise.resolve();
     await this.areaReady;
     if (area && gen === this.generation) this.syncInBackground();
@@ -111,6 +119,7 @@ export class OfflinePagesService {
 
   private async loadArea(area: string, gen: number): Promise<void> {
     const index = parseOfflinePagesIndex(await this.fileStore.readText(area, INDEX_FILE));
+    const docs = parseOfflinePageDocs(await this.fileStore.readText(area, DOCS_FILE));
     const directory = Capacitor.convertFileSrc(await this.fileStore.uri(area, OFFLINE_PAGES_DIR)).replace(/\/$/, '');
     // an image whose file is gone would show broken, also online: forget it, the next sync loads it again
     const files = new Set(await this.fileStore.list(area, OFFLINE_PAGES_DIR));
@@ -118,6 +127,13 @@ export class OfflinePagesService {
     if (gen !== this.generation) return;
     this.directoryUrl = directory;
     this.setIndex({ ...index, images });
+    this.setDocs(docs);
+  }
+
+  /** The one place that changes the saved documents: the reads of pages and sections fall back to them. */
+  private setDocs(docs: OfflinePageDocs): void {
+    this.docs = docs;
+    setOfflineDocs(new Map(Object.values(docs).flatMap(d => Object.entries(d))));
   }
 
   /** The one place that changes the index: the renderers' map follows it. */
@@ -137,7 +153,7 @@ export class OfflinePagesService {
     return { menuName, ...content, bytes, verdict: checkOfflineQuota(bytes, free > 0 ? free : Number.POSITIVE_INFINITY) };
   }
 
-  /** Saves the menu an estimate was made for. The texts are stored already: the estimate has read them. */
+  /** Saves the menu an estimate was made for, with the texts the estimate has read. */
   public async pin(estimate: OfflinePagesEstimate, label: string): Promise<void> {
     if (!this.enabled()) return;
     const gen = this.generation;
@@ -149,6 +165,8 @@ export class OfflinePagesService {
       ...index,
       menus: { ...index.menus, [estimate.menuName]: { label, pinnedAt: now, syncedAt: now, pages: estimate.pages, images: estimate.images } },
     });
+    this.setDocs({ ...this.docs, [estimate.menuName]: estimate.docs });
+    await this.writeDocs();
     await this.writeIndex();
     await this.sync('pending');
   }
@@ -164,11 +182,17 @@ export class OfflinePagesService {
     await this.replaceMenus({});
   }
 
-  private async replaceMenus(menus: OfflinePagesIndex['menus']): Promise<void> {
+  /** @param docs documents read again, by menu; a menu without new ones keeps its copy */
+  private async replaceMenus(menus: OfflinePagesIndex['menus'], docs: OfflinePageDocs = {}): Promise<void> {
     const area = this.area;
     if (!area) return;
     const { index, remove } = pruneOfflineImages({ ...this._index(), menus });
     this.setIndex(index);
+    const kept = Object.fromEntries(Object.entries({ ...this.docs, ...docs }).filter(([name]) => !!menus[name]));
+    if (JSON.stringify(kept) !== JSON.stringify(this.docs)) {
+      this.setDocs(kept);
+      await this.writeDocs();
+    }
     await this.writeIndex();
     for (const file of remove) await this.fileStore.remove(area, `${OFFLINE_PAGES_DIR}/${file}`);
   }
@@ -185,7 +209,10 @@ export class OfflinePagesService {
   }
 
   private syncInBackground(): void {
-    const mode = isOfflinePagesStale(this._index(), Date.now()) ? 'check' : 'pending';
+    const index = this._index();
+    // a menu saved before the texts were stored as a file has none yet
+    const incomplete = Object.keys(index.menus).some(name => !this.docs[name]);
+    const mode = incomplete || isOfflinePagesStale(index, Date.now()) ? 'check' : 'pending';
     this.sync(mode).catch(err => console.warn('OfflinePagesService: background sync failed', err));
   }
 
@@ -232,12 +259,15 @@ export class OfflinePagesService {
     const syncedAt = new Date().toISOString();
     // from the current index: a menu may have been removed or added while the pages were read
     const current = this._index();
+    const docs: OfflinePageDocs = {};
     const menus = Object.fromEntries(Object.entries(current.menus).map(([name, menu]) => {
       const content = contents.get(name);
       // a menu that lost all its pages (renamed, deleted) keeps its copy until the user removes it
-      return [name, content?.pages.length ? { ...menu, ...content, syncedAt } : menu];
+      if (!content?.pages.length) return [name, menu];
+      docs[name] = content.docs;
+      return [name, { ...menu, pages: content.pages, images: content.images, syncedAt }];
     }));
-    await this.replaceMenus(menus);
+    await this.replaceMenus(menus, docs);
     if (gen !== this.generation) return false;
     // files nothing refers to, e.g. a `.part` left by a crash
     const used = new Set(Object.values(this._index().images).map(i => i.file));
@@ -288,15 +318,23 @@ export class OfflinePagesService {
     return Object.values(this._index().menus).some(m => m.images.includes(path));
   }
 
-  /** Writes the current index of the current area; writes are queued so they land in order. */
   private writeIndex(): Promise<void> {
+    return this.write(INDEX_FILE, () => JSON.stringify(this._index()));
+  }
+
+  private writeDocs(): Promise<void> {
+    return this.write(DOCS_FILE, () => serializeOfflinePageDocs(this.docs));
+  }
+
+  /** Writes the current state into the current area; writes are queued so they land in order. */
+  private write(file: string, text: () => string): Promise<void> {
     const area = this.area;
     const gen = this.generation;
     this.writeChain = this.writeChain
       .catch(() => undefined)
       .then(async () => {
         if (!area || gen !== this.generation) return;
-        await this.fileStore.writeText(area, INDEX_FILE, JSON.stringify(this._index()));
+        await this.fileStore.writeText(area, file, text());
       });
     return this.writeChain;
   }
@@ -312,19 +350,23 @@ export class OfflinePagesService {
    */
   private docReader(): DocReader {
     const cache = new Map<string, Promise<OkrModel | undefined>>();
-    const readOne = async (collection: string, key: string): Promise<OkrModel | undefined> => {
-      const data = await this.firestoreService.readObjectStrict<OkrModel>(`${collection}/${key}`);
-      return data && !data.isArchived && (data.tenants ?? []).some(t => t === this.tenantId || t === SYSTEM_TENANT) ? data : undefined;
-    };
-    return <T extends OkrModel>(collection: string, key: string): Promise<T | undefined> => {
-      const id = `${collection}/${key}`;
-      let doc = cache.get(id);
+    const readOne = (collection: string, key: string): Promise<OkrModel | undefined> => {
+      const path = `${collection}/${key}`;
+      let doc = cache.get(path);
       if (!doc) {
-        doc = Promise.all([readOne(collection, forkKeyFor(key, this.tenantId)), readOne(collection, key)])
-          .then(([own, shared]) => own ?? shared);
-        cache.set(id, doc);
+        doc = this.firestoreService.readObjectStrict<OkrModel>(path).then(data =>
+          data && !data.isArchived && (data.tenants ?? []).some(t => t === this.tenantId || t === SYSTEM_TENANT) ? data : undefined);
+        cache.set(path, doc);
       }
-      return doc as Promise<T | undefined>;
+      return doc;
+    };
+    return async <T extends OkrModel>(collection: string, key: string, docs: OfflinePageDocs[string]): Promise<T | undefined> => {
+      const keys = [forkKeyFor(key, this.tenantId), key];
+      const found = await Promise.all(keys.map(k => readOne(collection, k)));
+      found.forEach((doc, i) => {
+        if (doc) docs[`${collection}/${keys[i]}`] = doc as unknown as Record<string, unknown>;
+      });
+      return (found[0] ?? found[1]) as T | undefined;
     };
   }
 
@@ -332,28 +374,29 @@ export class OfflinePagesService {
     const keys = menuPageKeys(items, menuName, this.tenantId);
     const pages: string[] = [];
     const images = new Set<string>();
+    const docs: OfflinePageDocs[string] = {};
     for (let i = 0; i < keys.length; i += READ_BATCH) {
       const batch = keys.slice(i, i + READ_BATCH);
-      const found = await Promise.all(batch.map(key => this.readPage(key, read)));
+      const found = await Promise.all(batch.map(key => this.readPage(key, read, docs)));
       found.forEach((paths, n) => {
         if (!paths) return;
         pages.push(batch[n]);
         paths.forEach(p => images.add(p));
       });
     }
-    return { pages, images: [...images] };
+    return { pages, images: [...images], docs };
   }
 
   /** The image paths of a page and its sections; undefined when the page does not exist. */
-  private async readPage(key: string, read: DocReader): Promise<string[] | undefined> {
-    const page = await read<PageModel>(PageCollection, key);
+  private async readPage(key: string, read: DocReader, docs: OfflinePageDocs[string]): Promise<string[] | undefined> {
+    const page = await read<PageModel>(PageCollection, key, docs);
     if (!page) return undefined;
     const paths = offlineImagePaths(page);
     const visited = new Set<string>();
     let keys = pageSectionKeys(page, this.tenantId);
     while (keys.length) {
       keys.forEach(k => visited.add(k));
-      const sections = (await Promise.all(keys.map(k => read<SectionModel>(SectionCollection, k)))).filter(s => !!s);
+      const sections = (await Promise.all(keys.map(k => read<SectionModel>(SectionCollection, k, docs)))).filter(s => !!s);
       sections.forEach(s => paths.push(...offlineImagePaths(s)));
       keys = [...new Set(sections.flatMap(s => nestedSectionKeys(s, this.tenantId)))].filter(k => !visited.has(k));
     }

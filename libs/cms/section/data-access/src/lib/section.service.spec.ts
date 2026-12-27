@@ -1,11 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { firstValueFrom, of } from 'rxjs';
+import { firstValueFrom, of, Subject } from 'rxjs';
 
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
 import { IFRAME_SECTION_SHAPE, SectionCollection, SectionModel } from '@okr/shared-models';
+import { setOfflineDocs } from '@okr/shared-util-core';
 
 import { SectionService } from './section.service';
 
@@ -21,6 +22,7 @@ function createFirestoreMock() {
     updateModel: vi.fn().mockResolvedValue('updated-id'),
     deleteModel: vi.fn().mockResolvedValue(undefined),
     searchData: vi.fn().mockReturnValue(of([])),
+    searchDataWithMeta: vi.fn(),
     readTenantModel: vi.fn().mockReturnValue(of(undefined))
   };
 }
@@ -113,6 +115,24 @@ describe('SectionService', () => {
     const sizes = firestore.searchData.mock.calls.map(call => call[1][0].value.length);
     expect(sizes).toEqual([30, 16]);
     expect(firestore.searchData.mock.calls[0][2]).toBe('none');
+  });
+
+  describe('with pages saved on the device', () => {
+    afterEach(() => setOfflineDocs(new Map()));
+
+    it('listByKeys() completes an answer from the cache with the saved copies, never one of the server', () => {
+      const make = (okey: string) => ({ ...IFRAME_SECTION_SHAPE, okey, tenants: [tenantId], isArchived: false }) as SectionModel;
+      setOfflineDocs(new Map([['sections/a', { ...make('a'), name: 'copy' }], ['sections/b', { ...make('b') }]]));
+      const live = new Subject<{ items: SectionModel[]; fromCache: boolean; failed: boolean }>();
+      firestore.searchDataWithMeta.mockReturnValue(live);
+      const seen: string[][] = [];
+      const sub = service.listByKeys(['a', 'b']).subscribe(list => seen.push(list.map(s => `${s.okey}:${s.name}`)));
+      const cached = { ...make('a'), name: 'cached' };
+      live.next({ items: [cached], fromCache: true, failed: false });
+      live.next({ items: [cached], fromCache: false, failed: false });
+      sub.unsubscribe();
+      expect(seen).toEqual([['a:cached', `b:${make('b').name}`], ['a:cached']]);
+    });
   });
 
   it('propagates errors from the underlying write', async () => {
