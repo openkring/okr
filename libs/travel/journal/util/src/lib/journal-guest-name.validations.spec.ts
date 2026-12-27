@@ -21,6 +21,19 @@ describe('journalGuestNameSuite', () => {
     expect(journalGuestNameSuite({ ...valid, lastName: '' }).hasErrors('lastName')).toBe(true);
   });
 
+  it('refuses a name a mail program would turn into a link, for both names', () => {
+    for (const name of ['example.com', 'www.a.example', 'https://x', 'a@b', '079 123', '...']) {
+      expect(journalGuestNameSuite({ ...valid, firstName: name }).hasErrors('firstName')).toBe(true);
+      expect(journalGuestNameSuite({ ...valid, lastName: name }).hasErrors('lastName')).toBe(true);
+    }
+  });
+
+  it('accepts the usual marks of names', () => {
+    for (const name of ['J.-P.', "O'Neil", 'D’Angelo', 'Zoë', 'von der Mühll', 'Anna & Peter', 'Meier (Bern)', '李']) {
+      expect(journalGuestNameSuite({ ...valid, firstName: name, lastName: name }).isValid()).toBe(true);
+    }
+  });
+
   it('refuses a name over SHORT_NAME_LENGTH', () => {
     const long = 'x'.repeat(SHORT_NAME_LENGTH + 1);
     expect(journalGuestNameSuite({ ...valid, firstName: long }).hasErrors('firstName')).toBe(true);

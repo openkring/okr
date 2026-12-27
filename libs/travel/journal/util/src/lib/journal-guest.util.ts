@@ -163,6 +163,15 @@ export function isEmailShape(value: string): boolean {
 }
 
 /**
+ * Whether a typed guest name can stand in a mail: letters and the marks of names («J.-P.», «O'Neil», «Anna & Peter (Bern)»).
+ * No digits, `/`, `:` or `@`, and no dot before two letters: a mail program would turn «example.com» into a link.
+ */
+export function isPlainName(value: string): boolean {
+  const name = value.trim();
+  return /^[\p{L}\p{M} .,'’&()-]+$/u.test(name) && /\p{L}/u.test(name) && !/\.[\p{L}\p{M}]{2}/u.test(name);
+}
+
+/**
  * The guest page's small round profile photo of a writer or commenter (1.234): `path` is the avatar storage path the
  * `journalGuest` callable sends; without one, the default person image — never initials.
  */

@@ -9,7 +9,7 @@ import {
   JournalSectionCollection, JournalTrackCollection, PersonCollection, UserCollection,
 } from '@okr/shared-models';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
-import { acceptRecord, findGuestLink, guestChangeRecord, guestLinkState, likeKey, parseParentKey, reactionKey } from '@okr/travel-journal-util';
+import { acceptRecord, findGuestLink, guestChangeRecord, guestLinkState, isPlainName, likeKey, parseParentKey, reactionKey } from '@okr/travel-journal-util';
 
 import { IMGIX_PRIVATE_HOST, signImgixUrl, imgixPrivateToken } from '../_storage/imgix-sign';
 import { privateBucket } from '../_storage/private-bucket';
@@ -22,7 +22,7 @@ import {
   footprintContent, GuestTrack, guestTrackOf, guestVideoClips, publishedGuestFootprints, wantsRoute, GuestRequest, GuestRequestError, mayDeleteComment, memberName, newLinkCode, parseGuestRequest, parseGuestEmail, peopleKeys,
 } from './guest.logic';
 import { isJournalKey } from './apply-journal-change.logic';
-import { createGuestPerson, discardGuestPerson, findGuestPerson, findLinkedGuest, queueInviteMail, releaseGuestPerson } from './guest-invite';
+import { createGuestPerson, discardGuestPerson, findGuestPerson, findLinkedGuest, isShutOutEmail, queueInviteMail, releaseGuestPerson } from './guest-invite';
 import { GUEST_INVITES_PER_JOURNAL_PER_DAY, INVITES_PER_AUTHOR_PER_DAY, INVITES_PER_GUEST_PER_DAY, isLivePerson, isReleasedGuest, parseInvite } from './guest-invite.logic';
 import { mayReuseByEmail } from '../calendar/invite-guest.logic';
 import { checkRateLimit } from '../publicApi/rateLimit';
@@ -314,7 +314,8 @@ async function linkNewGuest(
  */
 async function inviteByGuest(db: Firestore, journalKey: string, ctx: GuestContext, data: unknown): Promise<void> {
   const invite = parseInvite(data);
-  if (!invite) throw new HttpsError('invalid-argument', 'invite');
+  // the names go into mails in the journal's name, now and when the new guest invites somebody: no links in them
+  if (!invite || !isPlainName(invite.firstName) || !isPlainName(invite.lastName)) throw new HttpsError('invalid-argument', 'invite');
   const tenantId = ctx.tenants[0] ?? '';
   if (!tenantId) throw new HttpsError('failed-precondition', 'tenant');
   const day = { windowMs: 86_400_000, failClosed: true };
@@ -333,6 +334,8 @@ async function inviteByGuest(db: Firestore, journalKey: string, ctx: GuestContex
       .find((l) => l.personKey === linked && guestLinkState(l, now) === 'ok');
     if (!link) throw new HttpsError('failed-precondition', 'invite-refused');
   } else {
+    // a removed guest is archived, so `findLinkedGuest` misses them
+    if (await isShutOutEmail(db, journalKey, invite.email)) throw new HttpsError('failed-precondition', 'invite-refused');
     link = await linkNewGuest(db, journalKey, tenantId, invite, ctx.link.expiresAt);
   }
   const { appUrl } = await tenantLinks(tenantId);

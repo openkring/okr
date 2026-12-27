@@ -1,4 +1,6 @@
 import { JOURNAL_GUEST_TAG, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import type { JournalGuestLink } from '@okr/shared-models';
+import { guestLinkState } from '@okr/travel-journal-util';
 
 import { pickExistingPerson, type AddressHit } from '../calendar/invite-guest.logic';
 import { isGuestEmailShape } from './guest.logic';
@@ -63,6 +65,12 @@ export function parseInvite(data: unknown): { typed: string; email: string; firs
   const firstName = inviteName(d['firstName']);
   const lastName = inviteName(d['lastName']);
   return email && firstName && lastName ? { typed, email, firstName, lastName } : undefined;
+}
+
+/** The persons with links in this journal of which none works: blocked, signed off or run out. */
+export function shutOutGuests(links: JournalGuestLink[], nowIso: string): string[] {
+  const inside = new Set(links.filter((l) => guestLinkState(l, nowIso) === 'ok').map((l) => l.personKey));
+  return [...new Set(links.map((l) => l.personKey))].filter((key) => !inside.has(key));
 }
 
 /**
