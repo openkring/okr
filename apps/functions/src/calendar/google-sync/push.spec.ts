@@ -11,6 +11,7 @@ import { TokenRevokedError } from '../../external-doc/gdrive-client';
 import { sealToken } from '../../external-doc/token-crypto';
 import { googleEventId, type GcalEvent } from './map.logic';
 import { PushDeps, syncAll, syncEvent } from './push';
+import { SyncBusyError, deleteState, withSyncLock } from './store';
 
 const KEY = Buffer.alloc(32, 7).toString('base64');
 const SYNC = 'u1_t1';
@@ -44,7 +45,8 @@ beforeEach(() => {
   notify = vi.fn().mockResolvedValue({ pushed: 1, mailed: 0 });
   deps = {
     now: () => clock,
-    sleep: async ms => { clock += ms; },
+    // yields a macrotask, so a run waiting for the lease does not starve the one holding it
+    sleep: async ms => { await new Promise(resolve => setImmediate(resolve)); clock += ms; },
     secrets: () => ({ clientId: 'id', clientSecret: 'secret', tokenKey: KEY }),
     google: {
       refreshAccess: vi.fn(async () => 'access'),
@@ -62,6 +64,7 @@ beforeEach(() => {
         cal.set(ev.id, ev);
         return 'ok' as const;
       }),
+      getCalendar: vi.fn(async (_t: string, calendarId: string) => google.has(calendarId)),
       patchEvent: vi.fn(async (_t: string, calendarId: string, ev: GcalEvent) => {
         record('patch', calendarId, ev.id, ev);
         const cal = google.get(calendarId);
@@ -95,7 +98,7 @@ describe('syncAll', () => {
     expect(await syncAll(SYNC, deps)).toEqual({ written: 2, removed: 0 });
 
     expect(created).toEqual(['Kring – Ruderclub']);
-    expect(db.dump(STATE)).toEqual({ calendarId: 'cal1' });
+    expect(db.dump(STATE)).toMatchObject({ calendarId: 'cal1', lockedUntil: 0 });
     const e1 = google.get('cal1')?.get(googleEventId('e1'));
     expect(e1?.description).toContain('own');
     expect(e1?.description).not.toContain('foreign');
@@ -110,11 +113,20 @@ describe('syncAll', () => {
     expect(created).toEqual(['Kring – t1']);
   });
 
-  it('makes no Google call the second time', async () => {
+  it('makes no write call the second time', async () => {
     await syncAll(SYNC, deps);
     clear();
     expect(await syncAll(SYNC, deps)).toEqual({ written: 0, removed: 0 });
     expect(ops()).toEqual([]);
+    expect(deps.google.getCalendar).toHaveBeenCalledTimes(1);
+  });
+
+  it('recreates and refills a calendar deleted in Google although nothing changed', async () => {
+    await syncAll(SYNC, deps);
+    google.delete('cal1');
+    expect(await syncAll(SYNC, deps)).toEqual({ written: 2, removed: 0 });
+    expect(db.dump(STATE)).toMatchObject({ calendarId: 'cal2' });
+    expect(google.get('cal2')?.size).toBe(2);
   });
 
   it('patches a changed event once', async () => {
@@ -163,7 +175,7 @@ describe('syncAll', () => {
     expect(await syncAll(SYNC, deps)).toEqual({ written: total, removed: 0 });
 
     expect(created).toHaveLength(2);
-    expect(db.dump(STATE)).toEqual({ calendarId: 'cal2' });
+    expect(db.dump(STATE)).toMatchObject({ calendarId: 'cal2' });
     const inNew = calls.filter(c => c.op === 'insert' && c.calendarId === 'cal2').map(c => c.eventId);
     expect(inNew).toHaveLength(total);
     expect(new Set(inNew).size).toBe(total);
@@ -259,7 +271,7 @@ describe('syncEvent', () => {
     google.delete('cal1');
     db.seed('calevents/e1', calevent({ name: 'Latest' }));
     await syncEvent(SYNC, 'e1', deps);
-    expect(db.dump(STATE)).toEqual({ calendarId: 'cal2' });
+    expect(db.dump(STATE)).toMatchObject({ calendarId: 'cal2' });
     expect(google.get('cal2')?.size).toBe(2);
   });
 
@@ -276,5 +288,95 @@ describe('syncEvent', () => {
     await syncEvent(SYNC, 'e1', deps);
     expect(ops()).toEqual([]);
     expect(created).toHaveLength(1);
+  });
+});
+
+describe('the per-sync lease', () => {
+  beforeEach(async () => {
+    await syncAll(SYNC, deps);
+    clear();
+  });
+
+  it('lets concurrent runs recreate the calendar once, losing no event', async () => {
+    google.delete('cal1');
+    db.seed('calevents/e1', calevent({ name: 'A' }));
+    db.seed('calevents/e2', calevent({ name: 'B' }));
+    await Promise.all([syncEvent(SYNC, 'e1', deps), syncEvent(SYNC, 'e2', deps)]);
+    expect(created).toHaveLength(2);
+    expect([...(google.get('cal2')?.values() ?? [])].map(e => e.summary).sort()).toEqual(['A', 'B']);
+    expect(db.ids(`${STATE}/events`)).toEqual(['e1', 'e2']);
+  });
+
+  it('gives up on a busy lease without recording an error', async () => {
+    db.seed(STATE, { calendarId: 'cal1', lockedUntil: clock + 3_600_000, lockOwner: 'other' });
+    const start = clock;
+    await expect(syncAll(SYNC, deps)).rejects.toThrow(SyncBusyError);
+    await expect(syncEvent(SYNC, 'e1', deps)).rejects.toThrow(SyncBusyError);
+    expect(clock - start).toBeLessThanOrEqual(2 * 45_000);
+    expect(syncDoc()).toMatchObject({ state: 'active', error: '' });
+    expect(db.dump(STATE)).toMatchObject({ lockOwner: 'other' });
+  });
+
+  it('takes over an expired lease', async () => {
+    db.seed(STATE, { calendarId: 'cal1', lockedUntil: clock - 1, lockOwner: 'crashed' });
+    db.seed('calevents/e1', calevent({ name: 'A' }));
+    await syncEvent(SYNC, 'e1', deps);
+    expect(ops()).toEqual(['patch']);
+  });
+
+  it('releases the lease when the run fails', async () => {
+    db.seed('calevents/e1', calevent({ name: 'A' }));
+    deps.google.patchEvent = vi.fn(async () => { throw new Error('boom'); });
+    await expect(syncAll(SYNC, deps)).rejects.toThrow('boom');
+    expect(db.dump(STATE)).toMatchObject({ calendarId: 'cal1', lockedUntil: 0 });
+  });
+
+  it('stays held through a run longer than its lifetime, state writes included', async () => {
+    google.delete('cal1');
+    const held: boolean[] = [];
+    const insert = deps.google.insertEvent;
+    deps.google.insertEvent = vi.fn(async (...args: Parameters<typeof insert>) => {
+      held.push((db.dump(STATE)?.['lockedUntil'] as number) > clock);
+      clock += 100_000;
+      return insert(...args);
+    });
+    await syncAll(SYNC, deps);
+    expect(held).toEqual([true, true]);
+  });
+
+  it('spaces writes of consecutive runs at least 120 ms apart', async () => {
+    db.seed('calevents/e1', calevent({ name: 'A' }));
+    await syncEvent(SYNC, 'e1', deps);
+    db.seed('calevents/e2', calevent({ name: 'B' }));
+    await syncEvent(SYNC, 'e2', deps);
+    expect(calls[1].at - calls[0].at).toBeGreaterThanOrEqual(120);
+  });
+
+  it('creates no calendar when the sync disappears during the run', async () => {
+    google.delete('cal1');
+    db.seed('calevents/e1', calevent({ name: 'A' }));
+    const insert = deps.google.insertEvent;
+    deps.google.patchEvent = vi.fn(async () => 'gone' as const);
+    deps.google.insertEvent = vi.fn(async (...args: Parameters<typeof insert>) => {
+      db.remove(`calendar-syncs/${SYNC}`);
+      return insert(...args);
+    });
+    await syncEvent(SYNC, 'e1', deps);
+    expect(created).toHaveLength(1);
+    expect(syncDoc()).toBeUndefined();
+  });
+
+  it('makes a disconnect wait for the running sync, leaving no state behind', async () => {
+    google.delete('cal1');
+    const running = syncAll(SYNC, deps);
+    const disconnect = withSyncLock(SYNC, async () => {
+      await deleteState(SYNC);
+      db.remove(`calendar-syncs/${SYNC}`);
+    }, deps);
+    await Promise.all([running, disconnect]);
+    await syncAll(SYNC, deps);
+    expect(db.dump(STATE)).toBeUndefined();
+    expect(db.ids(`${STATE}/events`)).toEqual([]);
+    expect(created).toHaveLength(2);
   });
 });

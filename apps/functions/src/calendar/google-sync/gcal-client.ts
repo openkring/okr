@@ -77,6 +77,14 @@ export async function createCalendar(token: string, summary: string, fetchFn: ty
   return id;
 }
 
+/** false = the calendar was deleted. */
+export async function getCalendar(token: string, calendarId: string, fetchFn: typeof fetch = fetch): Promise<boolean> {
+  const out = await call(token, 'GET', calendarUrl(calendarId), undefined, fetchFn);
+  if (out.res.ok) return true;
+  if (isGone(out.res)) return false;
+  throw failure('google calendar get', out);
+}
+
 export async function deleteCalendar(token: string, calendarId: string, fetchFn: typeof fetch = fetch): Promise<void> {
   const out = await call(token, 'DELETE', calendarUrl(calendarId), undefined, fetchFn);
   if (!out.res.ok && !isGone(out.res)) throw failure('google calendar delete', out);

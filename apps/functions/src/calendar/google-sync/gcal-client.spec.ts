@@ -5,6 +5,7 @@ import {
   CALENDAR_SCOPE,
   createCalendar,
   deleteCalendar,
+  getCalendar,
   deleteEvent,
   insertEvent,
   patchEvent,
@@ -79,6 +80,23 @@ describe('createCalendar', () => {
 
   it('throws when Google returns no id', async () => {
     await expect(createCalendar(TOKEN, 'SCS', always(() => json({})))).rejects.toThrow('no id');
+  });
+});
+
+describe('getCalendar', () => {
+  it('reads the calendar by its encoded id', async () => {
+    const fetchFn = always(() => json({ id: 'a@group' }));
+    expect(await getCalendar(TOKEN, 'a@group', fetchFn)).toBe(true);
+    expect(fetchFn.mock.calls[0][0]).toBe(`${API}/a%40group`);
+    expect(fetchFn.mock.calls[0][1]?.method).toBe('GET');
+  });
+
+  it.each([404, 410])('reports a calendar answering %i as gone', async status => {
+    expect(await getCalendar(TOKEN, 'c', always(() => fail(status, 'notFound')))).toBe(false);
+  });
+
+  it('throws on other failures', async () => {
+    await expect(getCalendar(TOKEN, 'c', always(() => fail(403, 'forbidden')))).rejects.toThrow('403 forbidden');
   });
 });
 
@@ -187,6 +205,7 @@ describe('rate limits', () => {
 describe('error messages', () => {
   it.each([
     ['createCalendar', (f: typeof fetch) => createCalendar(TOKEN, 's', f)],
+    ['getCalendar', (f: typeof fetch) => getCalendar(TOKEN, 'c', f)],
     ['deleteCalendar', (f: typeof fetch) => deleteCalendar(TOKEN, 'c', f)],
     ['insertEvent', (f: typeof fetch) => insertEvent(TOKEN, 'c', event, f)],
     ['patchEvent', (f: typeof fetch) => patchEvent(TOKEN, 'c', event, f)],
