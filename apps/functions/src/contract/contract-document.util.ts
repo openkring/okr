@@ -98,10 +98,12 @@ export function needsRestamp(before: DocData | undefined, after: DocData | undef
   return RESTAMP_FIELDS.some((f) => JSON.stringify(before?.[f] ?? null) !== JSON.stringify(after[f] ?? null));
 }
 
-/** Strict-safe stamp for contract-document files: a missing flag counts as strictly confidential. */
-export function buildContractDocumentStamp(after: DocData): {
+export interface ContractDocumentStamp {
   partyPersonKeys: string[]; isStrictlyConfidential: boolean; confidentiality: unknown; tenants: string[];
-} {
+}
+
+/** Strict-safe stamp for contract-document files: a missing flag counts as strictly confidential. */
+export function buildContractDocumentStamp(after: DocData): ContractDocumentStamp {
   const strict = after['isStrictlyConfidential'] !== false;
   return {
     partyPersonKeys: arr(after['partyPersonKeys']),
@@ -109,6 +111,18 @@ export function buildContractDocumentStamp(after: DocData): {
     confidentiality: after['confidentiality'] ?? (strict ? 'strictlyConfidential' : 'internal'),
     tenants: arr(after['tenants']),
   };
+}
+
+/**
+ * The stamp of a stored file after its contract changed. A file that the contract lists follows the contract. A replaced
+ * file belongs to the parties it was made for: it can lose a party, but never gets a new one.
+ */
+export function restampContractDocument(docKey: string, stored: DocData, after: DocData): ContractDocumentStamp {
+  const stamp = buildContractDocumentStamp(after);
+  const listed = Array.isArray(after['documents']) ? (after['documents'] as ContractDocumentRef[]) : [];
+  if (listed.some((ref) => ref?.docKey === docKey)) return stamp;
+  const own = arr(stored['partyPersonKeys']);
+  return { ...stamp, partyPersonKeys: stamp.partyPersonKeys.filter((key) => own.includes(key)) };
 }
 
 export interface ContractFile {

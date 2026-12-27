@@ -31,7 +31,8 @@
     "new": "Create new version",
     "number": "Version {version}",
     "uploaded": "Uploaded",
-    "templateGone": "The template of this contract is no longer available, so you cannot create a new version."
+    "templateGone": "The template of this contract is no longer available, so you cannot create a new version.",
+    "failed": "Earlier versions could not be loaded. Check your internet connection and try again."
   },
   "empty": "No contracts recorded yet.",
   "loadFailed": "The contracts cannot be loaded right now. Trying again automatically.",

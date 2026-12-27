@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildContractDocumentStamp, canReadContractData, canShareContractDocument, canWriteContracts, contractDocumentPath, needsRestamp,
-  pickSummarySource, sharedDocumentRefs, upsertDocumentRef,
+  pickSummarySource, restampContractDocument, sharedDocumentRefs, upsertDocumentRef,
 } from './contract-document.util';
 
 const v = (roles: Record<string, boolean>, personKey = 'pX') => ({ tenantIds: ['t1'], roles, personKey });
@@ -113,6 +113,48 @@ describe('buildContractDocumentStamp', () => {
     const s = buildContractDocumentStamp({ partyPersonKeys: 'x', tenants: null });
     expect(s.partyPersonKeys).toEqual([]);
     expect(s.tenants).toEqual([]);
+  });
+});
+
+describe('restampContractDocument', () => {
+  const contract = (partyPersonKeys: string[], p: Record<string, unknown> = {}) => doc({
+    partyPersonKeys, confidentiality: 'confidential', documents: [{ docKey: 'd2', role: 'contract', title: 'Mandat', docState: 'draft' }], ...p,
+  });
+  const partiesOf = (docKey: string, stored: Record<string, unknown>, after: Record<string, unknown>) =>
+    restampContractDocument(docKey, stored, after).partyPersonKeys;
+
+  it('recipient changed: the listed file follows the contract, the replaced one keeps nobody', () => {
+    const after = contract(['pB']);
+    expect(restampContractDocument('d2', { partyPersonKeys: ['pA'] }, after)).toEqual(buildContractDocumentStamp(after));
+    expect(partiesOf('d1', { partyPersonKeys: ['pA'] }, after)).toEqual([]);
+  });
+  it('party removed: loses every file', () => {
+    expect(partiesOf('d2', { partyPersonKeys: ['pA', 'pB'] }, contract(['pA']))).toEqual(['pA']);
+    expect(partiesOf('d1', { partyPersonKeys: ['pA', 'pB'] }, contract(['pA']))).toEqual(['pA']);
+  });
+  it('party added: only on the listed file', () => {
+    expect(partiesOf('d2', { partyPersonKeys: ['pA'] }, contract(['pA', 'pB']))).toEqual(['pA', 'pB']);
+    expect(partiesOf('d1', { partyPersonKeys: ['pA'] }, contract(['pA', 'pB']))).toEqual(['pA']);
+  });
+  it('a replaced file without the field gains nobody', () => {
+    expect(partiesOf('d1', {}, contract(['pA']))).toEqual([]);
+    expect(partiesOf('d1', { partyPersonKeys: 'pA' }, contract(['pA']))).toEqual([]);
+  });
+  it('gives the same result when it runs again', () => {
+    const after = contract(['pB', 'pC']);
+    const once = restampContractDocument('d1', { partyPersonKeys: ['pA', 'pB'] }, after);
+    expect(once.partyPersonKeys).toEqual(['pB']);
+    expect(restampContractDocument('d1', { ...once }, after)).toEqual(once);
+  });
+  it('a contract without a list of files counts every file as replaced', () => {
+    for (const documents of [undefined, null, 'd2', [null]]) {
+      expect(partiesOf('d2', { partyPersonKeys: ['pA'] }, contract(['pA', 'pB'], { documents }))).toEqual(['pA']);
+    }
+  });
+  it('confidentiality and tenants of a replaced file follow the contract', () => {
+    expect(restampContractDocument('d1', { partyPersonKeys: ['pA'], isStrictlyConfidential: false, tenants: ['t1'] },
+      contract(['pB'], { isStrictlyConfidential: true, confidentiality: 'strictlyConfidential', tenants: ['t2'] })))
+      .toEqual({ partyPersonKeys: [], isStrictlyConfidential: true, confidentiality: 'strictlyConfidential', tenants: ['t2'] });
   });
 });
 

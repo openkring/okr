@@ -13,8 +13,8 @@ import { IMGIX_PRIVATE_HOST, signImgixUrl, imgixPrivateToken } from '../_storage
 import { privateBucket } from '../_storage/private-bucket';
 import { planContractScan, scanEventTarget } from './contract-scan';
 import {
-  ALLOWED_CONTRACT_MIME_TYPES, buildContractDocument, buildContractDocumentStamp, canReadContractData, canShareContractDocument, contractDocumentPath,
-  DocData, MAX_CONTRACT_FILE_BYTES, needsRestamp, nextVersionOf, sharedDocumentRefs, upsertDocumentRef,
+  ALLOWED_CONTRACT_MIME_TYPES, buildContractDocument, canReadContractData, canShareContractDocument, contractDocumentPath,
+  DocData, MAX_CONTRACT_FILE_BYTES, needsRestamp, nextVersionOf, restampContractDocument, sharedDocumentRefs, upsertDocumentRef,
 } from './contract-document.util';
 import { loadViewer, loadWritableContract } from './caller';
 
@@ -69,17 +69,19 @@ export async function runContractDeadlineScan(): Promise<void> {
   }
 }
 
-/** Keeps file access in step with the contract (spec 1.5 §5.3): a removed party loses file access. */
+/**
+ * Keeps file access in step with the contract (spec 1.5 §5.3): a removed party loses file access. A replaced version
+ * stays with the parties it was made for (spec 1.246), see `restampContractDocument`.
+ */
 export const onContractWritten = onDocumentWritten({ document: `${ContractCollection}/{id}`, region: REGION }, async (event) => {
   const before = event.data?.before.data();
   const after = event.data?.after.data();
   if (!needsRestamp(before, after) || !after) return;
   const db = getFirestore();
   const docs = await db.collection(ContractDocumentCollection).where('contractKey', '==', event.params.id).get();
-  const stamp = buildContractDocumentStamp(after);
   for (let i = 0; i < docs.docs.length; i += 400) {
     const batch = db.batch();
-    docs.docs.slice(i, i + 400).forEach((d) => batch.update(d.ref, stamp));
+    docs.docs.slice(i, i + 400).forEach((d) => batch.update(d.ref, { ...restampContractDocument(d.id, d.data(), after) }));
     await batch.commit();
   }
   logger.info(`onContractWritten: restamped ${docs.size} file(s) of contract ${event.params.id}`);

@@ -31,7 +31,8 @@
     "new": "Crear una nueva versión",
     "number": "Versión {version}",
     "uploaded": "Subido",
-    "templateGone": "La plantilla de este contrato ya no está disponible. Por eso no puedes crear una nueva versión."
+    "templateGone": "La plantilla de este contrato ya no está disponible. Por eso no puedes crear una nueva versión.",
+    "failed": "No se pudieron cargar las versiones anteriores. Comprueba tu conexión a internet e inténtalo de nuevo."
   },
   "empty": "Todavía no hay contratos registrados.",
   "loadFailed": "Ahora mismo no se pueden cargar los contratos. Se volverá a intentar automáticamente.",

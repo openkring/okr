@@ -27,9 +27,6 @@
     },
     {
       "path": "../../../shared/util-core/tsconfig.lib.json"
-    },
-    {
-      "path": "../../../content/pdf-template/util/tsconfig.lib.json"
     }
   ]
 }

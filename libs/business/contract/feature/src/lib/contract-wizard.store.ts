@@ -333,7 +333,7 @@ export const ContractWizardStore = signalStore(
       if (block) return { block };
       const entry = await store.templateService.readPublished(generated.templateKey);
       if (!entry || !isOffered(entry.template, entry.version)) return { block: 'template' };
-      return { loaded: newVersionData(contract, chain, entry.template, entry.version), hints: newVersionHints(chain, entry.version.version) };
+      return { loaded: newVersionData(contract, chain, entry.template, entry.version, carryOverAnswers), hints: newVersionHints(chain, entry.version.version) };
     };
 
     const goTo = (step: WizardStep) => {
@@ -429,6 +429,8 @@ export const ContractWizardStore = signalStore(
           if (isNewest()) patchState(store, { downloading: '' });
         } catch (error) {
           if (!isNewest()) return;
+          // the code only: the message of the server may name what the user entered
+          console.error('ContractWizardStore.download: could not make the file', (error as { code?: unknown })?.code ?? (error as Error)?.name);
           patchState(store, { downloading: '' });
           showProblem(wizardProblem(error, !store.isNewVersion()));
         }

@@ -7,6 +7,7 @@ import {
 } from '@ionic/angular';
 import { catchError, of } from 'rxjs';
 
+import { isContractReader } from '@okr/auth-feature';
 import { ContractDocumentService } from '@okr/business-contract-data-access';
 import { ContractDeadlines, ContractDossier } from '@okr/business-contract-ui';
 import { ChainDoc, isOffered, lastGenerated } from '@okr/business-contract-util';
@@ -126,7 +127,7 @@ interface InfoRow { label: string; value: string; }
 
             <ion-col size="12" size-md="6">
               <okr-contract-dossier [contract]="c" [canEdit]="store.canEdit()" [chain]="chain()" [isTemplateGone]="isTemplateGone()"
-                (changed)="reload()" (newVersion)="createNewVersion()" />
+                [hasChainFailed]="hasChainFailed()" (retryChain)="retryChain()" (changed)="reload()" (newVersion)="createNewVersion()" />
 
               @if (c.abstract) {
                 <ion-card>
@@ -188,17 +189,24 @@ export class ContractPage {
         return await this.documentService.readGeneratedChain(contract);
       } catch (error) {
         console.error('ContractPage: could not read the earlier versions', error);
-        return [];
+        throw error;
       }
     },
   });
   /** the generated file with its earlier versions; the dossier works without it */
   protected readonly chain = computed(() => (this.chainResource.hasValue() ? this.chainResource.value() : []));
+  /** Told to staff only. A file that a party may not read is no failure: it ends the chain. */
+  protected readonly hasChainFailed = computed(() => this.chainResource.status() === 'error' && isContractReader(this.store.currentUser()));
   private readonly templateGoneResource = resource<boolean, string | undefined>({
     params: () => (this.store.canEdit() ? lastGenerated(this.chain())?.generated?.templateKey : undefined),
     loader: async ({ params }) => {
-      const entry = await this.templateService.readPublished(params ?? '');
-      return !entry || !isOffered(entry.template, entry.version);
+      try {
+        const entry = await this.templateService.readPublished(params ?? '');
+        return !entry || !isOffered(entry.template, entry.version);
+      } catch (error) {
+        console.error('ContractPage: could not read the template', error);
+        return false;
+      }
     },
   });
   /** false also when it is not known: the wizard checks it again */
@@ -252,6 +260,10 @@ export class ContractPage {
 
   protected reload(): void {
     this.contractResource.reload();
+  }
+
+  protected retryChain(): void {
+    this.chainResource.reload();
   }
 
   protected async createNewVersion(): Promise<void> {

@@ -168,6 +168,13 @@ describe('collectChainDocs', () => {
     expect((await collectChainDocs([], readFrom([]))).size).toBe(0);
     expect((await collectChainDocs(undefined as never, readFrom([]))).size).toBe(0);
   });
+  it('ends at the first earlier file that is not for this user, and asks for nothing behind it', async () => {
+    const asked: string[] = [];
+    const generated = { templateKey: 't' } as ChainDoc['generated'];
+    const docs = await collectChainDocs([ref('c')], readFrom([{ ...doc('c', 'b'), generated }, doc('a')], asked));
+    expect(asked).toEqual(['c', 'b']);
+    expect(findGeneratedChain([ref('c')], docs).map((d) => d.okey)).toEqual(['c']);
+  });
   it('fails when a file could not be read, so that the chain does not look shorter than it is', async () => {
     await expect(collectChainDocs([ref('c')], async () => { throw new Error('offline'); })).rejects.toThrow('offline');
   });

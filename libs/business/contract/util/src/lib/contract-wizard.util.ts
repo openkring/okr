@@ -2,7 +2,6 @@
 // The steps, presets and request of the contract wizard (spec 1.246). Pure: the store holds what the user chose, and
 // everything preset is computed from it, so that a preset never overwrites an entry.
 import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
-import { carryOverAnswers } from '@okr/content-pdf-template-util';
 import {
   type AvatarInfo, type ContractModel, type Field, type GeneratedInfo, OTHER_OPTION_VALUE, type TemplateModel, type TemplateVersionModel,
 } from '@okr/shared-models';
@@ -334,7 +333,10 @@ export function openDetails(data: WizardData, answersValid: boolean, invalidAnsw
  * What a new version starts with: the standard fields of the contract as it is now, and the people and the answers of its
  * newest generated file. An answer is dropped when `version` has no field for it any more.
  */
-export function newVersionData(contract: ContractModel, chain: ChainDoc[], template: TemplateModel, version: TemplateVersionModel): WizardData {
+export function newVersionData(
+  contract: ContractModel, chain: ChainDoc[], template: TemplateModel, version: TemplateVersionModel,
+  carryOver: (fields: Field[], previous: Answers) => Answers,
+): WizardData {
   const generated = lastGenerated(chain)?.generated;
   const { name, contractType, contractNumber, startDate, endDate, confidentiality } = contract;
   return {
@@ -347,7 +349,7 @@ export function newVersionData(contract: ContractModel, chain: ChainDoc[], templ
       name: name ?? '', contractType, contractNumber: contractNumber ?? '', startDate: startDate ?? '', endDate: endDate ?? '',
       confidentiality: confidentiality ?? defaultConfidentiality(contractType),
     },
-    answers: carryOverAnswers(version.fields ?? [], generated?.answers ?? {}),
+    answers: carryOver(version.fields ?? [], generated?.answers ?? {}),
     baseDocKey: chain[0]?.okey,
   };
 }

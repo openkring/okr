@@ -27,7 +27,7 @@ export const CONTRACT_I18N_KEYS = {
   dossier: PFX + 'dossier', deadlines: PFX + 'deadlines',
   upload: PFX + 'upload', priorVersions: PFX + 'priorVersions',
   version_new: PFX + 'version.new', version_number: PFX + 'version.number', version_uploaded: PFX + 'version.uploaded',
-  version_templateGone: PFX + 'version.templateGone',
+  version_templateGone: PFX + 'version.templateGone', version_failed: PFX + 'version.failed', version_retry: PFX + 'wizard.retry',
   empty: PFX + 'empty', loadFailed: PFX + 'loadFailed',
 
   // list + detail page

@@ -224,9 +224,11 @@ describe('the answers while the user moves between the steps', () => {
   });
 });
 
+/** stands for `carryOverAnswers` */
+const carryOver = (to: Field[], previous: Record<string, unknown>) => Object.fromEntries(Object.entries(previous).filter(([key]) => to.some((f) => f.key === key)));
+
 describe('the answers of several templates', () => {
   const others = [field('scope'), field('place')];
-  const carryOver = (to: Field[], previous: Record<string, unknown>) => Object.fromEntries(Object.entries(previous).filter(([key]) => to.some((f) => f.key === key)));
   const edited = (answers: Record<string, unknown>) => ({ answers, isValid: true, isEdited: true });
   const keptA: TemplateAnswers[] = keepAnswers([], 'a', fields, edited({ scope: 'Coaching', coach: 'Ann', topic: 'x' }));
 
@@ -369,23 +371,23 @@ describe('a new version', () => {
   } as unknown as ContractModel;
   const tpl = { ...template, currentVersion: 3 } as TemplateModel;
   const v3 = { version: 3, status: 'published', fields: [field('honorar', 'number'), field('neu'), field('isNew', 'checkbox')] } as unknown as TemplateVersionModel;
-  const data = newVersionData(contract, chain, tpl, v3);
+  const data = newVersionData(contract, chain, tpl, v3, carryOver);
 
   it('starts with the saved answers, the contract of today and the file it replaces', () => {
-    expect(newVersionData(contract, chain, tpl, v3).answers).toEqual({ honorar: 500 });
-    expect(newVersionData(contract, chain, tpl, v3).standard.endDate).toBe(contract.endDate);
-    expect(newVersionData(contract, chain, tpl, v3).baseDocKey).toBe(chain[0].okey);
+    expect(newVersionData(contract, chain, tpl, v3, carryOver).answers).toEqual({ honorar: 500 });
+    expect(newVersionData(contract, chain, tpl, v3, carryOver).standard.endDate).toBe(contract.endDate);
+    expect(newVersionData(contract, chain, tpl, v3, carryOver).baseDocKey).toBe(chain[0].okey);
     expect(data.standard).toEqual({ name: 'Mandat', contractType: 'mandate', contractNumber: 'M-1', startDate: '20270101', endDate: '20271231', confidentiality: 'confidential' });
     expect(data).toMatchObject({ template: tpl, version: v3 });
   });
   it('fills what an old contract does not have', () => {
-    expect(newVersionData({ okey: 'c1', name: 'Alt', contractType: 'loan' } as unknown as ContractModel, chain, tpl, v3).standard)
+    expect(newVersionData({ okey: 'c1', name: 'Alt', contractType: 'loan' } as unknown as ContractModel, chain, tpl, v3, carryOver).standard)
       .toEqual({ name: 'Alt', contractType: 'loan', contractNumber: '', startDate: '', endDate: '', confidentiality: 'confidential' });
   });
   it('takes the people of the newest generated file, also when they are chosen again', () => {
     expect(data.people).toEqual({ recipient: org, contact: anna, sender: own, signers: [{ side: 'theirs', person: anna }, { side: 'ours', person: me }] });
     expect(peopleFrom(peopleChoicesOf(data.people), bea, org)).toEqual(data.people);
-    const person = newVersionData(contract, [generatedWith(2, { recipient: bea, contact: undefined })], tpl, v3).people;
+    const person = newVersionData(contract, [generatedWith(2, { recipient: bea, contact: undefined })], tpl, v3, carryOver).people;
     expect('contact' in person).toBe(false);
   });
   it('says what differs from the last version', () => {

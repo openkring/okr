@@ -174,6 +174,8 @@ export class ContractWizardPage implements OnInit {
   private readonly content = viewChild(IonContent);
   /** the page was left; Ionic may keep it and show it again */
   private hasLeft = false;
+  /** counts the starts, so that a late answer does not act on a wizard that was opened again */
+  private newestStart = 0;
   /** once in an opened wizard */
   private hasShownWordNote = false;
 
@@ -240,11 +242,13 @@ export class ContractWizardPage implements OnInit {
 
   /** Opens the wizard anew. A new version may need an answer first. */
   protected async start(): Promise<void> {
+    const run = ++this.newestStart;
+    const isOver = () => run !== this.newestStart || this.hasLeft;
     this.hasShownWordNote = false;
     await this.store.open(this.contractKey());
-    if (this.store.newVersionState() !== 'asking' || this.hasLeft) return;
+    if (isOver() || this.store.newVersionState() !== 'asking') return;
     const goesOn = await this.alertService.confirm(this.i18n.wizard_newVersion_uploadedNewer(), true);
-    if (this.hasLeft) return;
+    if (isOver()) return;
     if (goesOn) this.store.startNewVersion();
     else await this.openContract();
   }

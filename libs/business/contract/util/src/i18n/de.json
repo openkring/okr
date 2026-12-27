@@ -31,7 +31,8 @@
     "new": "Neue Version erstellen",
     "number": "Version {version}",
     "uploaded": "Hochgeladen",
-    "templateGone": "Die Vorlage dieses Vertrags ist nicht mehr verfügbar. Eine neue Version kannst du darum nicht erstellen."
+    "templateGone": "Die Vorlage dieses Vertrags ist nicht mehr verfügbar. Eine neue Version kannst du darum nicht erstellen.",
+    "failed": "Frühere Versionen konnten nicht geladen werden. Prüfe deine Internetverbindung und versuche es nochmals."
   },
   "empty": "Noch keine Verträge erfasst.",
   "loadFailed": "Die Verträge können gerade nicht geladen werden. Es wird automatisch erneut versucht.",

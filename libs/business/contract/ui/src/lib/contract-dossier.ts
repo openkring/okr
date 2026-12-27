@@ -109,6 +109,12 @@ const SIGNED_URL_FRESH_MS = 8 * 60 * 1000;
             }
           </ion-list>
         }
+        @if (hasChainFailed()) {
+          <ion-item lines="none">
+            <ion-note color="warning" role="alert">{{ i18n.version_failed() }}</ion-note>
+            <ion-button slot="end" fill="clear" size="small" (click)="retryChain.emit()">{{ i18n.version_retry() }}</ion-button>
+          </ion-item>
+        }
         @if (canCreateVersion()) {
           @if (isTemplateGone()) {
             <ion-item lines="none"><ion-note>{{ i18n.version_templateGone() }}</ion-note></ion-item>
@@ -153,6 +159,9 @@ export class ContractDossier {
   /** the generated file with its earlier versions, newest first (spec 1.246) */
   public readonly chain = input<ChainDoc[]>([]);
   public readonly isTemplateGone = input(false);
+  /** the earlier versions could not be read; false for somebody who only may not see them */
+  public readonly hasChainFailed = input(false);
+  public readonly retryChain = output<void>();
   /** the user wants a new version of the generated file */
   public readonly newVersion = output<void>();
   /** emitted after a successful upload or share change, so the store reloads the contract */

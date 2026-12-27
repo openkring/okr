@@ -31,7 +31,8 @@
     "new": "Créer une nouvelle version",
     "number": "Version {version}",
     "uploaded": "Téléversé",
-    "templateGone": "Le modèle de ce contrat n’est plus disponible. Tu ne peux donc pas créer de nouvelle version."
+    "templateGone": "Le modèle de ce contrat n'est plus disponible. Tu ne peux donc pas créer de nouvelle version.",
+    "failed": "Les versions antérieures n'ont pas pu être chargées. Vérifie ta connexion internet et réessaie."
   },
   "empty": "Aucun contrat saisi pour le moment.",
   "loadFailed": "Les contrats ne peuvent pas être chargés pour le moment. Nouvelle tentative automatique.",
@@ -412,14 +413,14 @@
     "openContract": "Ouvrir le contrat",
     "newVersion": {
       "saved": "La nouvelle version est enregistrée comme brouillon.",
-      "leaveSaving": "La nouvelle version est en cours d’enregistrement. Si tu pars maintenant, vérifie ensuite dans le contrat si elle s’y trouve. Veux-tu quand même quitter la page ?",
-      "uploadedNewer": "Le fichier le plus récent de ce contrat a été téléversé. Les modifications qu’il contient ne figurent pas dans la nouvelle version. Veux-tu quand même continuer ?",
+      "leaveSaving": "La nouvelle version est en cours d'enregistrement. Si tu pars maintenant, vérifie ensuite dans le contrat si elle s'y trouve. Veux-tu quand même quitter la page ?",
+      "uploadedNewer": "Le fichier le plus récent de ce contrat a été téléversé. Les modifications qu'il contient ne figurent pas dans la nouvelle version. Veux-tu quand même continuer ?",
       "templateChanged": "Le modèle a changé depuis la dernière version. Vérifie toutes les indications.",
-      "templateOutdated": "Le modèle a été modifié entre-temps ou n’est plus disponible. Ouvre le contrat et recommence.",
+      "templateOutdated": "Le modèle a été modifié entre-temps ou n'est plus disponible. Ouvre le contrat et recommence.",
       "mismatch": "Dans le modèle de ce contrat, le texte et les champs ne correspondent pas. Demande à un admin de le corriger.",
-      "noFile": "Ce contrat n’a pas été créé à partir d’un modèle. Tu ne peux donc pas créer de nouvelle version ici.",
-      "notFound": "Ce contrat n’existe pas, ou tu n’as pas le droit de l’ouvrir.",
-      "failed": "Le contrat n’a pas pu être chargé. Vérifie ta connexion internet et réessaie.",
+      "noFile": "Ce contrat n'a pas été créé à partir d'un modèle. Tu ne peux donc pas créer de nouvelle version ici.",
+      "notFound": "Ce contrat n'existe pas, ou tu n'as pas le droit de l'ouvrir.",
+      "failed": "Le contrat n'a pas pu être chargé. Vérifie ta connexion internet et réessaie.",
       "contracts": "Vers les contrats"
     },
     "step": {
@@ -490,7 +491,7 @@
       "running": "Le fichier est en cours de création …",
       "wordNote": "Le fichier Word contient des repères pour la signature électronique. Laisse-les en place si tu veux envoyer le contrat à la signature plus tard.",
       "missingEmail": "Aucune adresse e-mail trouvée pour : {names}. Les repères de ces signatures manquent donc dans le fichier Word.",
-      "ready": "Le fichier est prêt. Veux-tu l’ouvrir maintenant ?"
+      "ready": "Le fichier est prêt. Veux-tu l'ouvrir maintenant ?"
     }
   }
 }

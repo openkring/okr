@@ -10,7 +10,6 @@
     "@okr/shared-models": "*",
     "@okr/shared-constants": "*",
     "@okr/shared-util-core": "*",
-    "@okr/content-pdf-template-util": "*",
     "date-fns": "*",
     "@angular/core": "*"
   }
