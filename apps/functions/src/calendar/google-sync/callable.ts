@@ -122,11 +122,17 @@ async function deleteGoogleCalendar(syncId: string, tokens: (string | undefined)
  * Ends a sync: Google calendar and grant (best effort), then token, state and sync doc. Idempotent, and it
  * works from the syncId alone when the sync doc is already gone — `accountEmail` then names the account;
  * without it the grant is left alone. Throws `SyncBusyError` while another run holds the sync.
+ * `onlyIfGone` (the deletion trigger) does nothing when the sync doc exists: the member has connected again.
  * The caller binds CALSYNC_SECRETS.
  */
-export async function disconnectSync(syncId: string, accountEmail?: string, deps: DisconnectDeps = realCalendarSyncDeps): Promise<void> {
+export async function disconnectSync(
+  syncId: string, accountEmail?: string, deps: DisconnectDeps = realCalendarSyncDeps, options: { onlyIfGone?: boolean } = {},
+): Promise<void> {
   await store.withSyncLock(syncId, async () => {
-    const email = (await store.readSync(syncId))?.accountEmail || accountEmail || '';
+    const sync = await store.readSync(syncId);
+    // checked under the lock: a reconnect writes its doc under it too
+    if (sync && options.onlyIfGone) return;
+    const email = sync?.accountEmail || accountEmail || '';
     const token = await storedToken(syncId, deps);
     await deleteGoogleCalendar(syncId, [token], deps);
     if (token) await revokeUnlessShared(token, email, syncPath(syncId), deps);

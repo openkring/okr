@@ -66,6 +66,9 @@ class CalendarGoneError extends Error {}
 /** The member disconnected, or the sync was deleted, while the run was under way. */
 class SyncGoneError extends Error {}
 
+/** The events in a member's view; a job passes one that shares the tenant's load between members. */
+type LoadEvents = (ctx: SyncContext) => Promise<CalEventModel[]>;
+
 /** One run over one member's calendar. */
 interface Run {
   syncId: string;
@@ -76,11 +79,15 @@ interface Run {
   calendarId: string;
   recreated: boolean;
   deps: PushDeps;
+  loadEvents: LoadEvents;
   /** Waits until the next Google write is due. */
   pace(): Promise<void>;
 }
 
-async function openRun(syncId: string, tenantId: string, personKey: string, calendarId: string, lease: store.SyncLease, deps: PushDeps): Promise<Run> {
+async function openRun(
+  syncId: string, tenantId: string, personKey: string, calendarId: string, lease: store.SyncLease, deps: PushDeps,
+  loadEvents: LoadEvents = loadViewEvents,
+): Promise<Run> {
   const sealed = await store.readSealedToken(syncId);
   if (!sealed) throw new Error('calendar sync: no stored token');
   const { clientId, clientSecret, tokenKey } = deps.secrets();
@@ -89,7 +96,7 @@ async function openRun(syncId: string, tenantId: string, personKey: string, cale
     loadSyncContext(tenantId, personKey, zurichStoreDate(new Date(deps.now()))),
     deps.appUrl(tenantId),
   ]);
-  return { syncId, tenantId, token, ctx, appUrl, calendarId, recreated: false, deps, pace: lease.pace };
+  return { syncId, tenantId, token, ctx, appUrl, calendarId, recreated: false, deps, loadEvents, pace: lease.pace };
 }
 
 async function createCalendar(run: Run): Promise<void> {
@@ -143,7 +150,7 @@ async function writeEvent(run: Run, event: CalEventModel, comments: CommentModel
 }
 
 async function writeView(run: Run): Promise<{ written: number; removed: number }> {
-  const events = await loadViewEvents(run.ctx);
+  const events = await run.loadEvents(run.ctx);
   const comments = await loadComments(run.tenantId, events.map(e => e.okey));
   const hashes = await store.readHashes(run.syncId);
   let written = 0;
@@ -224,7 +231,9 @@ async function guarded<T>(syncId: string, tenantId: string, personKey: string, d
 const syncedAt = (deps: PushDeps): string => zurichStoreDateTime(new Date(deps.now()));
 
 /** The whole view of one member; creates the calendar when there is none or it was deleted. */
-export async function syncAll(syncId: string, deps: PushDeps = realPushDeps): Promise<{ written: number; removed: number }> {
+export async function syncAll(
+  syncId: string, deps: PushDeps = realPushDeps, loadEvents?: LoadEvents,
+): Promise<{ written: number; removed: number }> {
   return store.withSyncLock(syncId, async lease => {
     const sync = await store.readSync(syncId);
     if (!sync || sync.state === 'revoked') return { written: 0, removed: 0 };
@@ -232,7 +241,7 @@ export async function syncAll(syncId: string, deps: PushDeps = realPushDeps): Pr
 
     const counts = await guarded(syncId, tenantId, sync.personKey, deps, async () => {
       const calendarId = await store.readCalendarId(syncId);
-      const run = await openRun(syncId, tenantId, sync.personKey, calendarId ?? '', lease, deps);
+      const run = await openRun(syncId, tenantId, sync.personKey, calendarId ?? '', lease, deps, loadEvents);
       let result: { written: number; removed: number };
       // a deleted calendar with nothing to write would otherwise never be noticed
       if (calendarId && !(await deps.google.getCalendar(run.token, calendarId))) {

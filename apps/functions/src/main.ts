@@ -232,6 +232,9 @@ export const unsubscribeExternalCalendar = Calendar.unsubscribeExternalCalendar;
 export { calendarSync } from './calendar/google-sync';        // spec 1.244: router: connectStart, connectFinish, syncNow, disconnect (own sync only)
 export { calendarSyncOauth } from './calendar/google-sync';   // Google OAuth redirect URI: parks the sealed grant as pending, 302 back to /calevent/my/c-calevents
 
+export { onCalendarSyncEvent, onCalendarSyncComment } from './calendar/google-sync';   // spec 1.244: calevent/comment writes go to the connected Google calendars
+export { onCalendarSyncDeleted } from './calendar/google-sync';   // a deleted calendar-syncs row revokes the grant and removes token, state and Google calendar (retry)
+
 // badge
 export { onBadgeCountsWritten } from './badge/on-badge-counts-written';
 export { onUserNotificationsWritten } from './user/on-user-notifications-written';   // users/{uid}: keep `notifications` and the old delivery fields in step, badge follows the switches (spec 1.241)

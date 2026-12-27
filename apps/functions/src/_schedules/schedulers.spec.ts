@@ -13,12 +13,13 @@ import { gcpBillingAccounts } from '../subscription-cost';
 import { geminiApiKey } from '../rag/file-store';
 import { maxmindAccountId, maxmindLicenseKey } from '../security/geo-refresh';
 import { EXTDOC_SECRETS } from '../external-doc/secrets';
+import { CALSYNC_SECRETS, calsyncSigningKey, calsyncTokenKey } from '../calendar/google-sync/secrets';
 
 const names = (jobs: { name: string }[]) => jobs.map((j) => j.name);
 
 describe('time-slot schedulers', () => {
-  it('nightly runs its thirty-two jobs in order, the drawing version cleanup last; the ledger balance check and the cleanup only on Sundays', () => {
-    expect(names(NIGHTLY_JOBS)).toEqual(['tripStatsReconcile', 'crewTrackCleanup', 'trackerExpiry', 'departureCleanup', 'roomPostPolicySweep', 'expiredMembershipSweep', 'groupMemberKeysReconcile', 'pinboardSweep', 'billScanReap', 'contractPreviewReap', 'privacyExportReap', 'logRetention', 'mailingLettersReap', 'mailPageDraftReap', 'newsletterSignupReap', 'courseEndTasks', 'marketplaceExpiry', 'uhuMaintenance', 'energyFiguresFetch', 'webhookStuckCheck', 'residenceSwitch', 'contactsDavRebuild', 'ledgerBalanceWeekly', 'mailAliasSweep', 'vaultWindows', 'gcpCostSync', 'securityRetention', 'geminiIndexQueue', 'postVersandReconcile', 'externalCalendarSync', 'refreshGeoDatabases', 'drawingVersionsWeekly']);
+  it('nightly runs its thirty-three jobs in order, the drawing version cleanup last; the ledger balance check and the cleanup only on Sundays', () => {
+    expect(names(NIGHTLY_JOBS)).toEqual(['tripStatsReconcile', 'crewTrackCleanup', 'trackerExpiry', 'departureCleanup', 'roomPostPolicySweep', 'expiredMembershipSweep', 'groupMemberKeysReconcile', 'pinboardSweep', 'billScanReap', 'contractPreviewReap', 'privacyExportReap', 'logRetention', 'mailingLettersReap', 'mailPageDraftReap', 'newsletterSignupReap', 'courseEndTasks', 'marketplaceExpiry', 'uhuMaintenance', 'energyFiguresFetch', 'webhookStuckCheck', 'residenceSwitch', 'contactsDavRebuild', 'ledgerBalanceWeekly', 'mailAliasSweep', 'vaultWindows', 'gcpCostSync', 'securityRetention', 'geminiIndexQueue', 'postVersandReconcile', 'externalCalendarSync', 'calendarSync', 'refreshGeoDatabases', 'drawingVersionsWeekly']);
     const ledger = NIGHTLY_JOBS.find((j) => j.name === 'ledgerBalanceWeekly');
     expect(ledger?.when?.(new Date('2026-11-29T02:15:00Z'))).toBe(true);  // Sunday 03:15 Zurich
     expect(ledger?.when?.(new Date('2026-11-30T02:15:00Z'))).toBe(false);
@@ -48,9 +49,10 @@ describe('time-slot schedulers', () => {
     expect(names(EVENING_JOBS)).toEqual(['billApproverDaily', 'tripEndOfDayClose']);
   });
 
-  it('half-hourly: the watchdog first, orphanSessions, diaryDailyEntries and externalDocSync every run, the hourly jobs only in the :00 run', () => {
-    expect(names(HALF_HOURLY_JOBS)).toEqual(['securityWatchdog', 'orphanSessions', 'fileTransferReap', 'weatherFetch', 'diaryDailyEntries', 'externalDocSync']);
-    const [watchdog, orphans, reap, weather, diary, extdoc] = HALF_HOURLY_JOBS;
+  it('half-hourly: the watchdog first, orphanSessions, diaryDailyEntries, calendarSyncRetry and externalDocSync every run, the hourly jobs only in the :00 run', () => {
+    expect(names(HALF_HOURLY_JOBS)).toEqual(['securityWatchdog', 'orphanSessions', 'fileTransferReap', 'weatherFetch', 'diaryDailyEntries', 'calendarSyncRetry', 'externalDocSync']);
+    const [watchdog, orphans, reap, weather, diary, calsync, extdoc] = HALF_HOURLY_JOBS;
+    expect(calsync.when).toBeUndefined();
     expect(watchdog.when).toBeUndefined();
     expect(orphans.when).toBeUndefined();
     expect(diary.when).toBeUndefined();
@@ -65,10 +67,10 @@ describe('time-slot schedulers', () => {
   it('scheduler options match the slot table', () => {
     const { secrets, ...nightly } = NIGHTLY_OPTIONS;
     expect(nightly).toEqual({ schedule: '15 3 * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 540, memory: '512MiB' });
-    expect(secrets).toEqual([matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId, infomaniakApiToken, gcpBillingAccounts, maxmindAccountId, maxmindLicenseKey, geminiApiKey]);
+    expect(secrets).toEqual([matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId, infomaniakApiToken, gcpBillingAccounts, maxmindAccountId, maxmindLicenseKey, geminiApiKey, ...CALSYNC_SECRETS]);
     expect(MORNING_OPTIONS).toEqual({ schedule: '0 7 * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 540, memory: '256MiB', secrets: [matrixAdminToken, ...SRV_SECRETS, stripeSecretKey] });
     expect(EVENING_OPTIONS).toEqual({ schedule: '50 23 * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 300 });
-    expect(HALF_HOURLY_OPTIONS).toEqual({ schedule: '*/30 * * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 540, memory: '256MiB', secrets: [...EXTDOC_SECRETS, 'SENTRY_FUNCTIONS_DSN'] });
+    expect(HALF_HOURLY_OPTIONS).toEqual({ schedule: '*/30 * * * *', timeZone: 'Europe/Zurich', region: 'europe-west6', timeoutSeconds: 540, memory: '256MiB', secrets: [...EXTDOC_SECRETS, calsyncTokenKey, calsyncSigningKey, 'SENTRY_FUNCTIONS_DSN'] });
   });
 
   it('exports four callable schedule functions', () => {

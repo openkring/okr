@@ -56,6 +56,8 @@ import { realSyncDeps, runExternalDocSync } from '../external-doc/external-doc-s
 import { EXTDOC_SECRETS } from '../external-doc/secrets';
 import { runCaleventOrganiserReminders } from '../calendar/organiser';
 import { runExternalCalendarSync } from '../calendar/external-feed.sync';
+import { runCalendarSyncNightly, runCalendarSyncRetry } from '../calendar/google-sync/jobs';
+import { CALSYNC_SECRETS } from '../calendar/google-sync/secrets';
 import { refreshGeoDatabases, maxmindAccountId, maxmindLicenseKey } from '../security/geo-refresh';
 import { runSecurityRetention } from '../security/retention';
 import { runSecurityWatchdog } from '../security/watchdog';
@@ -109,6 +111,9 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   // spec 1.240 E1/E8: subscribed ICS calendars, one after the other with a 1 s pause; after the reconcile so it
   // can never cut it off. Starts no new calendar after NIGHTLY_SYNC_BUDGET_MS (120 s); order per tenant: healthy and failing interleaved, at most 5, tenants round-robin.
   { name: 'externalCalendarSync', run: (now) => runExternalCalendarSync(now) },
+  // spec 1.244: ends connections that may no longer exist, brings every other Google calendar up to date (repairs
+  // what the triggers missed); longest unsynced first, no new member after 90 s
+  { name: 'calendarSync', run: (now) => runCalendarSyncNightly(now) },
   // spec 1.228: GeoLite2 databases for the security event rules; downloads only when a file is older than 30 days.
   // Late on purpose: it needs the most memory, and running out of it would end every job behind it
   { name: 'refreshGeoDatabases', run: refreshGeoDatabases },
@@ -155,16 +160,18 @@ export const HALF_HOURLY_JOBS: NamedJob[] = [
   { name: 'weatherFetch', run: runWeatherFetch, when: onTheHour },
   // spec 1.245: every slot, because each diary has its own time and time zone; before externalDocSync, the long one
   { name: 'diaryDailyEntries', run: (now) => runDiaryDailyEntries(now) },
+  // spec 1.244: the Google calendar syncs in 'error', 60 s budget; before the long externalDocSync
+  { name: 'calendarSyncRetry', run: (now) => runCalendarSyncRetry(now) },
   // every slot: renew Drive watch channels, import a linked file once its change has been quiet for 10 minutes
   { name: 'externalDocSync', run: (now) => runExternalDocSync(now.getTime(), realSyncDeps) },
 ];
 
 // 03:15, not 02:00: 02:00-02:59 is skipped/repeated at DST changes; 03:15 was already the old slot of three of these jobs.
 // 512MiB: each job fit 256MiB alone, but six in one instance hit 267MiB on 2026-10-25 (privacyExportReap was lost).
-export const NIGHTLY_OPTIONS = { schedule: '15 3 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '512MiB' as const, secrets: [matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId, infomaniakApiToken, gcpBillingAccounts, maxmindAccountId, maxmindLicenseKey, geminiApiKey] };
+export const NIGHTLY_OPTIONS = { schedule: '15 3 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '512MiB' as const, secrets: [matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId, infomaniakApiToken, gcpBillingAccounts, maxmindAccountId, maxmindLicenseKey, geminiApiKey, ...CALSYNC_SECRETS] };
 export const MORNING_OPTIONS = { schedule: '0 7 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '256MiB' as const, secrets: [matrixAdminToken, ...SRV_SECRETS, stripeSecretKey] };
 export const EVENING_OPTIONS = { schedule: '50 23 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 300 };
-export const HALF_HOURLY_OPTIONS = { schedule: '*/30 * * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '256MiB' as const, secrets: [...EXTDOC_SECRETS, 'SENTRY_FUNCTIONS_DSN'] };
+export const HALF_HOURLY_OPTIONS = { schedule: '*/30 * * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '256MiB' as const, secrets: [...new Set([...EXTDOC_SECRETS, ...CALSYNC_SECRETS]), 'SENTRY_FUNCTIONS_DSN'] };
 
 export const nightlyMaintenance = onSchedule(NIGHTLY_OPTIONS, async () => {
   await runJobs('nightlyMaintenance', NIGHTLY_JOBS);
