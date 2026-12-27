@@ -34,6 +34,17 @@ describe('formatAmount', () => {
   });
 });
 
+describe('formatLines', () => {
+  const render = (v: unknown) => Handlebars.compile('{{formatLines v}}')({ v });
+
+  it.each([
+    ['a\nb', 'a<br>b'], ['a\r\n\r\nb', 'a<br><br>b'], ['a\rb', 'a<br>b'], ['a', 'a'], [12, '12'], ['', ''], [undefined, ''], [null, ''],
+    ['<b>x</b>\n&<script>', '&lt;b&gt;x&lt;/b&gt;<br>&amp;&lt;script&gt;'],
+  ])('prints %j as %s', (v, expected) => {
+    expect(render(v)).toBe(expected);
+  });
+});
+
 // The check allows a small part of Handlebars. These specs hold it against the real thing.
 describe('checkTemplateFields against Handlebars', () => {
   const field = (key: string, type: Field['type']) => ({ id: key, key, type, label: key, required: false, width: 'full', order: 0 }) as Field;
@@ -82,6 +93,11 @@ describe('checkTemplateFields against Handlebars', () => {
   ])('allows %s, and it renders', (html, expected) => {
     expect(check(html)).toEqual([]);
     expect(render(html).replace(/\u00a0/g, ' ')).toBe(expected);
+  });
+
+  it('allows formatLines, and it renders', () => {
+    expect(check('{{formatLines kunde}}')).toEqual([]);
+    expect(render('{{formatLines kunde}}')).toBe('K&amp;M');
   });
 
   it('allows formatAmount, and it renders', () => {

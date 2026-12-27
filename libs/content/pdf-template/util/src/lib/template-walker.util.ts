@@ -38,6 +38,7 @@ const HELPERS = new Map<string, HelperUse>([
   ['formatIban',      { use: 'inline', args: 1 }],
   ['formatReference', { use: 'inline', args: 1 }],
   ['formatAmount',    { use: 'inline', args: 1 }],
+  ['formatLines',     { use: 'inline', args: 1 }],
   ['multiply',        { use: 'inline', args: 2 }],
   ['add',             { use: 'inline', args: 2 }],
   ['subtract',        { use: 'inline', args: 2 }],

@@ -139,10 +139,10 @@ export function offeredTemplates(read: TemplateRead | undefined, isWaiting: bool
 // People
 // ──────────────────────────────────────────
 
-/** Adds the signers of a side that has none: the recipient or its contact person, and the current user. */
+/** Adds the signers of a side that has none: the recipient or its contact person, and the sender or, for an organisation, the current user. */
 export function presetPeople(p: ContractPeopleDraft, currentUser: AvatarInfo | undefined): ContractPeopleDraft {
   const contact = p.recipient?.modelType === 'org' ? p.contact : undefined;
-  const signerOf = { theirs: p.recipient?.modelType === 'person' ? p.recipient : contact, ours: currentUser };
+  const signerOf = { theirs: p.recipient?.modelType === 'person' ? p.recipient : contact, ours: p.sender?.modelType === 'person' ? p.sender : currentUser };
   const signers = (['theirs', 'ours'] as const).flatMap((side) => {
     const own = (p.signers ?? []).filter((signer) => signer.side === side);
     return own.length > 0 ? own : toSigners(side, signerOf[side] ? [signerOf[side]] : []);

@@ -118,6 +118,12 @@ describe('placeholderOptions', () => {
       name === 'recipient.isOrg' ? '{{#if recipient.isOrg}}{{/if}}' : `{{${name}}}`));
   });
 
+  it('keeps the line breaks of a long text', () => {
+    const long = { ...field('leistungen', 'text'), multiline: true };
+    expect(placeholderOptions([long, field('ort', 'text')]).slice(0, 2).map((o) => o.text)).toEqual(['{{formatLines leistungen}}', '{{ort}}']);
+    expect(checkTemplateFields({ html: '{{formatLines leistungen}}', fields: [long] }, parse)).toEqual([{ kind: 'noSignatures' }]);
+  });
+
   it('offers only what the check accepts', () => {
     const html = placeholderOptions(fields).map((o) => o.text).join('');
     expect(checkTemplateFields({ html, fields }, parse)).toEqual([{ kind: 'noSignatures' }]);

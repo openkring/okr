@@ -21,6 +21,10 @@ export async function registerHelpers(): Promise<void> {
     return amount < 0 && Number(`${whole}.${cents}`) !== 0 ? `-${printed}` : printed;
   });
 
+  // an answer with several lines. Real line breaks, because the Word file does not know `white-space` of the CSS.
+  Handlebars.registerHelper('formatLines', (value: unknown, _options: HelperOptions) =>
+    new Handlebars.SafeString(String(value ?? '').split(/\r\n|\r|\n/).map((line) => Handlebars.escapeExpression(line)).join('<br>')));
+
   Handlebars.registerHelper('formatDate', (dateStr: unknown, locale = 'de-CH') => {
     if (!dateStr) return '';
     const date = new Date(String(dateStr));

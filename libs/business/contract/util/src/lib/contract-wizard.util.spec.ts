@@ -60,6 +60,9 @@ describe('presetPeople', () => {
   it('presets nobody when nobody is known', () => {
     expect(presetPeople({ recipient: org }, undefined).signers).toEqual([]);
   });
+  it('lets a person who is the sender sign, not the current user', () => {
+    expect(presetPeople({ recipient: anna, sender: bea }, me).signers).toEqual([{ side: 'theirs', person: anna }, { side: 'ours', person: bea }]);
+  });
 });
 
 describe('peopleWithAccess', () => {

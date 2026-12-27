@@ -129,11 +129,12 @@ export interface PlaceholderOption {
   text: string;
 }
 
-/** What «Feld einfügen» offers: the fields, a number also as an amount, a checkbox as a condition, then the standard values. */
+/** What «Feld einfügen» offers: the fields, a number also as an amount, a long text with its line breaks, a checkbox as a condition, then the standard values. */
 export function placeholderOptions(fields: Field[]): PlaceholderOption[] {
   const own = fields.filter((field) => isInputField(field)).flatMap((field) => {
     const label = field.label || field.key;
     if (field.type === 'checkbox') return [{ label, text: condition(field.key) }];
+    if (field.type === 'text' && field.multiline) return [{ label, text: `{{formatLines ${field.key}}}` }];
     const plain = { label, text: `{{${field.key}}}` };
     return field.type === 'number' ? [plain, { label, text: `{{formatAmount ${field.key}}}` }] : [plain];
   });

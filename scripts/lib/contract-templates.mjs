@@ -92,7 +92,7 @@ export function templateDocs(tenantId, { name, description, contractType, html, 
 }
 
 /**
- * Checks and creates the templates. `db` is only for tests. Returns false when something kept a template from being created.
+ * Checks and creates the templates. `db` is only for tests. Returns false when a finding kept the templates from being created.
  * An existing document is reported and left alone, also when it belongs to another tenant.
  */
 export async function seedContractTemplates({ tenantId, dir, templates, apply = false, db, log = console.log }) {
@@ -124,7 +124,7 @@ export async function seedContractTemplates({ tenantId, dir, templates, apply = 
     });
     log(isNew
       ? `[${apply ? 'CREATED' : 'CREATE'}] templates/${source.id} — ${apply ? 'created' : 'would create'} template ${source.id}, 1 draft version, ${source.fields.length} fields, 0 findings`
-      : `[SKIP] templates/${source.id} — exists already, edit it in the app`);
+      : `[SKIP] templates/${source.id} — exists already, nothing changed`);
   }
   if (apply) log('\nThe templates are drafts: read, correct and publish them in the template editor.');
   return true;
