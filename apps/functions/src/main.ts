@@ -626,6 +626,8 @@ export const requestContract = Contract.requestContract;
 export const getContractRequestStatus = Contract.getContractRequestStatus;
 // on-demand Gemini abstract of a contract file (spec 1.5 §7.3)
 export { summarizeContract } from './contract/summarize';
+// a contract from a template with form fields: preview, download and saving (spec 1.246)
+export { generateContractDocument } from './contract/generate-contract';
 
 // «Daten extrahieren» on a web address: reads the website, returns proposals, stores nothing (spec 1.230)
 export { extractWebAddress, fetchWebImage } from './web-extract';

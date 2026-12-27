@@ -2,7 +2,9 @@
 // The input of a generated contract and how it changes the contract (spec 1.246). Shared by the wizard and the
 // Cloud Functions, where the input is untrusted: nothing here relies on its declared type.
 import { LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
-import { AvatarInfo, Confidentiality, CONTRACT_TYPES, ContractParty, ContractType, GeneratedInfo } from '@okr/shared-models';
+import {
+  AvatarInfo, Confidentiality, CONTRACT_TYPES, ContractDocumentRef, ContractParty, ContractType, GeneratedInfo, SigningInfo,
+} from '@okr/shared-models';
 import { classifyStoreDate, isRenderableStoreDate } from '@okr/shared-util-core';
 import { isLoanType } from './contract.util';
 
@@ -28,6 +30,33 @@ export interface GenerateInput {
   standard: ContractStandardFields;
   people: ContractPeople;
   answers: Record<string, unknown>;
+}
+
+/** The request of the callable `generateContractDocument`. `baseDocKey` names the file that a new version replaces. */
+export type GenerateContractRequest = GenerateInput & (
+  | { purpose: 'preview'; format: 'pdf' | 'docx'; baseDocKey?: string }
+  | { purpose: 'save'; contractKey: string; docKey: string; baseDocKey?: string });
+
+export interface GenerateContractResponse {
+  /** preview only: a link that is valid for ten minutes */
+  url?: string;
+  /** save only */
+  contractKey?: string;
+  docKey?: string;
+  /** the names of the parties without a postal address; empty when the request had already been saved */
+  missingAddress: string[];
+  /** Word only: the names of the signers without an email */
+  missingEmail: string[];
+}
+
+/** What the chain of versions needs to know of a document in `contract-documents`. */
+export interface ChainDoc {
+  okey: string;
+  priorVersionKey: string;
+  generated?: GeneratedInfo;
+  signing?: SigningInfo;
+  version: string;
+  mimeType: string;
 }
 
 export const MAX_SIGNERS_PER_SIDE = 5;
@@ -81,6 +110,32 @@ export function replaceParties(current: ContractParty[], previous: GeneratedInfo
   put('internal', previous?.sender, next.sender);
   put('counterparty', previous?.recipient, next.recipient);
   return parties;
+}
+
+/** The generated file of a contract with its earlier versions, newest first. The newest one can be an upload. */
+export function findGeneratedChain(refs: ContractDocumentRef[], docs: ReadonlyMap<string, ChainDoc>): ChainDoc[] {
+  for (const ref of refs ?? []) {
+    const chain = new Map<string, ChainDoc>();
+    let doc = docs.get(ref.docKey);
+    while (doc && !chain.has(doc.okey)) {
+      chain.set(doc.okey, doc);
+      doc = docs.get(doc.priorVersionKey);
+    }
+    const versions = [...chain.values()];
+    if (lastGenerated(versions)) return versions;
+  }
+  return [];
+}
+
+export function lastGenerated(chain: ChainDoc[]): ChainDoc | undefined {
+  return chain.find((doc) => doc.generated);
+}
+
+/** Why the newest file, listed in the contract as `ref`, takes no new version. */
+export function versionBlock(ref: ContractDocumentRef | undefined, head: ChainDoc | undefined): 'signed' | 'signing' | undefined {
+  const signing = head?.signing?.state;
+  if (ref?.docState === 'signed' || signing === 'signed' || signing === 'filed') return 'signed';
+  return signing === 'running' ? 'signing' : undefined;
 }
 
 export function defaultConfidentiality(type: ContractType): Confidentiality {

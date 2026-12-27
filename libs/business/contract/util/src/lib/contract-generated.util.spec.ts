@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { AVATAR_INFO_SHAPE, AvatarInfo, ContractParty, GeneratedInfo } from '@okr/shared-models';
+import { AVATAR_INFO_SHAPE, AvatarInfo, ContractDocumentRef, ContractParty, GeneratedInfo, SigningState } from '@okr/shared-models';
 import {
-  ContractPeople, ContractStandardFields, defaultConfidentiality, invalidPeople, invalidStandardFields, MAX_SIGNERS_PER_SIDE, replaceParties,
+  ChainDoc, ContractPeople, ContractStandardFields, defaultConfidentiality, findGeneratedChain, invalidPeople, invalidStandardFields, lastGenerated,
+  MAX_SIGNERS_PER_SIDE, replaceParties, versionBlock,
 } from './contract-generated.util';
 
 const avatar = (key: string, modelType: AvatarInfo['modelType'] = 'person'): AvatarInfo => ({ ...AVATAR_INFO_SHAPE, key, modelType, name2: key });
@@ -113,5 +114,40 @@ describe('defaultConfidentiality', () => {
     expect(defaultConfidentiality('loan')).toBe('confidential');
     expect(defaultConfidentiality('mortgage')).toBe('confidential');
     expect(defaultConfidentiality('mandate')).toBe('internal');
+  });
+});
+
+describe('the chain of the generated file', () => {
+  const ref = (docKey: string, over: Partial<ContractDocumentRef> = {}): ContractDocumentRef => ({ docKey, role: 'contract', title: docKey, docState: 'draft', ...over });
+  const uploaded = (okey: string, priorVersionKey = ''): ChainDoc => ({ okey, priorVersionKey, version: '1', mimeType: 'application/pdf' });
+  const generated = (okey: string, priorVersionKey = ''): ChainDoc => ({ ...uploaded(okey, priorVersionKey), generated: { templateKey: okey } as GeneratedInfo });
+  const docs = (...list: ChainDoc[]) => new Map(list.map((doc) => [doc.okey, doc]));
+  const keys = (chain: ChainDoc[]) => chain.map((doc) => doc.okey);
+
+  it('is found from its newest file, also when that one was uploaded', () => {
+    const chain = findGeneratedChain([ref('annex'), ref('d3')], docs(uploaded('annex'), uploaded('d3', 'd2'), generated('d2', 'd1'), generated('d1')));
+    expect(keys(chain)).toEqual(['d3', 'd2', 'd1']);
+    expect(lastGenerated(chain)?.okey).toBe('d2');
+  });
+  it('is empty when no file was generated', () => {
+    expect(findGeneratedChain([ref('annex')], docs(uploaded('annex')))).toEqual([]);
+    expect(findGeneratedChain([], docs(generated('d1')))).toEqual([]);
+    expect(findGeneratedChain(undefined as never, docs())).toEqual([]);
+    expect(lastGenerated([])).toBeUndefined();
+  });
+  it('ends at a file that repeats or is missing', () => {
+    expect(findGeneratedChain([ref('a')], docs(uploaded('a', 'b'), uploaded('b', 'a')))).toEqual([]);
+    expect(keys(findGeneratedChain([ref('a')], docs(uploaded('a', 'b'), generated('b', 'a'))))).toEqual(['a', 'b']);
+    expect(keys(findGeneratedChain([ref('a')], docs(generated('a', 'gone'))))).toEqual(['a']);
+  });
+  it('takes no new version once it is signed, or while a signature is open', () => {
+    const signing = (state: SigningState): ChainDoc => ({ ...generated('d1'), signing: { esignId: 'e', state, startedAt: '', startedBy: '' } });
+    expect(versionBlock(ref('d1', { docState: 'signed' }), generated('d1'))).toBe('signed');
+    expect(versionBlock(ref('d1'), signing('signed'))).toBe('signed');
+    expect(versionBlock(ref('d1'), signing('filed'))).toBe('signed');
+    expect(versionBlock(ref('d1'), signing('running'))).toBe('signing');
+    for (const state of ['rejected', 'withdrawn', 'failed'] as const) expect(versionBlock(ref('d1'), signing(state))).toBeUndefined();
+    expect(versionBlock(ref('d1'), generated('d1'))).toBeUndefined();
+    expect(versionBlock(undefined, undefined)).toBeUndefined();
   });
 });

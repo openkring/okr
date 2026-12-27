@@ -15,6 +15,7 @@ import { runPinboardSweep } from '../matrix-simple/pinboard';
 import { runBillScanReap } from '../ocr/reap-bill-scans';
 import { runPrivacyExportReap } from '../privacy/reap-exports';
 import { runContractDeadlineScan } from '../contract';
+import { runContractPreviewReap } from '../contract/reap-contract-previews';
 import { runSnbRates } from '../exchange-rate/fetch-snb-rates';
 import { runGeminiRate } from '../_gemini/rate';
 import { runGeminiIndexQueue } from '../_gemini/index-queue';
@@ -74,6 +75,7 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'groupMemberKeysReconcile', run: runGroupMemberKeysReconcile },
   { name: 'pinboardSweep', run: runPinboardSweep },
   { name: 'billScanReap', run: runBillScanReap },
+  { name: 'contractPreviewReap', run: runContractPreviewReap }, // spec 1.246: previews of generated contracts, after a day
   { name: 'privacyExportReap', run: runPrivacyExportReap },
   { name: 'logRetention', run: runLogRetention }, // sessions 3, activities 6 months (subject-data map)
   { name: 'mailingLettersReap', run: runMailingLettersReap },

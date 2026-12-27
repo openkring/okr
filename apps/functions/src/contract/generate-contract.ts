@@ -3,24 +3,41 @@
 // Prepares a contract document from a template with form fields (spec 1.246, «Creating the document on the server»).
 // The request names the template, the records and the answers; what is printed about a person or an organisation is
 // read here. `prepareContractDocument` reads through `GenerateDeps` only, `firestoreGenerateDeps` is the real one.
-import { getFirestore } from 'firebase-admin/firestore';
+// The callable `generateContractDocument` renders what was prepared, for a preview or to save it in a contract.
+import { createHash } from 'crypto';
+import { getFirestore, type DocumentReference, type DocumentSnapshot, type Transaction } from 'firebase-admin/firestore';
+import { logger } from 'firebase-functions/v2';
 import { HttpsError, type FunctionsErrorCode } from 'firebase-functions/v2/https';
 
-import { invalidPeople, invalidStandardFields, type ContractPeople, type GenerateInput } from '@okr/business-contract-util';
+import {
+  applyDerivedFields, findGeneratedChain, invalidPeople, invalidStandardFields, lastGenerated, replaceParties, versionBlock,
+  type ChainDoc, type ContractPeople, type ContractStandardFields, type GenerateContractRequest, type GenerateContractResponse, type GenerateInput,
+} from '@okr/business-contract-util';
 import { checkAnswers, checkTemplateFields, isBlocking, printAnswers, type Answers } from '@okr/content-pdf-template-util';
 import { isInputField, isModelSelectField } from '@okr/forms-util';
 import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import {
-  CategoryCollection, OTHER_OPTION_VALUE, TemplateCollection, TemplateVersionSubcollection,
-  type AvatarInfo, type CategoryListModel, type Field, type GeneratedInfo, type TemplateModel, type TemplateVersionModel,
+  CategoryCollection, ContractCollection, ContractDocumentCollection, ContractModel, OTHER_OPTION_VALUE, TemplateCollection, TemplateVersionSubcollection,
+  type AvatarInfo, type CategoryListModel, type ContractDocumentRef, type Field, type GeneratedInfo, type SigningInfo, type TemplateModel,
+  type TemplateVersionModel,
 } from '@okr/shared-models';
 import {
-  convertDateFormatToString, DateFormat, FORM_OTHER_TEXT_MAX, getAvatarName, getCountryName, getItemLabel,
+  convertDateFormatToString, DateFormat, FORM_OTHER_TEXT_MAX, getAvatarName, getCountryName, getItemLabel, getTodayStr,
   modelChoiceName, MODEL_SELECT_COLLECTIONS, modelSelectKeyOf, newAvatarInfo, pickCategoryList,
 } from '@okr/shared-util-core';
 
+import { onSecureCall } from '../_shared/secure-call';
+import { privateBucket } from '../_storage/private-bucket';
+import { checkRateLimit } from '../pdf/rate-limiter';
+import { renderDocument } from '../pdf/render-document';
 import { createFirestoreDeps, readPostalAddress, translateMessage } from '../workflow/firestore-deps';
+import { loadViewer, loadWritableContract, type ContractCaller } from './caller';
+import {
+  buildContractDocument, canWriteContracts, contractDocumentPath, nextVersionOf, upsertDocumentRef, type ContractFile, type DocData,
+} from './contract-document.util';
 import { PARALLEL_PATTERN, type PostalAddress } from './contract-request.util';
+
+const CF = 'generateContractDocument';
 
 type PartyType = 'person' | 'org' | 'resource';
 type ReadParty = (modelType: PartyType, key: string) => Promise<AvatarInfo | undefined>;
@@ -111,7 +128,8 @@ export async function prepareContractDocument(
 // ──────────────────────────────────────────
 
 type RefusalReason =
-  | 'template-not-available' | 'template-mismatch' | 'invalid-answers' | 'invalid-people' | 'foreign-key' | 'missing-email';
+  | 'template-not-available' | 'template-mismatch' | 'invalid-answers' | 'invalid-people' | 'foreign-key' | 'missing-email'
+  | 'contract-changed' | 'signed' | 'signing';
 
 function refusal(code: FunctionsErrorCode, reason: RefusalReason, details: { keys?: string[]; names?: string[] } = {}): HttpsError {
   return new HttpsError(code, `contract document refused: ${reason}`, { reason, ...details });
@@ -362,4 +380,251 @@ export function firestoreGenerateDeps(): GenerateDeps {
       return '';
     },
   };
+}
+
+// ──────────────────────────────────────────
+// Saving
+// ──────────────────────────────────────────
+
+const MAX_CHAIN_STEPS = 50;
+
+type ReadDocuments = (...refs: DocumentReference[]) => Promise<DocumentSnapshot[]>;
+
+/** What decides whether a document can be saved. */
+interface SavedState {
+  contract: DocData | undefined;
+  /** the document with the key of the request */
+  document: DocData | undefined;
+  chain: ChainDoc[];
+}
+
+interface SaveTarget {
+  tenantId: string;
+  contractKey: string;
+  docKey: string;
+  /** the file that the new version replaces; '' = a new contract */
+  baseDocKey: string;
+}
+
+export interface SaveArgs extends SaveTarget {
+  /** as read in the same transaction */
+  saved: SavedState;
+  standard: ContractStandardFields;
+  generated: GeneratedInfo;
+  file: Pick<ContractFile, 'path' | 'mimeType' | 'size' | 'hash' | 'authorKey'>;
+  /** StoreDate */
+  today: string;
+}
+
+const contractRefOf = (key: string) => getFirestore().collection(ContractCollection).doc(key);
+const documentRefOf = (key: string) => getFirestore().collection(ContractDocumentCollection).doc(key);
+const documentsOf = (contract: DocData | undefined): ContractDocumentRef[] =>
+  (Array.isArray(contract?.['documents']) ? contract['documents'] as ContractDocumentRef[] : []);
+const notFound = () => new HttpsError('not-found', `${CF}: contract not found`);
+
+/** The generated file of a contract with its earlier versions, newest first. */
+export async function loadGeneratedChain(
+  contract: DocData, read: ReadDocuments = (...refs) => getFirestore().getAll(...refs),
+): Promise<ChainDoc[]> {
+  const refs = documentsOf(contract);
+  const docs = new Map<string, ChainDoc>();
+  let keys = refs.map((ref) => ref.docKey);
+  // one step reads the next earlier version of all files at once
+  for (let step = 0; step < MAX_CHAIN_STEPS; step++) {
+    keys = [...new Set(keys)].filter((key) => isRecordKey(key) && !docs.has(key));
+    if (keys.length === 0) break;
+    const found = (await read(...keys.map(documentRefOf))).filter((snap) => snap.exists).map(toChainDoc);
+    found.forEach((doc) => docs.set(doc.okey, doc));
+    keys = found.map((doc) => doc.priorVersionKey);
+  }
+  return findGeneratedChain(refs, docs);
+}
+
+/** Old documents lack the newer fields. */
+function toChainDoc(snap: DocumentSnapshot): ChainDoc {
+  const data = snap.data() ?? {};
+  return {
+    okey: snap.id,
+    priorVersionKey: String(data['priorVersionKey'] ?? ''),
+    version: String(data['version'] ?? ''),
+    mimeType: String(data['mimeType'] ?? ''),
+    ...(data['generated'] && { generated: data['generated'] as GeneratedInfo }),
+    ...(data['signing'] && { signing: data['signing'] as SigningInfo }),
+  };
+}
+
+async function readSavedState({ contractKey, docKey }: SaveTarget, read: ReadDocuments): Promise<SavedState> {
+  const [contract, document] = (await read(contractRefOf(contractKey), documentRefOf(docKey))).map((snap) => snap.data());
+  return { contract, document, chain: contract ? await loadGeneratedChain(contract, read) : [] };
+}
+
+/** `repeated`: this very document is already saved. Refuses what must not be saved. */
+function checkSave({ contract, document, chain }: SavedState, { tenantId, contractKey, baseDocKey }: SaveTarget): 'new' | 'repeated' {
+  const tenants = contract?.['tenants'];
+  if (contract && !(Array.isArray(tenants) && tenants.includes(tenantId))) throw notFound();
+  if (document) {
+    if (!contract || document['contractKey'] !== contractKey) throw notFound();
+    return 'repeated';
+  }
+  if (!baseDocKey) {
+    if (contract) throw refusal('aborted', 'contract-changed');
+    return 'new';
+  }
+  if (!contract) throw notFound();
+  const head = chain[0];
+  if (head?.okey !== baseDocKey) throw refusal('aborted', 'contract-changed');
+  const block = versionBlock(documentsOf(contract).find((ref) => ref.docKey === head.okey), head);
+  if (block) throw refusal('failed-precondition', block);
+  return 'new';
+}
+
+/**
+ * Adds the document to its contract, which is created when no version is named. Of an existing contract, only the
+ * standard fields and the two parties of the document change. Writes only: `args.saved` was read before.
+ */
+export function saveGeneratedDocument(tx: Transaction, args: SaveArgs): 'saved' | 'repeated' {
+  const { saved, tenantId, contractKey, docKey, baseDocKey, standard, generated, file, today } = args;
+  if (checkSave(saved, args) === 'repeated') return 'repeated';
+
+  // a stored contract may lack newer fields
+  const current: ContractModel = { ...new ContractModel(tenantId), ...saved.contract, okey: contractKey };
+  const { name, contractType, contractNumber, startDate, endDate, confidentiality } = standard;
+  const ref: ContractDocumentRef = { docKey, role: 'contract', title: name, docState: 'draft' };
+  const { okey: _okey, ...next } = applyDerivedFields({
+    ...current, name, contractType, contractNumber, startDate, endDate, confidentiality,
+    parties: replaceParties(current.parties, lastGenerated(saved.chain)?.generated, generated),
+    documents: upsertDocumentRef(documentsOf(saved.contract), ref, baseDocKey),
+  }, today);
+  void _okey;
+
+  const document = buildContractDocument({
+    ...file, contractKey, title: name, priorVersionKey: baseDocKey, version: nextVersionOf(saved.chain[0]),
+  }, next, today);
+  tx.create(documentRefOf(docKey), { ...document, generated });
+  if (saved.contract) {
+    const { parties, documents, partyPersonKeys, isStrictlyConfidential, nextDeadline, nextDeadlineKind, index } = next;
+    tx.update(contractRefOf(contractKey), {
+      name, contractType, contractNumber, startDate, endDate, confidentiality,
+      parties, documents, partyPersonKeys, isStrictlyConfidential, nextDeadline, nextDeadlineKind, index,
+    });
+  } else {
+    // Firestore takes no `undefined`
+    tx.create(contractRefOf(contractKey), Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined)));
+  }
+  return 'saved';
+}
+
+/** Deletes a file that was not saved. It stays when its document exists: a parallel request, or a lost answer, saved it. */
+async function discardFile(path: string, docKey: string): Promise<void> {
+  try {
+    if ((await documentRefOf(docKey).get()).exists) return;
+    await privateBucket().file(path).delete({ ignoreNotFound: true });
+  } catch {
+    logger.warn(`${CF}: could not remove the file of ${docKey}`);
+  }
+}
+
+// ──────────────────────────────────────────
+// Callable
+// ──────────────────────────────────────────
+
+const PREVIEW_URL_TTL_MS = 10 * 60 * 1000;
+const MIN_INTERVAL_MS = 3000;
+
+/** Renders a contract from a template with form fields, as a preview or saved in a contract (spec 1.246). */
+export const generateContractDocument = onSecureCall<GenerateContractRequest, GenerateContractResponse>('generateContractDocument', {
+  region: 'europe-west6',
+  enforceAppCheck: true,
+  memory: '2GiB',
+  timeoutSeconds: 120,
+  minInstances: 0,
+  maxInstances: 10,
+  concurrency: 1,
+}, async (request) => {
+  const viewer = await loadViewer(request, CF);
+  if (!canWriteContracts(viewer)) throw new HttpsError('permission-denied', `${CF}: treasurer or admin only`);
+  const uid = request.auth?.uid ?? '';
+  const data = request.data ?? {};
+  const baseDocKey = data.baseDocKey ?? '';
+  if (baseDocKey !== '' && !isRecordKey(baseDocKey)) throw new HttpsError('invalid-argument', `${CF}: baseDocKey`);
+  if (data.purpose === 'preview' && ['pdf', 'docx'].includes(data.format)) return previewDocument(data, data.format, baseDocKey, viewer, uid);
+  if (data.purpose === 'save') {
+    return saveDocument(data, { tenantId: viewer.tenantId, contractKey: String(data.contractKey ?? ''), docKey: String(data.docKey ?? ''), baseDocKey }, viewer, uid);
+  }
+  throw new HttpsError('invalid-argument', `${CF}: purpose or format`);
+});
+
+/** One file per user and format, replaced each time. Nothing is saved in Firestore. */
+async function previewDocument(
+  input: GenerateInput, format: 'pdf' | 'docx', baseDocKey: string, viewer: ContractCaller, uid: string,
+): Promise<GenerateContractResponse> {
+  const { tenantId } = viewer;
+  let base: DocData | undefined;
+  if (baseDocKey) {
+    base = (await documentRefOf(baseDocKey).get()).data();
+    if (!base) throw notFound();
+    await loadWritableContract(viewer, String(base['contractKey'] ?? ''), CF);
+  }
+  await checkRateLimit(uid, false, { scope: 'contract-preview', minIntervalMs: MIN_INTERVAL_MS });
+
+  const { payload, missingAddress, missingEmail } = await prepareContractDocument(input, tenantId, {
+    patterns: format === 'docx' ? 'available' : 'none', documentVersion: nextVersionOf(base), today: getTodayStr(),
+  }, firestoreGenerateDeps());
+  const path = `tenant/${tenantId}/contract-previews/${uid}.${format}`;
+  await render(input, payload, format, path, uid, tenantId);
+  const fileName = `${input.standard.name}.${format}`.replace(/[^\x20-\x7e]|["\\/]/g, '_');
+  const [url] = await privateBucket().file(path).getSignedUrl({
+    version: 'v4', action: 'read', expires: Date.now() + PREVIEW_URL_TTL_MS, responseDisposition: `inline; filename="${fileName}"`,
+  });
+  return { url, missingAddress, missingEmail };
+}
+
+async function saveDocument(input: GenerateInput, target: SaveTarget, viewer: ContractCaller, uid: string): Promise<GenerateContractResponse> {
+  const { tenantId, contractKey, docKey, baseDocKey } = target;
+  const path = savedPath(target);
+  if (baseDocKey || (await contractRefOf(contractKey).get()).exists) await loadWritableContract(viewer, contractKey, CF);
+  // decided once more in the transaction; here it saves the rendering, and a repeated request does not wait
+  const before = await readSavedState(target, (...refs) => getFirestore().getAll(...refs));
+  if (checkSave(before, target) === 'repeated') return { contractKey, docKey, missingAddress: [], missingEmail: [] };
+  await checkRateLimit(uid, false, { scope: 'contract-save', minIntervalMs: MIN_INTERVAL_MS });
+
+  const today = getTodayStr();
+  const { payload, generated, missingAddress, missingEmail } = await prepareContractDocument(input, tenantId, {
+    patterns: 'none', documentVersion: nextVersionOf(before.chain[0]), today,
+  }, firestoreGenerateDeps());
+  const size = await render(input, payload, 'pdf', path, uid, tenantId);
+  try {
+    const [content] = await privateBucket().file(path).download();
+    const hash = createHash('sha256').update(content).digest('hex');
+    const outcome = await getFirestore().runTransaction(async (tx) => {
+      const saved = await readSavedState(target, (...refs) => tx.getAll(...refs));
+      return saveGeneratedDocument(tx, {
+        ...target, saved, standard: input.standard, generated, today,
+        file: { path, mimeType: 'application/pdf', size, hash, authorKey: viewer.personKey },
+      });
+    });
+    logger.info(`${CF}: ${outcome} ${docKey} in contract ${contractKey} (tenant ${tenantId})`);
+  } catch (error) {
+    await discardFile(path, docKey);
+    throw error;
+  }
+  return { contractKey, docKey, missingAddress, missingEmail };
+}
+
+/** The path of the file; refuses keys that cannot be part of one. */
+function savedPath({ tenantId, contractKey, docKey }: SaveTarget): string {
+  try {
+    return contractDocumentPath(tenantId, contractKey, docKey, 'contract.pdf');
+  } catch {
+    throw new HttpsError('invalid-argument', `${CF}: contractKey or docKey`);
+  }
+}
+
+/** Renders the version of the template that `prepareContractDocument` has checked. Returns the size of the file. */
+async function render(
+  input: GenerateInput, payload: Record<string, unknown>, outputFormat: 'pdf' | 'docx', path: string, uid: string, tenantId: string,
+): Promise<number> {
+  const { templateKey: templateId, templateVersion } = input;
+  const { sizeBytes } = await renderDocument({ templateId, templateVersion, payload, options: { outputFormat } }, uid, tenantId, { bucket: privateBucket(), path });
+  return sizeBytes;
 }

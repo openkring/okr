@@ -1,31 +1,60 @@
+import { createHash } from 'node:crypto';
 import Handlebars from 'handlebars';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ContractPeople, ContractStandardFields } from '@okr/business-contract-util';
+import type { ContractPeople, ContractStandardFields, GenerateContractResponse } from '@okr/business-contract-util';
 import { previewPayload } from '@okr/content-pdf-template-util';
 import { AVATAR_INFO_SHAPE, AvatarInfo, CategoryListModel, Field, TemplateModel, TemplateVersionModel } from '@okr/shared-models';
+import { renderDocument, type RenderSink } from '../pdf/render-document';
+import { FakeDocRef, FakeFirestore, FakeTransaction } from '../security/testing/firestore-fake';
 import { createFirestoreDeps } from '../workflow/firestore-deps';
 import type { PostalAddress } from './contract-request.util';
-import { firestoreGenerateDeps, GenerateDeps, prepareContractDocument } from './generate-contract';
+import { firestoreGenerateDeps, generateContractDocument, GenerateDeps, prepareContractDocument } from './generate-contract';
+import { registerContractDocument } from './index';
 
-// ── a small Firestore for the deps ──
-const { store } = vi.hoisted(() => ({ store: { docs: {} as Record<string, Record<string, unknown>> } }));
-vi.mock('firebase-admin/firestore', async (original) => {
-  const snapOf = (path: string) => ({ id: path.split('/').pop(), exists: path in store.docs, data: () => store.docs[path] });
-  const query = (name: string, filters: [string, unknown][]) => ({
-    where: (field: string, _op: string, value: unknown) => query(name, [...filters, [field, value]]),
-    limit: () => query(name, filters),
-    get: async () => {
-      const docs = Object.keys(store.docs).filter((path) => path.startsWith(`${name}/`) && path.split('/').length === 2)
-        .map(snapOf).filter((snap) => filters.every(([field, value]) => snap.data()[field] === value));
-      return { docs, empty: docs.length === 0 };
-    },
-  });
-  const collection = (name: string): unknown => ({
-    ...query(name, []),
-    doc: (id: string) => ({ get: async () => snapOf(`${name}/${id}`), collection: (sub: string) => collection(`${name}/${id}/${sub}`) }),
-  });
-  return { ...(await original<typeof import('firebase-admin/firestore')>()), getFirestore: () => ({ collection }) };
-});
+// ── Firestore and the private bucket in memory ──
+const state = vi.hoisted(() => ({ db: undefined as unknown, files: new Map<string, string>(), onRender: undefined as (() => unknown) | undefined }));
+vi.mock('firebase-admin/firestore', async (original) =>
+  ({ ...(await original<typeof import('firebase-admin/firestore')>()), getFirestore: () => state.db }));
+vi.mock('../security/denials', () => ({ recordDenial: async () => undefined }));
+vi.mock('../_storage/private-bucket', () => ({
+  privateBucket: () => ({
+    upload: async (_temp: string, { destination }: { destination: string }) => { state.files.set(destination, 'content'); },
+    file: (path: string) => ({
+      exists: async () => [state.files.has(path)],
+      download: async () => [Buffer.from(state.files.get(path) ?? '')],
+      delete: async () => { state.files.delete(path); },
+      getSignedUrl: async (options: object) => [JSON.stringify({ path, ...options })],
+    }),
+  }),
+}));
+vi.mock('../pdf/render-document', () => ({
+  renderDocument: vi.fn(async (_req: unknown, _uid: string, _tenantId: string, sink: RenderSink) => {
+    await sink.bucket.upload('temp', { destination: sink.path });
+    await state.onRender?.();
+    return { sizeBytes: 7 };
+  }),
+}));
+
+/** As in Firestore, a transaction reads first and writes afterwards. */
+class Store extends FakeFirestore {
+  public override runTransaction<T>(fn: (tx: FakeTransaction) => Promise<T>): Promise<T> {
+    return super.runTransaction((tx) => {
+      const read = tx.get.bind(tx);
+      const get = (target: FakeDocRef) => {
+        if (tx.writes.length > 0) throw new Error('a transaction reads before it writes');
+        return read(target);
+      };
+      return fn(Object.assign(tx, { get, getAll: (...refs: FakeDocRef[]) => Promise.all(refs.map(get)) }) as FakeTransaction);
+    });
+  }
+  public count(collection: string): number { return this.ids(collection).length; }
+}
+let store = new Store();
+function seed(docs: Record<string, Record<string, unknown>>): void {
+  store = new Store();
+  state.db = store;
+  Object.entries(docs).forEach(([path, data]) => store.seed(path, data));
+}
 
 const avatar = (key: string, modelType: AvatarInfo['modelType'], name1: string, name2: string): AvatarInfo =>
   ({ ...AVATAR_INFO_SHAPE, key, modelType, name1, name2 });
@@ -295,21 +324,21 @@ describe('prepareContractDocument: answers', () => {
 
 describe('firestoreGenerateDeps', () => {
   const deps = firestoreGenerateDeps();
-  beforeEach(() => { store.docs = {}; });
+  beforeEach(() => seed({}));
 
   it('reads the records of the tenant only', async () => {
-    store.docs = {
+    seed({
       'persons/anna': { tenants: ['bkg'], firstName: 'Anna', lastName: 'Muster' },
       'orgs/muster': { tenants: ['bkg'], name: 'Muster AG', type: 'legalEntity' },
       'resources/boot': { tenants: ['other'], name: 'Boot' },
-    };
+    });
     expect(await deps.readParty('person', 'anna', 'bkg')).toEqual({ ...RECORDS['person.anna'], label: 'Anna Muster' });
     expect(await deps.readParty('org', 'muster', 'bkg')).toEqual({ ...RECORDS['org.muster'], type: 'legalEntity', label: 'Muster AG' });
     expect(await deps.readParty('resource', 'boot', 'bkg')).toBeUndefined();
     expect(await deps.readParty('person', 'muster', 'bkg')).toBeUndefined();
   });
   it('reads a template and its version', async () => {
-    store.docs = { 'templates/t1': { name: 'Mandat' }, 'templates/t1/versions/2': { html: 'x' } };
+    seed({ 'templates/t1': { name: 'Mandat' }, 'templates/t1/versions/2': { html: 'x' } });
     expect(await deps.readTemplate('t1')).toMatchObject({ okey: 't1', name: 'Mandat' });
     expect(await deps.readVersion('t1', 2)).toMatchObject({ html: 'x' });
     expect(await deps.readTemplate('t2')).toBeUndefined();
@@ -317,11 +346,11 @@ describe('firestoreGenerateDeps', () => {
   });
   it('reads addresses of persons and organisations', async () => {
     const postal = { addressChannel: 'postal', isArchived: false, isFavorite: true, streetName: 'Seestrasse', streetNumber: '1', zipCode: '8712', city: 'Stäfa', countryCode: 'DE' };
-    store.docs = {
+    seed({
       'addresses/1': { ...postal, parentKey: 'org.muster', tenants: ['bkg'] },
       'addresses/2': { ...postal, parentKey: 'person.anna', tenants: ['other'] },
       'addresses/3': { addressChannel: 'email', isArchived: false, email: 'anna@example.com', parentKey: 'person.anna', tenants: ['bkg'] },
-    };
+    });
     expect(await deps.readPostal('org.muster', 'bkg')).toEqual({ street: 'Seestrasse 1', zipCity: '8712 Stäfa', countryCode: 'DE' });
     expect(await deps.readPostal('person.anna', 'bkg')).toBeUndefined();
     // a contract request prints the address without its country, as before
@@ -331,21 +360,314 @@ describe('firestoreGenerateDeps', () => {
     expect(await deps.readEmail('bruno', 'bkg')).toBe('');
   });
   it('prefers the list of the tenant to the shared one', async () => {
-    store.docs = {
+    seed({
       'categories/1': { name: 'art', tenants: ['system'], items: [] },
       'categories/2': { name: 'art', tenants: ['other'], items: [] },
-    };
+    });
     expect(await deps.readCategory('art', 'bkg')).toMatchObject({ tenants: ['system'] });
-    store.docs['categories/3'] = { name: 'art', tenants: ['bkg'], items: [] };
+    store.seed('categories/3', { name: 'art', tenants: ['bkg'], items: [] });
     expect(await deps.readCategory('art', 'bkg')).toMatchObject({ tenants: ['bkg'] });
-    store.docs['categories/3']['isArchived'] = true;
+    store.tamper('categories/3', { isArchived: true });
     expect(await deps.readCategory('art', 'bkg')).toMatchObject({ tenants: ['system'] });
   });
   it('translates a label, in German when the language has none', async () => {
-    store.docs = { 'i18nDefault/1': { module: 'business/contract/feature', key: 'art.a.label', de: 'Erste', fr: 'Première', it: '' } };
+    seed({ 'i18nDefault/1': { module: 'business/contract/feature', key: 'art.a.label', de: 'Erste', fr: 'Première', it: '' } });
     const key = '@business/contract/feature.art.a.label';
     expect(await deps.translate(key, 'bkg', 'fr')).toBe('Première');
     expect(await deps.translate(key, 'bkg', 'it')).toBe('Erste');
     expect(await deps.translate(`${key}x`, 'bkg', 'de')).toBe('');
+  });
+});
+
+// ──────────────────────────────────────────
+// The callable
+// ──────────────────────────────────────────
+
+const RUNNING = { esignId: 'e1', state: 'running', startedAt: '20270101120000', startedBy: 'u1' };
+const PEOPLE: ContractPeople = {
+  recipient: sent('muster', 'org'), contact: sent('anna', 'person'), sender: sent('beispiel', 'org'),
+  signers: [{ side: 'theirs', person: sent('anna', 'person') }, { side: 'ours', person: sent('bruno', 'person') }],
+};
+const STANDARD: ContractStandardFields = {
+  name: 'Mandat', contractType: 'mandate', contractNumber: '2027-1', startDate: '20270201', endDate: '', confidentiality: 'internal',
+};
+const c1File = (docKey: string) => `tenant/bkg/contracts/c1/${docKey}.pdf`;
+
+interface Call { uid?: string; roles?: Record<string, boolean>; callerTenant?: string; [field: string]: unknown }
+
+/** Calls as a treasurer of bkg, unless told otherwise. The pause between two calls is over, unless `isTooSoon`. */
+async function call({ uid = 'u1', roles = { treasurer: true }, callerTenant = 'bkg', isTooSoon, ...data }: Call): Promise<GenerateContractResponse> {
+  store.seed(`users/${uid}`, { tenants: [callerTenant], roles, personKey: 'bruno' });
+  if (!isTooSoon) for (const id of store.ids('_rateLimits')) store.remove(`_rateLimits/${id}`);
+  return await generateContractDocument.run({
+    auth: { uid, token: {} }, app: { appId: 'app' }, rawRequest: { headers: {} },
+    data: { templateKey: 't1', templateVersion: 1, standard: STANDARD, people: PEOPLE, answers: { honorar: 1000 }, purpose: 'save', contractKey: 'c1', ...data },
+  } as never) as GenerateContractResponse;
+}
+const save = (over: Call = {}) => call({ docKey: 'n1', ...over });
+/** A contract with one generated file `n1`, to which `n2` is added. */
+async function saveVersion({ head, headState, contract, ...over }: Call & { head?: object; headState?: string; contract?: object } = {}) {
+  await save();
+  if (head) store.tamper('contract-documents/n1', head as Record<string, unknown>);
+  if (contract) store.tamper('contracts/c1', contract as Record<string, unknown>);
+  if (headState) store.tamper('contracts/c1', { documents: [{ docKey: 'n1', role: 'contract', title: 'Mandat', docState: headState }] });
+  return save({ docKey: 'n2', baseDocKey: 'n1', ...over });
+}
+const contract = () => store.dump('contracts/c1') as Record<string, unknown> & { documents: Record<string, unknown>[]; parties: { role: string; avatar: AvatarInfo }[] };
+const file = (key: string) => store.dump(`contract-documents/${key}`) as Record<string, unknown>;
+const rendered = () => vi.mocked(renderDocument).mock.calls.at(-1)?.[0];
+
+describe('generateContractDocument', () => {
+  beforeEach(() => {
+    state.files.clear();
+    state.onRender = undefined;
+    vi.mocked(renderDocument).mockClear();
+    const person = (firstName: string, lastName: string, tenants = ['bkg']) => ({ tenants, firstName, lastName });
+    seed({
+      'templates/t1': { tenants: ['bkg'], name: 'Mandat', category: 'contract', status: 'published', currentVersion: 1 },
+      'templates/t1/versions/1': { version: 1, status: 'published', html: '<p>{{honorar}}</p>', fields: [HONORAR] },
+      'orgs/muster': { tenants: ['bkg'], name: 'Muster AG' },
+      'orgs/beispiel': { tenants: ['bkg'], name: 'Beispiel GmbH' },
+      'persons/anna': person('Anna', 'Muster'),
+      'persons/bruno': person('Bruno', 'Beispiel'),
+    });
+  });
+
+  describe('access', () => {
+    it('lets a treasurer or an admin of the tenant in only, also for a preview', async () => {
+      for (const purpose of [{ purpose: 'save', docKey: 'n1' }, { purpose: 'preview', format: 'pdf' }]) {
+        await expect(call({ ...purpose, roles: { privileged: true } })).rejects.toMatchObject({ code: 'permission-denied' });
+        await expect(call({ ...purpose, callerTenant: 'other' })).rejects.toMatchObject({ details: { reason: 'template-not-available' } });
+      }
+      expect(renderDocument).not.toHaveBeenCalled();
+      await expect(save({ roles: { admin: true } })).resolves.toMatchObject({ docKey: 'n1' });
+    });
+    it('does not tell a contract of another tenant from a missing one', async () => {
+      await save();
+      const before = contract();
+      const foreign = { callerTenant: 'other' };
+      const refusals = [
+        call({ ...foreign, docKey: 'n2', baseDocKey: 'n1' }), call({ ...foreign, docKey: 'n2' }), call({ ...foreign, docKey: 'n1' }),
+        call({ ...foreign, purpose: 'preview', format: 'pdf', baseDocKey: 'n1' }), call({ purpose: 'preview', format: 'pdf', baseDocKey: 'gone' }),
+        call({ contractKey: 'gone', docKey: 'n2', baseDocKey: 'n1' }),
+      ];
+      const errors = await Promise.all(refusals.map((refused) => refused.catch((e: unknown) => e)));
+      expect(new Set(errors.map((e) => `${(e as { code: string }).code} ${(e as Error).message}`)).size).toBe(1);
+      expect(errors[0]).toMatchObject({ code: 'not-found' });
+      expect(contract()).toEqual(before);
+    });
+    it('refuses a request that is not complete', async () => {
+      for (const over of [{ purpose: 'x' }, { purpose: 'preview', format: 'html' }, { docKey: '../n1' }, { docKey: undefined }, { contractKey: 'a/b' }, { baseDocKey: 'a/b' },
+        { purpose: 'preview', format: 'pdf', baseDocKey: 'a/b' }]) {
+        await expect(save(over)).rejects.toMatchObject({ code: 'invalid-argument' });
+      }
+      expect(state.files.size).toBe(0);
+    });
+    it('waits between two calls, but not to answer a repeated one', async () => {
+      const preview = { purpose: 'preview', format: 'pdf', isTooSoon: true };
+      await save({ isTooSoon: true });
+      await expect(save({ isTooSoon: true })).resolves.toMatchObject({ docKey: 'n1' });
+      await expect(save({ isTooSoon: true, contractKey: 'c2', docKey: 'n2' })).rejects.toMatchObject({ code: 'resource-exhausted' });
+      await call(preview);
+      await expect(call(preview)).rejects.toMatchObject({ code: 'resource-exhausted' });
+    });
+  });
+
+  describe('preview', () => {
+    const preview = (over: Call = {}) => call({ purpose: 'preview', format: 'pdf', ...over });
+    const written = () => ['contracts', 'contract-documents', 'docGenerations'].map((name) => store.count(name));
+
+    it('returns a link for ten minutes and saves nothing', async () => {
+      const { url, ...rest } = await preview();
+      expect(rest).toEqual({ missingAddress: ['Muster AG', 'Beispiel GmbH'], missingEmail: [] });
+      const link = JSON.parse(url ?? '');
+      expect(link).toMatchObject({ path: 'tenant/bkg/contract-previews/u1.pdf', action: 'read', responseDisposition: 'inline; filename="Mandat.pdf"' });
+      expect(Math.abs(link.expires - Date.now() - 600_000)).toBeLessThan(5000);
+      expect([...state.files.keys()]).toEqual(['tenant/bkg/contract-previews/u1.pdf']);
+      expect(written()).toEqual([0, 0, 0]);
+    });
+    it('renders the checked version of the template, with signature marks in Word only', async () => {
+      store.seed('addresses/1', { addressChannel: 'email', isArchived: false, email: 'anna@example.com', parentKey: 'person.anna', tenants: ['bkg'] });
+      await preview();
+      expect(rendered()).toMatchObject({ templateId: 't1', templateVersion: 1, options: { outputFormat: 'pdf' }, payload: { honorar: 1000, document: { version: '1' } } });
+      expect(JSON.stringify(rendered())).not.toContain('#deepsign#');
+      const { url, missingEmail } = await preview({ format: 'docx' });
+      expect(JSON.parse(url ?? '').path).toBe('tenant/bkg/contract-previews/u1.docx');
+      expect(JSON.stringify(rendered())).toContain('#deepsign#anna@example.com#');
+      expect(missingEmail).toEqual(['Bruno Beispiel']);
+    });
+    it('prints the number of the next version', async () => {
+      await save();
+      await preview({ baseDocKey: 'n1' });
+      expect(rendered()?.payload?.['document']).toMatchObject({ version: '2' });
+      expect(written()).toEqual([1, 1, 0]);
+    });
+    it('has a file name that is safe in the link', async () => {
+      const { url } = await preview({ standard: { ...STANDARD, name: 'Müller "x"\\\r\n; a/b' } });
+      expect(JSON.parse(url ?? '').responseDisposition).toBe('inline; filename="M_ller _x____; a_b.pdf"');
+    });
+  });
+
+  describe('save', () => {
+    it('creates the contract with its file', async () => {
+      expect(await save()).toEqual({ contractKey: 'c1', docKey: 'n1', missingAddress: ['Muster AG', 'Beispiel GmbH'], missingEmail: [] });
+      expect(contract()).toMatchObject({
+        ...STANDARD, tenants: ['bkg'], state: 'draft', partyPersonKeys: [], isStrictlyConfidential: false, isArchived: false,
+        documents: [{ docKey: 'n1', role: 'contract', title: 'Mandat', docState: 'draft' }],
+      });
+      expect(contract()['index']).toContain('Muster AG');
+      expect(contract()).not.toHaveProperty('okey');
+      expect(file('n1')).toMatchObject({
+        contractKey: 'c1', fullPath: c1File('n1'), title: 'Mandat', mimeType: 'application/pdf', size: 7, version: '1', priorVersionKey: '',
+        authorKey: 'bruno', hash: createHash('sha256').update('content').digest('hex'), tenants: ['bkg'], partyPersonKeys: [], isStrictlyConfidential: false,
+        generated: { templateKey: 't1', templateVersion: 1, answers: { honorar: 1000 } },
+      });
+      expect([...state.files.keys()]).toEqual([c1File('n1')]);
+    });
+    it('stores the contact person with the file, not as a party', async () => {
+      await save();
+      expect(file('n1')['generated']).toMatchObject({ contact: { key: 'anna', name1: 'Anna' } });
+      expect(contract().parties.map(({ role, avatar }) => [role, avatar.key])).toEqual([['internal', 'beispiel'], ['counterparty', 'muster']]);
+      expect(JSON.stringify(contract())).not.toContain('anna');
+    });
+    it('gives a person who is the recipient access to the contract and the file', async () => {
+      await save({ people: { ...PEOPLE, recipient: sent('anna', 'person'), contact: undefined } });
+      expect(contract()['partyPersonKeys']).toEqual(['anna']);
+      expect(file('n1')['partyPersonKeys']).toEqual(['anna']);
+    });
+    it('takes only the standard fields from the request', async () => {
+      await save({ standard: { ...STANDARD, tenants: ['other'], state: 'active' } });
+      expect(contract()).toMatchObject({ tenants: ['bkg'], state: 'draft' });
+    });
+    it('saves a repeated request once', async () => {
+      const first = await save();
+      const { contractKey, docKey } = await save();
+      expect({ contractKey, docKey }).toEqual({ contractKey: first.contractKey, docKey: first.docKey });
+      expect(renderDocument).toHaveBeenCalledTimes(1);
+      expect(store.count('contracts')).toBe(1);
+      expect(store.count('contract-documents')).toBe(1);
+    });
+    it('keeps the file when two equal requests run at the same time', async () => {
+      let waiting = 0;
+      let release: () => void = () => undefined;
+      const both = new Promise<void>((resolve) => { release = resolve; });
+      state.onRender = async () => {
+        if (++waiting === 2) { store.holdCommits(2); release(); }
+        await both;
+      };
+      const results = await Promise.all([save(), save({ uid: 'u2' })]);
+      expect(results.map((r) => r.docKey)).toEqual(['n1', 'n1']);
+      expect(store.retries).toBe(1);
+      expect(store.count('contract-documents')).toBe(1);
+      expect(contract().documents).toHaveLength(1);
+      expect(state.files.has(c1File('n1'))).toBe(true);
+    });
+    it('refuses the key of a file in another contract', async () => {
+      await save();
+      await expect(save({ contractKey: 'c2' })).rejects.toMatchObject({ code: 'not-found' });
+      expect(store.count('contracts')).toBe(1);
+      expect(state.files.size).toBe(1);
+    });
+    it('refuses a contract that exists when no version is named', async () => {
+      await save();
+      await expect(save({ docKey: 'n2' })).rejects.toMatchObject({ code: 'aborted', details: { reason: 'contract-changed' } });
+      expect(renderDocument).toHaveBeenCalledTimes(1);
+    });
+    it('removes the file when the contract cannot be saved', async () => {
+      state.onRender = () => store.seed('contracts/c1', { tenants: ['bkg'], name: 'schneller' });
+      await expect(save()).rejects.toMatchObject({ details: { reason: 'contract-changed' } });
+      expect(state.files.size).toBe(0);
+      expect(contract()['name']).toBe('schneller');
+      expect(store.count('contract-documents')).toBe(0);
+    });
+    it('keeps the file when it was saved but the answer got lost', async () => {
+      state.onRender = () => {
+        const run = store.runTransaction.bind(store);
+        store.runTransaction = async (fn) => { await run(fn); throw new Error('unavailable'); };
+      };
+      await expect(save()).rejects.toThrow();
+      expect(file('n1')['fullPath']).toBe(c1File('n1'));
+      expect(state.files.has(c1File('n1'))).toBe(true);
+    });
+  });
+
+  describe('new version', () => {
+    const guarantor = { role: 'guarantor', avatar: RECORDS['person.bruno'] };
+
+    it('takes the place of the previous file, which stays stored', async () => {
+      expect(await saveVersion()).toMatchObject({ contractKey: 'c1', docKey: 'n2' });
+      expect(contract().documents.map((d) => d['docKey'])).toEqual(['n2']);
+      expect(file('n2')).toMatchObject({ version: '2', priorVersionKey: 'n1' });
+      expect(rendered()?.payload?.['document']).toMatchObject({ version: '2' });
+      expect([...state.files.keys()]).toEqual([c1File('n1'), c1File('n2')]);
+    });
+    it('changes the standard fields and the recipient, and keeps everything else', async () => {
+      await save();
+      const kept = { state: 'negotiating', notes: 'Notiz', responsible: RECORDS['person.bruno'], tags: 'x', reminderLeadDays: [5], remindersSent: ['r'], value: { amount: 5 } };
+      const annex = { docKey: 'annex', role: 'annex', title: 'Anhang', docState: 'final' };
+      const patch = { ...kept, parties: [guarantor, ...contract().parties], documents: [annex, { ...contract().documents[0], sharedWithMembers: true }] };
+      const standard = { ...STANDARD, name: 'Neu', endDate: '20280101', confidentiality: 'strictlyConfidential' };
+      await saveVersion({ contract: patch, standard, people: { ...PEOPLE, recipient: sent('anna', 'person'), contact: undefined } });
+      expect(contract()).toMatchObject({ ...kept, ...standard, isStrictlyConfidential: true, partyPersonKeys: ['bruno', 'anna'] });
+      expect(contract().parties.map(({ role, avatar }) => [role, avatar.key])).toEqual([['guarantor', 'bruno'], ['internal', 'beispiel'], ['counterparty', 'anna']]);
+      expect(contract().documents).toEqual([annex, { docKey: 'n2', role: 'contract', title: 'Neu', docState: 'draft', sharedWithMembers: true }]);
+      expect(file('n2')).toMatchObject({ isStrictlyConfidential: true, partyPersonKeys: ['bruno', 'anna'] });
+    });
+    it('follows an uploaded version, also one without the newer fields', async () => {
+      await save();
+      store.seed('contract-documents/up', { contractKey: 'c1', priorVersionKey: 'n1', version: '2' });
+      store.tamper('contracts/c1', { documents: [{ docKey: 'up', role: 'contract', title: 'Word', docState: 'redline' }] });
+      await save({ docKey: 'n3', baseDocKey: 'up', people: { ...PEOPLE, recipient: sent('beispiel', 'org') } });
+      expect(file('n3')).toMatchObject({ version: '3', priorVersionKey: 'up' });
+      // the recipient is the one the last generated version had set
+      expect(contract().parties.map((p) => p.avatar.key)).toEqual(['beispiel', 'beispiel']);
+    });
+    it('refuses any file but the newest one of the chain', async () => {
+      const isChanged = { code: 'aborted', details: { reason: 'contract-changed' } };
+      await expect(saveVersion({ baseDocKey: 'old' })).rejects.toMatchObject(isChanged);
+      await save({ docKey: 'n2', baseDocKey: 'n1' });
+      await expect(save({ docKey: 'n3', baseDocKey: 'n1' })).rejects.toMatchObject(isChanged);
+      store.seed('contract-documents/annex', { contractKey: 'c1' });
+      store.tamper('contracts/c1', { documents: [...contract().documents, { docKey: 'annex', role: 'annex', title: 'a', docState: 'final' }] });
+      await expect(save({ docKey: 'n3', baseDocKey: 'annex' })).rejects.toMatchObject(isChanged);
+      expect(state.files.size).toBe(2);
+    });
+    it('refuses a signed contract, and one that is being signed', async () => {
+      await expect(saveVersion({ head: { signing: RUNNING } })).rejects.toMatchObject({ code: 'failed-precondition', details: { reason: 'signing' } });
+      await expect(save({ docKey: 'n2', baseDocKey: 'n1', isTooSoon: false })).rejects.toMatchObject({ details: { reason: 'signing' } });
+      store.tamper('contract-documents/n1', { signing: { ...RUNNING, state: 'rejected' } });
+      store.tamper('contracts/c1', { documents: [{ ...contract().documents[0], docState: 'signed' }] });
+      await expect(save({ docKey: 'n2', baseDocKey: 'n1' })).rejects.toMatchObject({ code: 'failed-precondition', details: { reason: 'signed' } });
+      expect(renderDocument).toHaveBeenCalledTimes(1);
+    });
+    it.each<[string, () => void, object]>([
+      ['a signature was started', () => store.tamper('contract-documents/n1', { signing: RUNNING }), { details: { reason: 'signing' } }],
+      ['the contract moved to another tenant', () => store.tamper('contracts/c1', { tenants: ['other'] }), { code: 'not-found' }],
+      ['the contract was deleted', () => store.remove('contracts/c1'), { code: 'not-found' }],
+      ['another version was saved', () => store.tamper('contracts/c1', { documents: [{ docKey: 'x', role: 'contract', title: 'x', docState: 'draft' }] }), { details: { reason: 'contract-changed' } }],
+    ])('decides again after rendering: %s', async (_what, change, refused) => {
+      await save();
+      state.onRender = change;
+      await expect(save({ docKey: 'n2', baseDocKey: 'n1' })).rejects.toMatchObject(refused);
+      expect(store.dump('contract-documents/n2')).toBeUndefined();
+      expect([...state.files.keys()]).toEqual([c1File('n1')]);
+    });
+  });
+});
+
+describe('registerContractDocument', () => {
+  it('refuses a new version of a file that is being signed', async () => {
+    seed({
+      'users/u1': { tenants: ['bkg'], roles: { treasurer: true }, personKey: 'bruno' },
+      'contracts/c1': { tenants: ['bkg'], documents: [{ docKey: 'n1', role: 'contract', title: 'Mandat', docState: 'final' }] },
+      'contract-documents/n1': { contractKey: 'c1', version: '1', signing: RUNNING },
+    });
+    const before = contract();
+    const register = () => registerContractDocument.run({
+      auth: { uid: 'u1', token: {} }, app: { appId: 'app' }, rawRequest: { headers: {} },
+      data: { contractKey: 'c1', docKey: 'n2', fileName: 'a.pdf', role: 'contract', docState: 'redline', title: 'Word', priorVersionKey: 'n1' },
+    } as never);
+    await expect(register()).rejects.toMatchObject({ code: 'failed-precondition', details: { reason: 'signing' } });
+    expect(contract()).toEqual(before);
   });
 });

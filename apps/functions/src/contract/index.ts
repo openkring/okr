@@ -4,7 +4,7 @@ import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { createHash } from 'crypto';
 
-import { ContractCollection, ContractDocumentCollection, ContractDocumentRef, ContractModel } from '@okr/shared-models';
+import { ContractCollection, ContractDocumentCollection, ContractDocumentRef, ContractModel, SigningInfo } from '@okr/shared-models';
 import { getTodayStr } from '@okr/shared-util-core';
 
 import { emitEvent } from '../workflow/emit';
@@ -12,8 +12,8 @@ import { IMGIX_PRIVATE_HOST, signImgixUrl, imgixPrivateToken } from '../_storage
 import { privateBucket } from '../_storage/private-bucket';
 import { planContractScan, scanEventTarget } from './contract-scan';
 import {
-  ALLOWED_CONTRACT_MIME_TYPES, buildContractDocumentStamp, canReadContractData, canShareContractDocument, contractDocumentPath,
-  MAX_CONTRACT_FILE_BYTES, needsRestamp, sharedDocumentRefs, upsertDocumentRef,
+  ALLOWED_CONTRACT_MIME_TYPES, buildContractDocument, buildContractDocumentStamp, canReadContractData, canShareContractDocument, contractDocumentPath,
+  DocData, MAX_CONTRACT_FILE_BYTES, needsRestamp, nextVersionOf, sharedDocumentRefs, upsertDocumentRef,
 } from './contract-document.util';
 import { loadViewer, loadWritableContract } from './caller';
 
@@ -120,12 +120,17 @@ export const registerContractDocument = onSecureCall('registerContractDocument',
   const path = filePath(viewer.tenantId, contractKey, docKey, fileName, cf);
   const db = getFirestore();
   const prior = String(d.priorVersionKey ?? '');
-  let priorVersion = 0;
-  if (prior) {
-    const priorSnap = await db.collection(ContractDocumentCollection).doc(prior).get();
-    if (priorSnap.get('contractKey') !== contractKey) throw new HttpsError('invalid-argument', `${cf}: prior version not in this contract`);
-    priorVersion = Number(priorSnap.get('version') ?? 0) || 0;
-  }
+  const priorRef = prior ? db.collection(ContractDocumentCollection).doc(prior) : undefined;
+  /** The version number of the new file. Also checked in the transaction: a signature may have been started meanwhile. */
+  const versionAfter = (priorData: DocData | undefined): string => {
+    if (!prior) return '1';
+    if (priorData?.['contractKey'] !== contractKey) throw new HttpsError('invalid-argument', `${cf}: prior version not in this contract`);
+    if ((priorData['signing'] as SigningInfo | undefined)?.state === 'running') {
+      throw new HttpsError('failed-precondition', `${cf}: the prior version is being signed`, { reason: 'signing' });
+    }
+    return nextVersionOf(priorData);
+  };
+  versionAfter((await priorRef?.get())?.data());
   const file = privateBucket().file(path);
   const [exists] = await file.exists();
   if (!exists) throw new HttpsError('failed-precondition', `${cf}: upload missing`);
@@ -148,19 +153,13 @@ export const registerContractDocument = onSecureCall('registerContractDocument',
   };
   await db.runTransaction(async (tx) => {
     const fresh = (await tx.get(contractRef)).data();
+    const version = versionAfter(priorRef && (await tx.get(priorRef)).data());
     if (!fresh) throw new HttpsError('not-found', `${cf}: contract not found`);
     // Access fields come from the strict-safe stamp of the contract as read INSIDE the transaction
     // (exactly as onContractWritten restamps them): a party removed or a confidentiality raised
     // since the pre-check read must not leak into the new file's access fields.
-    const docData = {
-      isArchived: false, index: `n:${title}`, tags: '', folderKeys: [],
-      fullPath: path, description: '', title, altText: title, type: 'legal', source: 'storage', credit: '', url: '',
-      mimeType, size,
-      authorKey: viewer.personKey, authorName: '', dateOfDocCreation: today, dateOfDocLastUpdate: today,
-      locationKey: '', hash, priorVersionKey: prior, version: String(priorVersion + 1), renderings: [],
-      contractKey,
-      ...buildContractDocumentStamp(fresh),
-    };
+    const docData = buildContractDocument(
+      { contractKey, title, path, mimeType, size, hash, authorKey: viewer.personKey, priorVersionKey: prior, version }, fresh, today);
     tx.set(db.collection(ContractDocumentCollection).doc(docKey), docData);
     tx.update(contractRef, { documents: upsertDocumentRef((fresh['documents'] as ContractDocumentRef[]) ?? [], newRef, prior) });
   });

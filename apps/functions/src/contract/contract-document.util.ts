@@ -109,3 +109,34 @@ export function buildContractDocumentStamp(after: DocData): {
     tenants: arr(after['tenants']),
   };
 }
+
+export interface ContractFile {
+  contractKey: string;
+  title: string;
+  /** path in the private bucket */
+  path: string;
+  mimeType: string;
+  size: number;
+  /** SHA-256 */
+  hash: string;
+  authorKey: string;
+  priorVersionKey: string;
+  version: string;
+}
+
+/** The `contract-documents` record of a file, with the access fields of its contract. */
+export function buildContractDocument(file: ContractFile, contract: DocData, today: string): DocData {
+  const { path, title, ...rest } = file;
+  return {
+    isArchived: false, index: `n:${title}`, tags: '', folderKeys: [],
+    fullPath: path, description: '', title, altText: title, type: 'legal', source: 'storage', credit: '', url: '',
+    authorName: '', dateOfDocCreation: today, dateOfDocLastUpdate: today, locationKey: '', renderings: [],
+    ...rest,
+    ...buildContractDocumentStamp(contract),
+  };
+}
+
+/** The version number that follows a document; an old document may have none. */
+export function nextVersionOf(document: { version?: unknown } | undefined): string {
+  return String((Number(document?.version ?? 0) || 0) + 1);
+}
