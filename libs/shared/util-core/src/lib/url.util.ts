@@ -12,6 +12,7 @@ export const ALLOWED_EMBED_HOSTS: readonly string[] = [
   'live.andermatt-sedrun-disentis.ch', // sc7 Ski Dashboard
   'www.siscontrol.ch', // sc7 Loipenbericht (SisControl map + trail report)
   'hlkf.panomax.com', // bkg Schiffscockpit (webcam and route map of the HANSEATIC inspiration)
+  'experience.arcgis.com', // bkg Landungsstellen (Antarctic Treaty Secretariat: visited sites in Antarctica)
 ];
 
 /**

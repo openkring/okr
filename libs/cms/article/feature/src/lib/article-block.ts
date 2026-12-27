@@ -3,7 +3,7 @@ import { Component, TemplateRef, computed, inject, input, output } from '@angula
 import { Router } from '@angular/router';
 import { IonButton, IonItem } from '@ionic/angular';
 
-import { ArticleBlockView, ArticlePreviewDevice, SECTION_I18N_KEYS } from '@okr/cms-section-util';
+import { ArticleBlockView, ArticlePreviewDevice, ImageBlockView, SECTION_I18N_KEYS } from '@okr/cms-section-util';
 import { I18nService } from '@okr/shared-i18n';
 import { ImageConfig } from '@okr/shared-models';
 import { badgeFor, Img } from '@okr/shared-ui';
@@ -98,7 +98,7 @@ export const ARTICLE_COLUMNS_STYLES = `
       }
       @case ('image') {
         <div class="block image">
-          <okr-img [captionFallbacks]="captionFallbacks()" [image]="block.image" [imageStyle]="block.imageStyle" [editMode]="editMode() || inert()" [zoomTitle]="i18n.zoomed()" [badge]="badgeOf(block.image.label)" [emitClicks]="emitImageClicks()" (clicked)="imageSelected.emit($event)" />
+          <okr-img [captionFallbacks]="captionFallbacks()" [image]="block.image" [gallery]="galleryOf(block)" [imageStyle]="block.imageStyle" [editMode]="editMode() || inert()" [zoomTitle]="i18n.zoomed()" [badge]="badgeOf(block.image.label)" [emitClicks]="emitImageClicks()" (clicked)="imageSelected.emit($event)" />
         </div>
       }
       @case ('button') {
@@ -156,6 +156,8 @@ export class ArticleBlockComponent {
   /** what to draw (BlockViewCache); the columns themselves are drawn by the host */
   public view = input.required<ArticleBlockView>();
   public captionFallbacks = input<string[]>([]);
+  /** the images of the article that the full-screen slider pages through (sliderImages) */
+  public gallery = input<ImageConfig[]>([]);
   public editMode = input(false);
   /** small text per image, keyed by ImageConfig.label */
   public imageBadges = input<Record<string, string>>({});
@@ -185,6 +187,11 @@ export class ArticleBlockComponent {
     const view = this.view();
     return this.classicText() && view.type === 'text' && view.align === 'left';
   });
+
+  /** none for an image that is not part of the slider: a zoomed image stays on its own */
+  protected galleryOf(view: ImageBlockView): ImageConfig[] {
+    return this.gallery().includes(view.image) ? this.gallery() : [];
+  }
 
   protected badgeOf(label: string): string | undefined { return badgeFor(this.imageBadges(), label); }
 

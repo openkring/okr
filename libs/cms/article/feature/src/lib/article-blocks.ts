@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, isDevMode, output } from '@angular/core';
 
-import { ArticleHeaderPlace, ArticlePreviewDevice, BlockViewCache, SectionIntro, articleColumnsForm, undrawnBlockTypes } from '@okr/cms-section-util';
+import { ArticleHeaderPlace, ArticlePreviewDevice, BlockViewCache, SectionIntro, articleColumnsForm, sliderImages, undrawnBlockTypes } from '@okr/cms-section-util';
 import { AppStore } from '@okr/shared-feature';
 import { ArticleBlock, ImageConfig } from '@okr/shared-models';
 import { OptionalCardHeader } from '@okr/shared-ui';
@@ -31,14 +31,14 @@ import { ARTICLE_COLUMNS_STYLES, ARTICLE_LIST_PADDING, ArticleBlockComponent } f
                 </div>
               }
               @for (inner of column.blocks; track inner.key; let firstInner = $first) {
-                <okr-article-block [class.after-header]="withHeader && firstInner" [view]="inner" [captionFallbacks]="captionFallbacks()" [editMode]="editMode()" [imageBadges]="imageBadges()" [emitImageClicks]="emitImageClicks()" [previewDevice]="previewDevice()" (imageSelected)="imageSelected.emit($event)" />
+                <okr-article-block [class.after-header]="withHeader && firstInner" [view]="inner" [gallery]="gallery()" [captionFallbacks]="captionFallbacks()" [editMode]="editMode()" [imageBadges]="imageBadges()" [emitImageClicks]="emitImageClicks()" [previewDevice]="previewDevice()" (imageSelected)="imageSelected.emit($event)" />
               }
             </div>
           }
         </div>
       } @else {
         @let titled = first && headerPlace() === 'slideshow';
-        <okr-article-block [view]="block" [captionFallbacks]="captionFallbacks()" [editMode]="editMode()" [imageBadges]="imageBadges()" [emitImageClicks]="emitImageClicks()" [title]="titled ? title() : ''" [subTitle]="titled ? subTitle() : ''" [previewDevice]="previewDevice()" (imageSelected)="imageSelected.emit($event)" />
+        <okr-article-block [view]="block" [gallery]="gallery()" [captionFallbacks]="captionFallbacks()" [editMode]="editMode()" [imageBadges]="imageBadges()" [emitImageClicks]="emitImageClicks()" [title]="titled ? title() : ''" [subTitle]="titled ? subTitle() : ''" [previewDevice]="previewDevice()" (imageSelected)="imageSelected.emit($event)" />
       }
     }
   `,
@@ -67,6 +67,7 @@ export class ArticleBlocks {
 
   // computed
   protected views = computed(() => this.viewCache.views(this.blocks()));
+  protected gallery = computed(() => sliderImages(this.views()));
   protected captionFallbacks = computed(() => [this.subTitle(), this.title()]);
   protected columnsForm = computed(() => articleColumnsForm(this.previewDevice()));
 

@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import {
-  AlertController, IonButton, IonContent, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonNote, IonSpinner, IonToggle,
+  AlertController, IonButton, IonContent, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonNote, IonSpinner, IonToggle, ModalController,
 } from '@ionic/angular';
 import { combineLatest, map, of } from 'rxjs';
 
@@ -52,7 +52,7 @@ interface OfflineMenuRow {
     IonContent, IonList, IonListHeader, IonItem, IonLabel, IonNote, IonButton, IonIcon, IonSpinner, IonToggle,
   ],
   template: `
-    <okr-header [i18n]="{ title: i18n.offline_page_title() }" />
+    <okr-header [i18n]="{ title: i18n.offline_page_title() }" [infoTitle]="i18n.offline_info_button()" (infoClicked)="showInfo()" />
     <ion-content>
       @if(menuRows().length > 0) {
         <ion-list lines="inset">
@@ -135,6 +135,7 @@ export class OfflineFoldersPage {
   private readonly menuService = inject(MenuService);
   private readonly appStore = inject(AppStore);
   private readonly alertController = inject(AlertController);
+  private readonly modalController = inject(ModalController);
   private readonly i18nService = inject(I18nService);
   protected readonly i18n = this.i18nService.translateAll(DOCUMENT_I18N_KEYS);
 
@@ -194,6 +195,13 @@ export class OfflineFoldersPage {
   protected readonly busy = computed(() => this.reading() !== undefined);
   protected readonly waitingForWifi = computed(() => this.pages.progress()?.waitingForWifi ?? false);
   protected readonly hasSaved = computed(() => this.rows().length > 0 || this.menuRows().some(r => r.saved));
+
+  /** the (i) button: what stays on the device after a restart or an update */
+  protected async showInfo(): Promise<void> {
+    const { OfflineInfoModal } = await import('./offline-info.modal');
+    const modal = await this.modalController.create({ component: OfflineInfoModal });
+    await modal.present();
+  }
 
   protected countLabel(row: OfflineMenuRow): string {
     return fill(this.i18n.offline_pages_count(), { pages: row.pages, images: row.images });

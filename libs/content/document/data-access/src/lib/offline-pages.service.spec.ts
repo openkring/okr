@@ -1,5 +1,5 @@
 import { Injector, runInInjectionContext, signal } from '@angular/core';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, firstValueFrom } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const holder = vi.hoisted(() => ({
@@ -25,6 +25,7 @@ vi.mock('@okr/shared-data-access', () => ({ FirestoreService: class FirestoreSer
 import { AUTH, ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { MenuItemModel } from '@okr/shared-models';
+import { OfflineDocs, offlineDocs$ } from '@okr/shared-util-core';
 
 import { OFFLINE_FILE_STORE, OfflineConnection } from './offline-file.store';
 import { OfflineFolderService } from './offline-folder.service';
@@ -69,6 +70,9 @@ class FakeStore {
 }
 
 type Doc = Record<string, unknown>;
+
+const DOCS_FILE = 'offline/bkg/u1/pages-docs.json';
+const savedDocs = (): Promise<OfflineDocs> => firstValueFrom(offlineDocs$);
 
 class FakeFirestore {
   public docs = new Map<string, Doc>();
@@ -194,6 +198,53 @@ describe('OfflinePagesService', () => {
     const again = await started();
     expect(Object.keys(again.index().menus)).toEqual(['trip']);
     expect([...holder.shown.keys()].sort()).toEqual([A, B, SHARED].sort());
+  });
+
+  it('saves the texts, and finds them after a restart without a connection', async () => {
+    firestore.docs.set('sections/s1_bkg', { okey: 's1_bkg', tenants: ['bkg'], type: 'article' });
+    await save(await started(), 'trip');
+    const keys = ['pages/one', 'pages/two', 'sections/acc', 'sections/inner', 'sections/s1', 'sections/s1_bkg'];
+    expect([...(await savedDocs()).keys()].sort()).toEqual(keys);
+
+    firestore.offline = true;
+    store.conn = 'none';
+    await started();
+    expect([...(await savedDocs()).keys()].sort()).toEqual(keys);
+    expect((await savedDocs()).get('pages/one')).toMatchObject({ sections: ['s1'] });
+  });
+
+  it('takes over changed and deleted texts on refresh, and keeps them when the server cannot be read', async () => {
+    const svc = await started();
+    await save(svc, 'trip');
+    firestore.docs.set('pages/one', { okey: 'one', tenants: ['bkg'], sections: [], title: 'neu' });
+    firestore.docs.delete('pages/two');
+    firestore.offline = true;
+    await svc.refresh();
+    expect((await savedDocs()).has('pages/two')).toBe(true);
+    firestore.offline = false;
+    await svc.refresh();
+    expect([...(await savedDocs()).entries()]).toEqual([['pages/one', expect.objectContaining({ title: 'neu' })]]);
+    expect(store.files.get(DOCS_FILE)).toContain('neu');
+  });
+
+  it('reads the texts of a menu that was saved before they had a file', async () => {
+    await save(await started(), 'trip');
+    store.files.delete(DOCS_FILE);
+    await started();
+    expect((await savedDocs()).has('pages/one')).toBe(true);
+    expect(store.files.has(DOCS_FILE)).toBe(true);
+  });
+
+  it('forgets the texts of a removed menu, and hides them after logout', async () => {
+    const svc = await started();
+    await save(svc, 'trip');
+    await save(svc, 'other');
+    await svc.unpin('trip');
+    expect([...(await savedDocs()).keys()]).toEqual(['pages/three']);
+    expect(store.files.get(DOCS_FILE)).not.toContain('pages/one');
+    auth.next(null);
+    await flush();
+    expect((await savedDocs()).size).toBe(0);
   });
 
   it('refuses when the device has too little space', async () => {

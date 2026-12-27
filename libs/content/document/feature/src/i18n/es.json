@@ -433,6 +433,56 @@
       "reading": "Leyendo las páginas …",
       "failed": "No se han podido leer las páginas. Comprueba tu conexión a internet e inténtalo de nuevo.",
       "hint": "Se guardan los textos y las fotos. Los mapas interactivos, los vídeos y los enlaces siguen necesitando internet."
+    },
+    "info": {
+      "title": "¿Qué se conserva?",
+      "button": "¿Qué se conserva después de reiniciar o actualizar?",
+      "intro": "Este resumen muestra qué datos se quedan en tu dispositivo cuando reinicias o actualizas la app.",
+      "col": {
+        "data": "Datos",
+        "kept": "Después de reiniciar o actualizar",
+        "removed": "Se elimina al"
+      },
+      "maps": {
+        "data": "Mapas sin conexión",
+        "kept": "Se conservan",
+        "removed": "Borrar la zona o la capa del mapa. Se conservan al cerrar sesión."
+      },
+      "folders": {
+        "data": "Carpetas guardadas con documentos y dibujos",
+        "kept": "Se conservan",
+        "removed": "Quitar la carpeta o cerrar sesión. La sincronización en línea también quita los documentos borrados o que ya no puedes ver."
+      },
+      "pages": {
+        "data": "Páginas guardadas con textos y fotos",
+        "kept": "Se conservan",
+        "removed": "Quitar las páginas o cerrar sesión"
+      },
+      "journal": {
+        "data": "Diario de viaje con entradas, fotos y aportaciones aún no enviadas",
+        "kept": "Se conserva",
+        "removed": "Borrar las entradas. Antes de actualizar, envía todo lo que esté pendiente."
+      },
+      "tracker": {
+        "data": "Rutas grabadas",
+        "kept": "Se conservan",
+        "removed": "Borrar la grabación"
+      },
+      "other": {
+        "data": "Otros datos que has abierto, por ejemplo listas, menú y perfil",
+        "kept": "Normalmente, pero sin garantía",
+        "removed": "Quedar poco espacio: primero se quita lo que llevas más tiempo sin abrir."
+      },
+      "login": {
+        "data": "Inicio de sesión, ajustes, puntuaciones, borradores de dibujos e historial del chat",
+        "kept": "Se conservan",
+        "removed": "Cerrar sesión, que termina tu acceso a la app y al chat."
+      },
+      "note": {
+        "delete": "Si borras la app, se pierden todos los datos del dispositivo. Instala siempre las actualizaciones sobre la app existente.",
+        "logout": "No cierres sesión durante el viaje: sin internet no puedes volver a entrar ni descargar nada.",
+        "thumbnails": "El dispositivo puede borrar en cualquier momento las pequeñas vistas previas de las fotos de rutas si falta espacio."
+      }
     }
   }
 }

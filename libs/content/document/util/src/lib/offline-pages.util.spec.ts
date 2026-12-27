@@ -4,8 +4,8 @@ import { MenuItemModel, SectionModel } from '@okr/shared-models';
 
 import {
   OFFLINE_PAGES_REFRESH_MS, OfflinePagesIndex, emptyOfflinePagesIndex, isOfflinePagesStale, menuItemPageKey, menuPageKeys, nestedSectionKeys,
-  offlineImageFile, offlineImagePaths, offlineImageSource, offlineMenuCandidates, offlineMenuSize, parseOfflinePagesIndex,
-  pendingOfflineImages, pruneOfflineImages,
+  offlineImageFile, offlineImagePaths, offlineImageSource, offlineMenuCandidates, offlineMenuSize, parseOfflinePageDocs, parseOfflinePagesIndex,
+  pendingOfflineImages, pruneOfflineImages, serializeOfflinePageDocs,
 } from './offline-pages.util';
 
 const item = (name: string, extra: Partial<MenuItemModel> = {}): MenuItemModel =>
@@ -112,5 +112,16 @@ describe('pages index', () => {
     const bad = { version: 1, menus: { x: { label: 'x' } }, images: { p: { file: '../index.json', bytes: 1 } } };
     expect(parseOfflinePagesIndex(JSON.stringify(bad))).toEqual(emptyOfflinePagesIndex());
     for (const text of [undefined, '', 'null', '{', '{"version":2}']) expect(parseOfflinePagesIndex(text)).toEqual(emptyOfflinePagesIndex());
+  });
+});
+
+describe('pages documents', () => {
+  it('survives a round trip', () => {
+    const docs = { trip: { 'pages/a': { name: 'A', sections: ['s'] }, 'sections/s': { type: 'article' } } };
+    expect(parseOfflinePageDocs(serializeOfflinePageDocs(docs))).toEqual(docs);
+  });
+  it('yields none for garbage, and drops a menu with unreadable documents', () => {
+    for (const text of [undefined, '', 'null', '{', '{"version":2,"menus":{}}', '{"version":1,"menus":[]}']) expect(parseOfflinePageDocs(text)).toEqual({});
+    expect(parseOfflinePageDocs('{"version":1,"menus":{"bad":{"pages/a":"x"},"ok":{"pages/b":{}}}}')).toEqual({ ok: { 'pages/b': {} } });
   });
 });
