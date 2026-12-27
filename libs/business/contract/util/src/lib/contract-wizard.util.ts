@@ -150,6 +150,12 @@ export function presetPeople(p: ContractPeopleDraft, currentUser: AvatarInfo | u
   return { ...p, contact, signers };
 }
 
+/** The people who can read the contract in the app because they are a party to it, for the notice before saving. */
+export function peopleWithAccess({ recipient, sender }: ContractPeopleDraft): AvatarInfo[] {
+  const people = [recipient, sender].filter((party): party is AvatarInfo => party?.modelType === 'person' && !!party.key);
+  return people.filter((person, i) => people.findIndex(({ key }) => key === person.key) === i);
+}
+
 /**
  * Who is proposed as sender: the organisation of the tenant. A tenant without one belongs to a person, who is proposed
  * to themself only: anybody else must choose.

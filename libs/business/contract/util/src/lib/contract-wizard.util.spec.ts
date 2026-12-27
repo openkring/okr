@@ -4,7 +4,7 @@ import type { AvatarInfo, ContractModel, Field, GeneratedInfo, TemplateModel, Te
 import type { ChainDoc } from './contract-generated.util';
 import {
   answersFor, areSameAnswers, canLeaveStep, changeAnswers, changeRecipient, changeStandard, firstStep, generateInput, hasChanged, hasUnsaved, historyAfterSave, isOffered, keepAnswers,
-  newVersionData, newVersionHints, offeredTemplates, openDetails, peopleChoicesOf, overlongAnswers, peopleFrom, presetName, presetPeople, presetSender, standardFrom, startAnswers, stepAfter, stepBefore, togglePerson, type TemplateAnswers, type WizardData, type WizardEntries,
+  newVersionData, newVersionHints, offeredTemplates, openDetails, peopleChoicesOf, overlongAnswers, peopleFrom, peopleWithAccess, presetName, presetPeople, presetSender, standardFrom, startAnswers, stepAfter, stepBefore, togglePerson, type TemplateAnswers, type WizardData, type WizardEntries,
 } from './contract-wizard.util';
 
 const avatar = (key: string, name1: string, name2: string, modelType: AvatarInfo['modelType']) =>
@@ -59,6 +59,18 @@ describe('presetPeople', () => {
   });
   it('presets nobody when nobody is known', () => {
     expect(presetPeople({ recipient: org }, undefined).signers).toEqual([]);
+  });
+});
+
+describe('peopleWithAccess', () => {
+  it('names the people who are a party, whichever side they are on, and nobody twice', () => {
+    expect(peopleWithAccess({ recipient: anna, sender: me })).toEqual([anna, me]);
+    expect(peopleWithAccess({ recipient: org, contact: anna, sender: me })).toEqual([me]);
+    expect(peopleWithAccess({ recipient: anna, sender: anna })).toEqual([anna]);
+  });
+  it('names nobody for organisations', () => {
+    expect(peopleWithAccess({ recipient: org, contact: anna, sender: own })).toEqual([]);
+    expect(peopleWithAccess({})).toEqual([]);
   });
 });
 

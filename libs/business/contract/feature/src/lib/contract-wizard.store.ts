@@ -8,7 +8,7 @@ import { ContractDocumentService, ContractGeneratorService } from '@okr/business
 import {
   answersFor, areSameAnswers, attemptFor, callWithRetry, canLeaveStep, changeAnswers, changeRecipient, changeStandard, CONTRACT_I18N_KEYS, CONTRACT_WIZARD_I18N_KEYS,
   ContractPeople, ContractStandardFields, ContractWizardI18n, firstStep, generateInput, GenerateInput, hasChanged, hasUnsaved, invalidPeople, isOffered, keepAnswers, lastGenerated, needsContract,
-  newVersionData, newVersionHints, offeredTemplates, openDetails, overlongAnswers, PeopleChoices, peopleChoicesOf, peopleFrom, presetSender, problemFieldLabels, requestDownload, SaveAttempt,
+  newVersionData, newVersionHints, offeredTemplates, openDetails, overlongAnswers, PeopleChoices, peopleChoicesOf, peopleFrom, peopleWithAccess, presetSender, problemFieldLabels, requestDownload, SaveAttempt,
   StandardChoices, standardFrom, startAnswers, stepAfter, stepBefore, TemplateAnswers, TemplateEntry, TemplateList, TemplateRead, togglePerson, versionBlock, WizardAnswers, WizardData,
   WizardProblem, wizardProblem, WizardStep,
 } from '@okr/business-contract-util';
@@ -290,10 +290,8 @@ export const ContractWizardStore = signalStore(
       state.missingAddress().length === 0 ? '' : fill(state.i18n.wizard_preview_missingAddress(), { names: state.missingAddress().join(', ') })),
     missingEmailText: computed(() =>
       state.missingEmail().length === 0 ? '' : fill(state.i18n.wizard_download_missingEmail(), { names: state.missingEmail().join(', ') })),
-    accessText: computed(() => {
-      const recipient = state.people().recipient;
-      return recipient?.modelType === 'person' ? fill(state.i18n.wizard_preview_access(), { name: getAvatarName(recipient) }) : '';
-    }),
+    accessText: computed(() =>
+      peopleWithAccess(state.people()).map((person) => fill(state.i18n.wizard_preview_access(), { name: getAvatarName(person) })).join(' ')),
   })),
 
   withMethods((store) => {
