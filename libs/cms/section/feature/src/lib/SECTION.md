@@ -216,6 +216,8 @@ A map section that may be changed is edited graphically too: `SectionEditModal` 
 
 Heavy sections (`cal`, `chart`, `slider`, `orgchart`) use Angular `@defer` to lazy-load on viewport or idle. Sections that do not match any known type fall back to `MissingSectionComponent`.
 
+Links in the texts of a section (`/private/…`, `/public/…`, `/journal`; `isAppRouteHref`) are opened through the router by the dispatcher (`followTextLink`, `text-link.ts`), so the app is not loaded anew. Website paths, web links, new tabs and downloads are left to the browser.
+
 ## State (SectionStore)
 
 The `SectionStore` (NgRx Signal Store, `providedIn: 'root'`) holds:

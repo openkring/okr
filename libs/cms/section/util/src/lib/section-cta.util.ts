@@ -25,3 +25,11 @@ export function validCtas(ctas: SectionCta[] | undefined, max: number): SectionC
     .slice(0, max)
     .map((c) => ({ ...c, label: c.label.trim(), url: c.url.trim() }));
 }
+
+/**
+ * True for a link in a section's text that leads to a page of the app (`/private/…`, `/public/…`, `/journal`). Only these
+ * are opened through the router: other site paths («/impressum», «/kurs-erwachsene», «/assets/…») belong to the website.
+ */
+export function isAppRouteHref(href: string | null | undefined): boolean {
+  return /^\/(?:(?:private|public)\/[^/\\]|journal(?:[/?#]|$))/.test(href ?? '');
+}

@@ -1,10 +1,13 @@
 import { Component, computed, inject, input, viewChild } from '@angular/core';
+import { Router } from '@angular/router';
 import { IonItem, IonLabel } from '@ionic/angular';
 
 import { RoleName, SectionModel, UserModel } from '@okr/shared-models';
 import { ButtonCopyI18n, DeferError, IMAGE_PRIORITY, ImagePriority, Spinner } from '@okr/shared-ui';
+import { AppNavigationService } from '@okr/shared-util-angular';
 import { hasRole } from '@okr/shared-util-core';
 
+import { followTextLink } from './text-link';
 import { AccordionSectionComponent } from './accordion-section';
 import { AlbumSectionComponent } from './album-section';
 import { ArticleSectionComponent } from './article-section';
@@ -64,6 +67,8 @@ import { SectionStore } from './section.store';
 @Component({
   selector: 'okr-section-dispatcher',
   standalone: true,
+  // links in the texts of all section types (article, table, chart intro …) open through the router
+  host: { '(click)': 'onClick($event)' },
   providers: [
     SectionStore,
     // the first image of the page's first section loads first (see ImagePriority)
@@ -457,6 +462,8 @@ import { SectionStore } from './section.store';
 })
 export class SectionDispatcher {
   private readonly store = inject(SectionStore);
+  private readonly router = inject(Router);
+  private readonly appNavigationService = inject(AppNavigationService);
 
   // inputs
   public section = input.required<SectionModel>();
@@ -482,6 +489,10 @@ export class SectionDispatcher {
   // derived
   protected readonly buttonCopyI18n = computed(() => ({ copy_conf: this.store.i18n.copy_conf() } as ButtonCopyI18n));
   protected readonly roleNeeded = computed(() => this.section()?.roleNeeded as RoleName);
+
+  protected onClick(event: MouseEvent): void {
+    followTextLink(this.router, this.appNavigationService, event);
+  }
 
   protected hasRole(role: RoleName): boolean {
     return hasRole(role, this.currentUser());
