@@ -3,6 +3,8 @@ import {
   Slot, ViewPosition,
 } from '@okr/shared-models';
 
+import { DEFAULT_BUTTON_ICON_SIZE } from './section-limits';
+
 /**
  * The simple settings of an «Aktions-Button» in the button editor: a look (preset), a size and where the icon stands. Each one writes
  * the fields a button has always stored (`ButtonStyle`, `IconConfig`), so readers and older apps draw it as before. A button whose
@@ -31,7 +33,6 @@ export const DOWNLOAD_BUTTON_TEXT = '<p>Klicke auf das pdf Icon, um die Datei he
 /** the label the default becomes when the file uploaded into a new button is no PDF */
 export const FILE_DOWNLOAD_BUTTON_LABEL = 'Datei herunterladen';
 const PDF_ICON = 'filetypes:pdf';
-const ICON_SIZE = 24;
 
 /** height of a button with a label; width follows the label ('auto') */
 const HEIGHTS: Record<ButtonSize, string> = { s: '36', m: '44', l: '56', xl: '68' };
@@ -197,7 +198,7 @@ export function downloadButtonConfig(): ButtonConfig {
   const style = applyButtonSize({ ...BUTTON_STYLE_SHAPE, ...LOOKS.link, label: '' }, 'l');
   return {
     style,
-    icon: { name: PDF_ICON, size: ICON_SIZE, slot: 'start' },
+    icon: { name: PDF_ICON, size: DEFAULT_BUTTON_ICON_SIZE, slot: 'start' },
     action: { type: ButtonAction.Download, url: '', altText: '' },
   } as ButtonConfig;
 }

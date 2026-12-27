@@ -181,6 +181,7 @@ describe('download button (the default of a new button)', () => {
     expect(buttonSizeOf(fresh.style)).toBe('l');
     expect(iconPlacementOf(fresh.icon)).toBe('start');
     expect(fresh.icon.name).toBe('filetypes:pdf');
+    expect(fresh.icon.size).toBe(40);
     expect(fresh.style.label).toBe('');
     expect(fresh.action).toEqual({ type: ButtonAction.Download, url: '', altText: '' });
   });

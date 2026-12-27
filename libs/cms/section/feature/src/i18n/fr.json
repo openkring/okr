@@ -1125,8 +1125,8 @@
     "subtitle": "Choisir une icône et son apparence",
     "size": {
       "label": "Taille",
-      "placeholder": "20",
-      "helper": "Taille de l'icône en pixels. Si aucune n'est indiquée, 20 est utilisé."
+      "placeholder": "40",
+      "helper": "Taille de l'icône en pixels. Si aucune n'est indiquée, 40 est utilisé."
     },
     "slot": {
       "label": "Slot",
