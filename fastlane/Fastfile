@@ -48,6 +48,7 @@ platform :android do
     package = package_name(app)
     version_code = next_version_code(package)
     ota = ota_channel_kind(options)
+    refuse_reused_version!(app, 'android', ota, options)
     UI.message("#{app} (#{package}) → versionCode #{version_code}, OTA channel #{ota_channel('android', ota, version_code)}")
     load_sentry_env!(app)
     reuse_web = reuse_web?(options)
@@ -163,8 +164,9 @@ platform :ios do
     bundle_id = package_name(app)
     # CFBundleVersion = latest TestFlight build + 1 (spec 1.10 §7); none yet → 1.
     build_number = latest_testflight_build_number(app_identifier: bundle_id, api_key_path: ASC_API_KEY, initial_build_number: 0) + 1
-    version = JSON.parse(File.read(File.join(ROOT, 'package.json')))['version']
+    version = app_version
     ota = ota_channel_kind(options)
+    refuse_reused_version!(app, 'ios', ota, options)
     UI.message("#{app} (#{bundle_id}) → #{version} (#{build_number}), OTA channel #{ota_channel('ios', ota, build_number)}")
     load_sentry_env!(app)
     reuse_web = reuse_web?(options)
@@ -486,6 +488,16 @@ def newest_native_build(app, platform, kind)
     .map { |f| JSON.parse(File.read(f)) }
     .select { |r| r['channel'] == ota_channel(platform, kind, r['code']) }
     .max_by { |r| r['code'] }
+end
+
+# One version = one store build. Testers see only major.minor.patch in the app, so two builds of one
+# version cannot be told apart (Kring 7.73.2 went out as builds 13 to 16). Staging builds are exempt.
+def refuse_reused_version!(app, platform, kind, options)
+  return if kind != 'production' || options[:same_version].to_s == 'true'
+  newest = newest_native_build(app, platform, kind)
+  return unless newest && newest['webVersion'] == app_version
+  UI.user_error!("#{app} #{platform} #{app_version} is already in the store as build #{newest['code']}. " \
+                 "Cut a new version first (pnpm release #{app} patch --native), or pass same_version:true to upload it again")
 end
 
 # A staging binary listens on the staging channel; on a public track it would get test bundles.
