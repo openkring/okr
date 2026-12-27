@@ -197,6 +197,8 @@ export const AOC_STATUS_SERVICES: readonly StatusService[] = [
   linkOnly('geoimpact', 'geoimpact', '', ['energy']),
   linkOnly('nasaGibs', 'NASA GIBS', '', ['journal']),
   linkOnly('protomaps', 'Protomaps', '', ['journal']),
+  // Embedded webcam and route map of the ship (bkg Schiffscockpit). No status page: status.panomax.com is a catch-all of the webcam app (checked 2026-12-27).
+  linkOnly('panomax', 'Panomax (Webcam)', '', ['journal']),
 ];
 
 type IsEnabled = (block: string) => boolean;

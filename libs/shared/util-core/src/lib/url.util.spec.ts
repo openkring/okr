@@ -54,6 +54,8 @@ describe('url.util', () => {
         .toBe('https://player.vimeo.com/video/12345');
       expect(getSafeEmbedUrl('https://www.openstreetmap.org/export/embed.html'))
         .toBe('https://www.openstreetmap.org/export/embed.html');
+      expect(getSafeEmbedUrl('https://hlkf.panomax.com/hanseatic-inspiration?shipMap=1&cu=de-DE'))
+        .toBe('https://hlkf.panomax.com/hanseatic-inspiration?shipMap=1&cu=de-DE');
     });
 
     it('preserves query parameters', () => {

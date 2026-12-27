@@ -11,6 +11,7 @@ export const ALLOWED_EMBED_HOSTS: readonly string[] = [
   'www.openstreetmap.org', 'openstreetmap.org',
   'live.andermatt-sedrun-disentis.ch', // sc7 Ski Dashboard
   'www.siscontrol.ch', // sc7 Loipenbericht (SisControl map + trail report)
+  'hlkf.panomax.com', // bkg Schiffscockpit (webcam and route map of the HANSEATIC inspiration)
 ];
 
 /**
