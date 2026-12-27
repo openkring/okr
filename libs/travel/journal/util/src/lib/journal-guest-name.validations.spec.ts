@@ -10,6 +10,12 @@ describe('journalGuestNameSuite', () => {
     expect(journalGuestNameSuite(valid).isValid()).toBe(true);
   });
 
+  it('refuses an empty, malformed or too long email', () => {
+    for (const email of ['', 'anna', 'anna@example', 'an na@example.ch', `${'x'.repeat(100)}@example.ch`]) {
+      expect(journalGuestNameSuite({ ...valid, email }).hasErrors('email')).toBe(true);
+    }
+  });
+
   it('refuses an empty first or last name', () => {
     expect(journalGuestNameSuite({ ...valid, firstName: '' }).hasErrors('firstName')).toBe(true);
     expect(journalGuestNameSuite({ ...valid, lastName: '' }).hasErrors('lastName')).toBe(true);

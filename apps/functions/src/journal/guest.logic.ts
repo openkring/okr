@@ -18,7 +18,7 @@ import { GuestMarks, isGuestMarks } from './guest-mark.logic';
  */
 
 /** `like`/`unlike` and a `comment` without `parentKey` are the footprint-level actions of clients older than 1.154 phase 4 (decision 10). */
-export type GuestAction = 'view' | 'page' | 'icebergs' | 'comment' | 'deleteComment' | 'react' | 'unreact' | 'like' | 'unlike' | 'settings' | 'mute' | 'unmute' | 'visit' | 'open';
+export type GuestAction = 'view' | 'page' | 'icebergs' | 'comment' | 'deleteComment' | 'react' | 'unreact' | 'like' | 'unlike' | 'settings' | 'mute' | 'unmute' | 'leave' | 'invite' | 'visit' | 'open';
 export type GuestChannel = 'email' | 'none';
 
 export interface GuestRequest {
@@ -36,7 +36,7 @@ export interface GuestRequest {
   marks?: GuestMarks; // of `visit`: the content marks of `view`, sent back (1.243)
 }
 
-const ACTIONS: GuestAction[] = ['view', 'page', 'icebergs', 'comment', 'deleteComment', 'react', 'unreact', 'like', 'unlike', 'settings', 'mute', 'unmute', 'visit', 'open'];
+const ACTIONS: GuestAction[] = ['view', 'page', 'icebergs', 'comment', 'deleteComment', 'react', 'unreact', 'like', 'unlike', 'settings', 'mute', 'unmute', 'leave', 'invite', 'visit', 'open'];
 /** Longer than any single emoji (the longest ZWJ sequences have ~14 UTF-16 units): the segmenter never sees a long string. */
 const EMOJI_MAX = 32;
 /** `Intl.Segmenter` (Node 16+, the functions run on Node 22); the shared tsconfig's `lib: es2020` does not declare it. */
@@ -261,6 +261,11 @@ export function applyInvite(
   const result = applyManage(links, 'create', personKey, nowIso, newCode);
   const end = result.link?.expiresAt;
   return end && Date.parse(end) <= Date.parse(nowIso) ? applyManage(result.links, 'expiry', personKey, nowIso, newCode, null) : result;
+}
+
+/** The links after a guest signed off with this code: that link is blocked as by an author, who can let the guest in again. */
+export function applyLeave(links: JournalGuestLink[], code: string, nowIso: string): JournalGuestLink[] {
+  return links.map((l) => (l.linkCode === code && !l.revokedAt ? { ...l, revokedAt: nowIso } : l));
 }
 
 /** The guest's own delivery choice as `PersonModel.newsDelivery` (spec §8.1). */

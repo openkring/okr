@@ -6,6 +6,10 @@ import { isGuestEmailShape } from './guest.logic';
 /** Invitations one author may send per day, across all journals (spec 1.232 §5.7): a guard against a loop or a typo storm, not a quota. */
 export const INVITES_PER_AUTHOR_PER_DAY = 20;
 
+/** Invitations one guest may send per day in a journal, and all its guests together: anybody with a link can send them. */
+export const INVITES_PER_GUEST_PER_DAY = 5;
+export const GUEST_INVITES_PER_JOURNAL_PER_DAY = 20;
+
 /** Trimmed, lower-cased email, or undefined when it does not look like one. */
 export function normalizeEmail(raw: string): string | undefined {
   const email = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
@@ -49,6 +53,16 @@ export function isReleasedGuest(person: Record<string, unknown> | undefined, ten
 export function inviteName(raw: unknown): string | undefined {
   const name = typeof raw === 'string' ? raw.trim() : '';
   return name.length >= 1 && name.length <= SHORT_NAME_LENGTH ? name : undefined;
+}
+
+/** The checked fields of an invitation, `typed` being the email as it was typed; undefined when one is missing or malformed. */
+export function parseInvite(data: unknown): { typed: string; email: string; firstName: string; lastName: string } | undefined {
+  const d = (typeof data === 'object' && data !== null ? data : {}) as Record<string, unknown>;
+  const typed = typeof d['email'] === 'string' ? d['email'].trim() : '';
+  const email = normalizeEmail(typed);
+  const firstName = inviteName(d['firstName']);
+  const lastName = inviteName(d['lastName']);
+  return email && firstName && lastName ? { typed, email, firstName, lastName } : undefined;
 }
 
 /**

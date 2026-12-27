@@ -3,7 +3,7 @@ import { JournalChange } from '@okr/shared-models';
 import { formatHlc, reactionKey } from '@okr/travel-journal-util';
 
 import {
-  applyInvite, applyManage, avatarPathOf, guestPortraitAllowed, clipReadUrl, deliveryFor, feedbackIndex, feedbackTarget, GUEST_ROUTE_MAX_POINTS, GuestRequestError, GuestSection, guestReactionWrite, guestRoute,
+  applyInvite, applyLeave, applyManage, avatarPathOf, guestPortraitAllowed, clipReadUrl, deliveryFor, feedbackIndex, feedbackTarget, GUEST_ROUTE_MAX_POINTS, GuestRequestError, GuestSection, guestReactionWrite, guestRoute,
   guestPlanOf, guestSectionFeedback, guestSectionsOf, guestTrackOf, guestVideoClips, isGuestVisibleSection, publishedGuestFootprints, wantsRoute, isOneEmoji, mayDeleteComment, memberName, parseGuestRequest, parseGuestEmail, peopleKeys,
 } from './guest.logic';
 
@@ -757,5 +757,22 @@ describe('guestPlanOf (1.234)', () => {
   it('a stored plan that is not a list sends nothing', () => {
     expect(guestPlanOf(undefined, [])).toEqual([]);
     expect(guestPlanOf('x', [])).toEqual([]);
+  });
+});
+
+describe('applyLeave', () => {
+  const now = '2027-01-05T00:00:00Z';
+  it('blocks only the link of this code', () => {
+    const anna = { personKey: 'anna', linkCode: 'a', mutedAt: '2027-01-01T00:00:00Z' };
+    const ben = { personKey: 'ben', linkCode: 'b' };
+    expect(applyLeave([anna, ben], 'a', now)).toEqual([{ ...anna, revokedAt: now }, ben]);
+  });
+  it('keeps the time of a link that was blocked before', () => {
+    const blocked = { personKey: 'anna', linkCode: 'a', revokedAt: '2027-01-02T00:00:00Z' };
+    expect(applyLeave([blocked], 'a', now)).toEqual([blocked]);
+  });
+  it('an author can let the guest in again', () => {
+    const left = applyLeave([{ personKey: 'anna', linkCode: 'a' }], 'a', now);
+    expect(applyManage(left, 'restore', 'anna', now, () => 'x').link).toEqual({ personKey: 'anna', linkCode: 'a' });
   });
 });

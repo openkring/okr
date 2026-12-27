@@ -18,12 +18,12 @@ import { avatarDocIds } from '../vcard/record';
 import { createFirestoreDeps } from '../workflow/firestore-deps';
 import { windowExpiry } from '../video/video-sign.util';
 import {
-  applyInvite, applyManage, avatarPathOf, clipReadUrl, guestPortraitAllowed, deliveryFor, feedbackIndex, FeedbackKind, feedbackTarget, guestPlanOf, GuestSection, guestReactionWrite, guestRoute, guestSectionFeedback, guestSectionsOf,
+  applyInvite, applyLeave, applyManage, avatarPathOf, clipReadUrl, guestPortraitAllowed, deliveryFor, feedbackIndex, FeedbackKind, feedbackTarget, guestPlanOf, GuestSection, guestReactionWrite, guestRoute, guestSectionFeedback, guestSectionsOf,
   footprintContent, GuestTrack, guestTrackOf, guestVideoClips, publishedGuestFootprints, wantsRoute, GuestRequest, GuestRequestError, mayDeleteComment, memberName, newLinkCode, parseGuestRequest, parseGuestEmail, peopleKeys,
 } from './guest.logic';
 import { isJournalKey } from './apply-journal-change.logic';
 import { createGuestPerson, discardGuestPerson, findGuestPerson, findLinkedGuest, queueInviteMail, releaseGuestPerson } from './guest-invite';
-import { INVITES_PER_AUTHOR_PER_DAY, inviteName, isLivePerson, isReleasedGuest, normalizeEmail } from './guest-invite.logic';
+import { GUEST_INVITES_PER_JOURNAL_PER_DAY, INVITES_PER_AUTHOR_PER_DAY, INVITES_PER_GUEST_PER_DAY, isLivePerson, isReleasedGuest, parseInvite } from './guest-invite.logic';
 import { mayReuseByEmail } from '../calendar/invite-guest.logic';
 import { checkRateLimit } from '../publicApi/rateLimit';
 import { clientIpOf } from '../security/geo';
@@ -271,10 +271,83 @@ async function guestView(db: Firestore, jk: string, ctx: GuestContext): Promise<
 }
 
 /**
+ * Gives a live person of the tenant a link that works (`applyInvite`), a new one with the end date `expiresAt` if given;
+ * undefined for any other person. The person is read with the links: a `release` still running after a removal may have
+ * archived it just now.
+ */
+function linkGuest(db: Firestore, journalKey: string, tenantId: string, guestKey: string, expiresAt?: string): Promise<JournalGuestLink | undefined> {
+  const ref = privateDoc(db, journalKey, JournalGuestLinksDoc);
+  return db.runTransaction(async (tx) => {
+    const [linksSnap, personSnap] = await tx.getAll(ref, db.collection(PersonCollection).doc(guestKey));
+    if (!isLivePerson(personSnap.data(), tenantId)) return undefined;
+    const now = new Date().toISOString();
+    const newCode = () => newLinkCode(() => randomBytes(16).toString('hex'));
+    let result = applyInvite(linksOf(linksSnap.data()), guestKey, now, newCode);
+    if (expiresAt) result = applyManage(result.links, 'expiry', guestKey, now, newCode, expiresAt);
+    tx.set(ref, { links: result.links, tenants: [tenantId] }, { merge: true });
+    return result.link;
+  });
+}
+
+/** Makes a small guest person and its link. */
+async function linkNewGuest(
+  db: Firestore, journalKey: string, tenantId: string, invite: { email: string; firstName: string; lastName: string }, expiresAt?: string,
+): Promise<JournalGuestLink> {
+  const guestKey = await createGuestPerson(db, invite.firstName, invite.lastName, invite.email, tenantId);
+  let link: JournalGuestLink | undefined;
+  try {
+    link = await linkGuest(db, journalKey, tenantId, guestKey, expiresAt);
+  } finally {
+    // a person made here without a link would never be released: archive it again
+    if (!link) await discardGuestPerson(db, journalKey, guestKey, tenantId);
+  }
+  if (!link) throw new HttpsError('internal', 'no link');
+  return link;
+}
+
+/**
+ * A guest invites another person by email and name (1.243). Anybody with a link can call this, so it gives less than an
+ * author's invite: few per day, for each guest and for the journal (fails closed: it sends mail); a known person of the
+ * tenant is never reused; the new link ends when the inviting guest's does; the link goes out by mail only. A guest of
+ * this journal with that email gets the link once more, but one who is blocked, has left or whose link ran out is
+ * refused: only an author lets them in again.
+ */
+async function inviteByGuest(db: Firestore, journalKey: string, ctx: GuestContext, data: unknown): Promise<void> {
+  const invite = parseInvite(data);
+  if (!invite) throw new HttpsError('invalid-argument', 'invite');
+  const tenantId = ctx.tenants[0] ?? '';
+  if (!tenantId) throw new HttpsError('failed-precondition', 'tenant');
+  const day = { windowMs: 86_400_000, failClosed: true };
+  for (const [bucket, key, limit] of [
+    ['journalGuestInvite', `${journalKey}_${ctx.link.personKey}`, INVITES_PER_GUEST_PER_DAY],
+    ['journalGuestInvites', journalKey, GUEST_INVITES_PER_JOURNAL_PER_DAY],
+  ] as const) {
+    const result = await checkRateLimit(bucket, key, { ...day, limit });
+    if (!result.allowed) throw new HttpsError('resource-exhausted', result.unavailable ? 'invite-unavailable' : 'invite-limit');
+  }
+  const linked = await findLinkedGuest(db, journalKey, invite.typed, tenantId);
+  let link: JournalGuestLink | undefined;
+  if (linked) {
+    const now = new Date().toISOString();
+    link = linksOf((await privateDoc(db, journalKey, JournalGuestLinksDoc).get()).data())
+      .find((l) => l.personKey === linked && guestLinkState(l, now) === 'ok');
+    if (!link) throw new HttpsError('failed-precondition', 'invite-refused');
+  } else {
+    link = await linkNewGuest(db, journalKey, tenantId, invite, ctx.link.expiresAt);
+  }
+  const { appUrl } = await tenantLinks(tenantId);
+  await queueInviteMail(db, {
+    journalKey, tenantId, to: invite.email, link: `${appUrl}/g/${journalKey}/${link.linkCode}`,
+    journalTitle: String(ctx.journal['title'] ?? ''), authorName: ctx.name,
+  });
+  logger.info(`journalGuest: a guest invited another one to ${journalKey}`);
+}
+
+/**
  * Everything a guest does (spec 1.113 §7, plans 7, 8): no account, the link code is the credential. Actions:
  * view, comment (on a section or image; without `parentKey` an old footprint comment), deleteComment (own only), react and
  * unreact (an emoji on a section or image), like and unlike (old footprint likes, decision 10), settings (delivery channel),
- * mute, unmute, visit and open (who opened the journal and which footprint, for the authors; spec 1.242; `visit` takes the
+ * mute, unmute, leave (the guest ends their own link), invite (another person gets a link by email, `inviteByGuest`), visit and open (who opened the journal and which footprint, for the authors; spec 1.242; `visit` takes the
  * content marks of `view` and answers which footprints are new or changed, spec 1.243), page (an internal page of the
  * journal's list `guestPageUrls`, spec 1.243; `view` also carries the footer, the titles of these pages and whether there is an album). A comment or reaction is refused unless its parent is in a published footprint of this journal with its
  * switch on (decision 5). App Check enforced.
@@ -356,6 +429,17 @@ export const journalGuest = onSecureCall('journalGuest',
         logger.info(`journalGuest: ${req.action} in ${req.journalKey}`);
         return { ok: true };
       }
+      case 'leave': {
+        const ref = privateDoc(db, req.journalKey, JournalGuestLinksDoc);
+        await db.runTransaction(async (tx) => {
+          tx.set(ref, { links: applyLeave(linksOf((await tx.get(ref)).data()), req.code, new Date().toISOString()) }, { merge: true });
+        });
+        logger.info(`journalGuest: a guest left ${req.journalKey}`);
+        return { ok: true };
+      }
+      case 'invite':
+        await inviteByGuest(db, req.journalKey, ctx, request.data);
+        return { ok: true };
       case 'visit':
       case 'open': {
         if (req.action === 'open') await requirePublished(db, req.journalKey, req.footprintKey as string);
@@ -487,11 +571,9 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
     }
     if (action === 'invite') {
       // a guest named by email alone (spec 1.232 §5.7): checked and counted before anything is read or written
-      const typed = typeof d['email'] === 'string' ? d['email'].trim() : '';
-      const email = normalizeEmail(typed);
-      const firstName = inviteName(d['firstName']);
-      const lastName = inviteName(d['lastName']);
-      if (!email || !firstName || !lastName) throw new HttpsError('invalid-argument', 'invite');
+      const invite = parseInvite(d);
+      if (!invite) throw new HttpsError('invalid-argument', 'invite');
+      const { typed, email } = invite;
       // per author (uid) across all journals; Firestore-backed fixed 24 h window, so a cold start cannot reset it.
       // Fails closed: this sends mail, so an unreachable datastore must not lift the limit.
       const limit = await checkRateLimit('journalInvite', caller.uid, { limit: INVITES_PER_AUTHOR_PER_DAY, windowMs: 86_400_000, failClosed: true });
@@ -505,25 +587,8 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
       // the lookup gets the typed spelling too: a stored address may be mixed-case
       const known = linked ?? (mayReuseByEmail(roles) ? await findGuestPerson(db, typed, caller.tenantId) : undefined);
       if (known && !linked) await storeEmailIfMissing(db, caller.tenantId, known, email);
-      // the person is read with the links: a `release` still running after a removal may have archived it just now
-      const linkGuest = (guestKey: string) => db.runTransaction(async (tx) => {
-        const [linksSnap, personSnap] = await tx.getAll(ref, db.collection(PersonCollection).doc(guestKey));
-        if (!isLivePerson(personSnap.data(), caller.tenantId)) return undefined;
-        const result = applyInvite(linksOf(linksSnap.data()), guestKey, new Date().toISOString(), () => newLinkCode(() => randomBytes(16).toString('hex')));
-        tx.set(ref, { links: result.links, tenants: [caller.tenantId] }, { merge: true });
-        return result.link;
-      });
-      let link = known ? await linkGuest(known) : undefined;
-      if (!link) {
-        const guestKey = await createGuestPerson(db, firstName, lastName, email, caller.tenantId);
-        try {
-          link = await linkGuest(guestKey);
-        } finally {
-          // a person made here without a link would never be released: archive it again
-          if (!link) await discardGuestPerson(db, caller.journalKey, guestKey, caller.tenantId);
-        }
-      }
-      if (!link) throw new HttpsError('internal', 'no link');
+      const link = (known ? await linkGuest(db, caller.journalKey, caller.tenantId, known) : undefined)
+        ?? await linkNewGuest(db, caller.journalKey, caller.tenantId, invite);
       const journal = (await db.collection(JournalCollection).doc(caller.journalKey).get()).data() ?? {};
       const author = (await db.collection(PersonCollection).doc(caller.personKey).get()).data();
       await queueInviteMail(db, {
