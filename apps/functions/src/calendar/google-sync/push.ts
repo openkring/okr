@@ -40,7 +40,7 @@ export interface PushDeps {
     patchEvent: typeof gcal.patchEvent;
     deleteEvent: typeof gcal.deleteEvent;
   };
-  /** Origin of the tenant's app, '' when it has none. */
+  /** Origin of the tenant's app. Throws when it cannot be told: an '' would change every hash. */
   appUrl(tenantId: string): Promise<string>;
   notify(req: NotifyRequest): Promise<unknown>;
 }
@@ -57,7 +57,7 @@ export const realPushDeps: PushDeps = {
     patchEvent: (token, calendarId, ev) => gcal.patchEvent(token, calendarId, ev),
     deleteEvent: (token, calendarId, eventId) => gcal.deleteEvent(token, calendarId, eventId),
   },
-  appUrl: tenantId => appBaseUrl(tenantId).catch(() => ''),
+  appUrl: tenantId => appBaseUrl(tenantId),
   notify: req => notifyPersons(req),
 };
 
@@ -67,7 +67,10 @@ class CalendarGoneError extends Error {}
 class SyncGoneError extends Error {}
 
 /** The events in a member's view; a job passes one that shares the tenant's load between members. */
-type LoadEvents = (ctx: SyncContext) => Promise<CalEventModel[]>;
+type LoadEvents = ((ctx: SyncContext) => Promise<CalEventModel[]>) & {
+  /** When a shared load started at the earliest; without it the events are loaded by the run itself. */
+  since?: number;
+};
 
 /** One run over one member's calendar. */
 interface Run {
@@ -149,14 +152,14 @@ async function writeEvent(run: Run, event: CalEventModel, comments: CommentModel
   return true;
 }
 
+/**
+ * Removals first, so that no refused write keeps a cancelled event in Google. An event Google rejects (400) is
+ * skipped and reported at the end; everything else (auth, rate limit, 5xx) stops the run at once.
+ */
 async function writeView(run: Run): Promise<{ written: number; removed: number }> {
   const events = await run.loadEvents(run.ctx);
   const comments = await loadComments(run.tenantId, events.map(e => e.okey));
   const hashes = await store.readHashes(run.syncId);
-  let written = 0;
-  for (const event of events) {
-    if (await writeEvent(run, event, comments.get(event.okey) ?? [], hashes.get(event.okey))) written++;
-  }
   const inView = new Set(events.map(e => e.okey));
   let removed = 0;
   for (const key of hashes.keys()) {
@@ -164,6 +167,18 @@ async function writeView(run: Run): Promise<{ written: number; removed: number }
     await removeEvent(run, key);
     removed++;
   }
+  let written = 0;
+  let rejected: Error | undefined;
+  for (const event of events) {
+    try {
+      if (await writeEvent(run, event, comments.get(event.okey) ?? [], hashes.get(event.okey))) written++;
+    } catch (err) {
+      if (!(err instanceof gcal.GcalError && err.status === 400)) throw err;
+      logger.warn('calendarSync: event rejected', { syncId: run.syncId, caleventKey: event.okey });
+      rejected = err;
+    }
+  }
+  if (rejected) throw rejected;
   return { written, removed };
 }
 
@@ -235,6 +250,8 @@ async function fullRun(syncId: string, deps: PushDeps, loadEvents?: LoadEvents):
     const sync = await store.readSync(syncId);
     if (!sync || sync.state === 'revoked') return { written: 0, removed: 0 };
     const [tenantId] = sync.tenants;
+    // before anything is loaded: a change marked after this may be missing from what the run writes
+    const loadedAt = loadEvents?.since ?? deps.now();
 
     const counts = await guarded(syncId, tenantId, sync.personKey, deps, async () => {
       const calendarId = await store.readCalendarId(syncId);
@@ -248,6 +265,7 @@ async function fullRun(syncId: string, deps: PushDeps, loadEvents?: LoadEvents):
         result = await writeAll(run);
       }
       await store.updateSync(syncId, { state: 'active', error: '', syncedAt: syncedAt(deps) });
+      await store.clearPending(syncId, loadedAt);
       return result;
     });
     return counts ?? { written: 0, removed: 0 };

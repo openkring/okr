@@ -82,6 +82,7 @@ type Busy = '' | 'connecting' | 'syncing' | 'leaving';
           }
 
           @if (view() === 'revoked') {
+            <p class="hint">{{ i18n.revoked_hint() }}</p>
             @if (native) {
               <p class="hint">{{ i18n.native_hint() }}</p>
             } @else {

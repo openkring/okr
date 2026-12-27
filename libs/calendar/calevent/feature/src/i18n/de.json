@@ -906,6 +906,7 @@
       "error": "Der letzte Abgleich hat nicht geklappt",
       "revoked": "Google hat den Zugriff beendet"
     },
+    "revokedHint": "Lösche nach dem neuen Verbinden den alten Kalender, dessen Name mit «Kring» beginnt, in deinem Google Kalender.",
     "syncNow": "Jetzt abgleichen",
     "syncing": "Die Termine werden abgeglichen. Das kann ein paar Minuten dauern.",
     "synced": "Der Abgleich ist fertig.",
@@ -918,11 +919,11 @@
     "apple": {
       "title": "Apple Kalender",
       "account": "Füge auf deinem iPhone oder Mac in den Einstellungen dein Google-Konto als Kalender-Account hinzu.",
-      "select": "Öffne danach calendar.google.com/calendar/syncselect, wähle den Kalender «Kring» aus und speichere."
+      "select": "Öffne danach calendar.google.com/calendar/syncselect, wähle den Kalender aus, dessen Name mit «Kring» beginnt, und speichere."
     },
     "outlook": {
       "title": "Outlook",
-      "text": "Füge in der Outlook-App oder im neuen Outlook dein Google-Konto hinzu. Der Kalender «Kring» erscheint dann bei deinen Kalendern."
+      "text": "Füge in der Outlook-App oder im neuen Outlook dein Google-Konto hinzu. Der Kalender, dessen Name mit «Kring» beginnt, erscheint dann bei deinen Kalendern."
     }
   }
 }

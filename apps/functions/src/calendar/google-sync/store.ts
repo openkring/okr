@@ -2,8 +2,9 @@
 //
 // What one calendar sync keeps in Firestore (spec 1.244): the member's `calendar-syncs` doc, the
 // sealed refresh token, and `_calendarSyncState/{syncId}` { calendarId } with one `events/{caleventKey}`
-// { hash } per event written to Google, plus `lastFullRunAt` (the jobs' order). Token and state are keyed by the syncId alone, so they can be
-// removed when the `calendar-syncs` doc is already gone.
+// { hash } per event written to Google, plus `lastFullRunAt` (the jobs' order) and
+// `pending` (when a change was last skipped because the sync was busy; 0 = none). Token and state are keyed by the
+// syncId alone, so they can be removed when the `calendar-syncs` doc is already gone.
 //
 // Whoever writes to a member's Google calendar or forgets its state does so under `withSyncLock`: the
 // lease (`lockedUntil`, `lockOwner`) and the time of the last Google write (`lastWriteAt`) sit on the
@@ -114,7 +115,13 @@ export async function deleteState(syncId: string): Promise<void> {
     const state = (await tx.get(stateRef(syncId))).data();
     const lockOwner = state?.['lockOwner'] as string | undefined;
     const lastFullRunAt = state?.['lastFullRunAt'] as number | undefined;
-    if (lockOwner) tx.set(stateRef(syncId), { lockOwner, lockedUntil: state?.['lockedUntil'] ?? 0, ...(lastFullRunAt ? { lastFullRunAt } : {}) });
+    const pending = state?.['pending'] as number | undefined;
+    if (lockOwner) {
+      tx.set(stateRef(syncId), {
+        lockOwner, lockedUntil: state?.['lockedUntil'] ?? 0,
+        ...(lastFullRunAt ? { lastFullRunAt } : {}), ...(pending ? { pending } : {}),
+      });
+    }
     else tx.delete(stateRef(syncId));
   });
 }
@@ -130,6 +137,27 @@ export async function markFullRun(syncId: string, at: number): Promise<void> {
     if (!isLive((await tx.get(syncRef(syncId))).data())) return;
     tx.set(stateRef(syncId), { lastFullRunAt: at }, { merge: true });
   });
+}
+
+/** A change was not written because the sync was busy: the half-hourly retry runs it. Not for a dead sync. */
+export async function markPending(syncId: string, at: number): Promise<void> {
+  await getFirestore().runTransaction(async tx => {
+    if (!isLive((await tx.get(syncRef(syncId))).data())) return;
+    tx.set(stateRef(syncId), { pending: at }, { merge: true });
+  });
+}
+
+/** A full run wrote everything it loaded at `loadedAt`; a later mark stays. */
+export async function clearPending(syncId: string, loadedAt: number): Promise<void> {
+  await getFirestore().runTransaction(async tx => {
+    const pending = Number((await tx.get(stateRef(syncId))).data()?.['pending'] ?? 0);
+    if (pending && pending < loadedAt) tx.set(stateRef(syncId), { pending: 0 }, { merge: true });
+  });
+}
+
+/** The syncs with a skipped change; one field only, so no index to declare. */
+export async function readPendingSyncIds(): Promise<string[]> {
+  return (await getFirestore().collection(CalendarSyncStateCollection).where('pending', '>', 0).get()).docs.map(d => d.id);
 }
 
 /** Gap between two Google writes for one member, also across runs. */

@@ -8,6 +8,7 @@ import {
   getCalendar,
   deleteEvent,
   insertEvent,
+  GcalError,
   patchEvent,
 } from './gcal-client';
 import { GcalEvent } from './map.logic';
@@ -118,6 +119,12 @@ describe('deleteCalendar', () => {
 });
 
 describe('insertEvent', () => {
+  it('carries the status of a rejected event', async () => {
+    const err = await insertEvent(TOKEN, 'c', event, always(() => fail(400, 'invalid'))).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GcalError);
+    expect(err).toMatchObject({ status: 400, message: 'google event insert failed: 400 invalid' });
+  });
+
   it('posts the event without sending updates', async () => {
     const fetchFn = always(() => json({ id: event.id }));
     expect(await insertEvent(TOKEN, 'c', event, fetchFn)).toBe('ok');

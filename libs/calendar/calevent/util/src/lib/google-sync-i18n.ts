@@ -24,6 +24,7 @@ export const GOOGLE_SYNC_I18N_KEYS = {
   status_active:      PFX + 'googleSync.status.active',
   status_error:       PFX + 'googleSync.status.error',
   status_revoked:     PFX + 'googleSync.status.revoked',
+  revoked_hint:       PFX + 'googleSync.revokedHint',
   sync_now:           PFX + 'googleSync.syncNow',
   syncing:            PFX + 'googleSync.syncing',
   synced:             PFX + 'googleSync.synced',

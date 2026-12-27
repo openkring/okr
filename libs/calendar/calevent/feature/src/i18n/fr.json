@@ -906,6 +906,7 @@
       "error": "La dernière synchronisation n’a pas abouti",
       "revoked": "Google a mis fin à l’accès"
     },
+    "revokedHint": "Après avoir rétabli la connexion, supprime dans ton Google Agenda l’ancien agenda dont le nom commence par « Kring ».",
     "syncNow": "Synchroniser maintenant",
     "syncing": "Tes rendez-vous sont en cours de synchronisation. Cela peut prendre quelques minutes.",
     "synced": "La synchronisation est terminée.",
@@ -918,11 +919,11 @@
     "apple": {
       "title": "Calendrier d’Apple",
       "account": "Sur ton iPhone ou ton Mac, ajoute ton compte Google comme compte de calendrier dans les réglages.",
-      "select": "Ouvre ensuite calendar.google.com/calendar/syncselect, coche l’agenda « Kring » et enregistre."
+      "select": "Ouvre ensuite calendar.google.com/calendar/syncselect, coche l’agenda dont le nom commence par « Kring » et enregistre."
     },
     "outlook": {
       "title": "Outlook",
-      "text": "Ajoute ton compte Google dans l’application Outlook ou dans le nouvel Outlook. L’agenda « Kring » apparaît alors parmi tes calendriers."
+      "text": "Ajoute ton compte Google dans l’application Outlook ou dans le nouvel Outlook. L’agenda dont le nom commence par « Kring » apparaît alors parmi tes calendriers."
     }
   }
 }

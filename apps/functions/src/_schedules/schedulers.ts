@@ -106,7 +106,10 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'geminiIndexQueue', run: runGeminiIndexQueue },
   // last but the Sunday drawing cleanup (which may be cut off harmlessly): the one job that calls an external API per item; it stops itself after RECONCILE_BUDGET_MS (120 s). The
   // geminiIndexQueue before it keeps to 120 s as well (one entry is cut after 60 s), so the jobs above, both budgets
-  // and the slot's 540 s leave room for it; it is cut off mid-letter only if the jobs above take over 240 s together (540 - 180 for the queue - 120)
+  // and the slot's 540 s leave room for it; it is cut off mid-letter only if the jobs above take over 240 s together (540 - 180 for the queue - 120).
+  // Behind it, externalCalendarSync (120 s) and calendarSync (60 s disconnects + 90 s sync runs, plus the member running
+  // at the deadline) have budgets too: with all of them used up (queue 180, reconcile 120, ICS 120, calendar 150 = 570 s)
+  // the slot is too short and the jobs at the end are cut; each of them catches up the next night
   { name: 'postVersandReconcile', run: runPostReconcile },
   // spec 1.240 E1/E8: subscribed ICS calendars, one after the other with a 1 s pause; after the reconcile so it
   // can never cut it off. Starts no new calendar after NIGHTLY_SYNC_BUDGET_MS (120 s); order per tenant: healthy and failing interleaved, at most 5, tenants round-robin.
@@ -160,7 +163,7 @@ export const HALF_HOURLY_JOBS: NamedJob[] = [
   { name: 'weatherFetch', run: runWeatherFetch, when: onTheHour },
   // spec 1.245: every slot, because each diary has its own time and time zone; before externalDocSync, the long one
   { name: 'diaryDailyEntries', run: (now) => runDiaryDailyEntries(now) },
-  // spec 1.244: the Google calendar syncs in 'error', 60 s budget; before the long externalDocSync
+  // spec 1.244: the Google calendar syncs in 'error' or with a skipped change, 60 s budget; before the long externalDocSync
   { name: 'calendarSyncRetry', run: (now) => runCalendarSyncRetry(now) },
   // every slot: renew Drive watch channels, import a linked file once its change has been quiet for 10 minutes
   { name: 'externalDocSync', run: (now) => runExternalDocSync(now.getTime(), realSyncDeps) },
@@ -171,7 +174,7 @@ export const HALF_HOURLY_JOBS: NamedJob[] = [
 export const NIGHTLY_OPTIONS = { schedule: '15 3 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '512MiB' as const, secrets: [matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId, infomaniakApiToken, gcpBillingAccounts, maxmindAccountId, maxmindLicenseKey, geminiApiKey, ...CALSYNC_SECRETS] };
 export const MORNING_OPTIONS = { schedule: '0 7 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '256MiB' as const, secrets: [matrixAdminToken, ...SRV_SECRETS, stripeSecretKey] };
 export const EVENING_OPTIONS = { schedule: '50 23 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 300 };
-export const HALF_HOURLY_OPTIONS = { schedule: '*/30 * * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '256MiB' as const, secrets: [...new Set([...EXTDOC_SECRETS, ...CALSYNC_SECRETS]), 'SENTRY_FUNCTIONS_DSN'] };
+export const HALF_HOURLY_OPTIONS = { schedule: '*/30 * * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '512MiB' as const, secrets: [...new Set([...EXTDOC_SECRETS, ...CALSYNC_SECRETS]), 'SENTRY_FUNCTIONS_DSN'] };
 
 export const nightlyMaintenance = onSchedule(NIGHTLY_OPTIONS, async () => {
   await runJobs('nightlyMaintenance', NIGHTLY_JOBS);

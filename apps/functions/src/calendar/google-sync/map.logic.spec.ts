@@ -106,6 +106,11 @@ describe('toGcalEvent content', () => {
     expect(toGcalEvent(event(), [anonymous, comment(2, { authorName: '' })], '').description).toBe('Kommentare\nText2\nText1');
   });
 
+  it('accepts a comment without a creation time', () => {
+    const undated = comment(1, { creationDateTime: undefined as unknown as string });
+    expect(toGcalEvent(event(), [undated, comment(2), { ...undated, description: 'x' }], '').description).toContain('Text2');
+  });
+
   it('accepts a comment written before attachments existed', () => {
     const legacy = comment(1, { attachmentKeys: undefined as unknown as string[] });
     expect(toGcalEvent(event(), [legacy], '').description).toBe('Kommentare\nAutor1: Text1');

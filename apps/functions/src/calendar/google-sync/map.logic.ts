@@ -61,7 +61,7 @@ const noMarkup = (text: string): string => text.replace(/</g, '‹').replace(/>/
 function commentBlock(comments: CommentModel[]): string {
   const lines = comments
     .filter(c => !c.isArchived)
-    .sort((a, b) => b.creationDateTime.localeCompare(a.creationDateTime))
+    .sort((a, b) => (b.creationDateTime ?? '').localeCompare(a.creationDateTime ?? ''))
     .slice(0, MAX_COMMENTS)
     .map(c => {
       const attachment = c.attachmentKeys?.length ? ' (Anhang: siehe App)' : '';

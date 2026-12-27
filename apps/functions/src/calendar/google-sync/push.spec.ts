@@ -9,8 +9,9 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
 
 import { TokenRevokedError } from '../../external-doc/gdrive-client';
 import { sealToken } from '../../external-doc/token-crypto';
+import { GcalError } from './gcal-client';
 import { googleEventId, type GcalEvent } from './map.logic';
-import { PushDeps, syncAll, syncEvent } from './push';
+import { PushDeps, realPushDeps, syncAll, syncEvent } from './push';
 import { SyncBusyError, deleteState, withSyncLock } from './store';
 
 const KEY = Buffer.alloc(32, 7).toString('base64');
@@ -239,6 +240,102 @@ describe('syncAll', () => {
     const gaps = calls.slice(1).map((c, i) => c.at - calls[i].at);
     expect(gaps).toHaveLength(3);
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(120);
+  });
+});
+
+describe('a rejected event', () => {
+  const rejecting = (keys: string[], status: number) => {
+    const bad = keys.map(googleEventId);
+    for (const op of ['insertEvent', 'patchEvent'] as const) {
+      const real = deps.google[op] as (t: string, c: string, ev: GcalEvent) => Promise<never>;
+      deps.google[op] = vi.fn(async (t: string, c: string, ev: GcalEvent) => {
+        if (bad.includes(ev.id)) throw new GcalError(`google event ${op} failed: ${status} x`, status);
+        return real(t, c, ev);
+      });
+    }
+  };
+
+  beforeEach(async () => {
+    db.seed('calevents/e3', calevent());
+    await syncAll(SYNC, deps);
+    clear();
+    db.remove('calevents/e3');
+    db.seed('calevents/e1', calevent({ name: 'A' }));
+    db.seed('calevents/e2', calevent({ name: 'B' }));
+    db.seed('calevents/e4', calevent({ name: 'D' }));
+  });
+
+  it('does not stop the removals or the other events, and leaves the sync in error', async () => {
+    rejecting(['e2'], 400);
+    await expect(syncAll(SYNC, deps)).rejects.toThrow('400');
+    expect(calls.map(c => [c.op, c.eventId])).toEqual([
+      ['delete', googleEventId('e3')], ['patch', googleEventId('e1')], ['insert', googleEventId('e4')],
+    ]);
+    expect(db.ids(`${STATE}/events`)).toEqual(['e1', 'e2', 'e4']);
+    expect(syncDoc()).toMatchObject({ state: 'error', error: '@calendar/calevent.sync.error.failed' });
+  });
+
+  it.each([401, 403, 429, 500])('aborts on %i, the removals already done', async status => {
+    rejecting(['e1'], status);
+    await expect(syncAll(SYNC, deps)).rejects.toThrow(String(status));
+    expect(calls.map(c => [c.op, c.eventId])).toEqual([['delete', googleEventId('e3')]]);
+    expect(syncDoc()).toMatchObject({ state: 'error' });
+  });
+});
+
+describe('the pending marker', () => {
+  const pending = () => db.dump(STATE)?.['pending'];
+  const mark = (at: number) => db.seed(STATE, { ...db.dump(STATE), pending: at });
+
+  beforeEach(async () => {
+    await syncAll(SYNC, deps);
+  });
+
+  it('is cleared by a full run that loaded its events after it', async () => {
+    mark(clock - 1);
+    await syncAll(SYNC, deps);
+    expect(pending()).toBe(0);
+  });
+
+  it('stays when it was set while the run was under way', async () => {
+    db.seed('calevents/e1', calevent({ name: 'A' }));
+    deps.google.patchEvent = vi.fn(async () => {
+      clock += 1000;
+      mark(clock);
+      return 'ok' as const;
+    });
+    await syncAll(SYNC, deps);
+    expect(pending()).toBe(clock);
+  });
+
+  it('stays when the shared events were loaded before it', async () => {
+    const at = clock - 10;
+    mark(at);
+    await syncAll(SYNC, deps, Object.assign(async () => [], { since: at - 10 }));
+    expect(pending()).toBe(at);
+  });
+
+  it('stays when the run fails', async () => {
+    mark(clock - 1);
+    db.seed('calevents/e1', calevent({ name: 'A' }));
+    deps.google.patchEvent = vi.fn(async () => { throw new Error('x'); });
+    await expect(syncAll(SYNC, deps)).rejects.toThrow();
+    expect(pending()).toBeLessThan(clock);
+    expect(pending()).toBeGreaterThan(0);
+  });
+
+  it('survives forgetting the state under a held lease', async () => {
+    await withSyncLock(SYNC, async () => {
+      mark(5);
+      await deleteState(SYNC);
+      expect(pending()).toBe(5);
+    }, deps);
+  });
+});
+
+describe('the real app url', () => {
+  it('fails when it cannot be looked up, so that no hash changes', async () => {
+    await expect(realPushDeps.appUrl('nobody')).rejects.toThrow();
   });
 });
 

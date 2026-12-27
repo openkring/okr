@@ -906,6 +906,7 @@
       "error": "L’ultima sincronizzazione non è riuscita",
       "revoked": "Google ha revocato l’accesso"
     },
+    "revokedHint": "Dopo aver ricollegato, elimina nel tuo Google Calendar il vecchio calendario il cui nome inizia con «Kring».",
     "syncNow": "Sincronizza ora",
     "syncing": "I tuoi appuntamenti vengono sincronizzati. Può richiedere qualche minuto.",
     "synced": "La sincronizzazione è terminata.",
@@ -918,11 +919,11 @@
     "apple": {
       "title": "Calendario di Apple",
       "account": "Sul tuo iPhone o Mac, aggiungi il tuo account Google come account di calendario nelle impostazioni.",
-      "select": "Poi apri calendar.google.com/calendar/syncselect, seleziona il calendario «Kring» e salva."
+      "select": "Poi apri calendar.google.com/calendar/syncselect, seleziona il calendario il cui nome inizia con «Kring» e salva."
     },
     "outlook": {
       "title": "Outlook",
-      "text": "Aggiungi il tuo account Google nell’app Outlook o nel nuovo Outlook. Il calendario «Kring» compare allora tra i tuoi calendari."
+      "text": "Aggiungi il tuo account Google nell’app Outlook o nel nuovo Outlook. Il calendario il cui nome inizia con «Kring» compare allora tra i tuoi calendari."
     }
   }
 }

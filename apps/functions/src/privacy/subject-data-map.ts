@@ -2617,8 +2617,8 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
   // ─────────────────────────── calendar sync (spec 1.244) ───────────────────────────
   {
     // `CalendarSyncCollection`: doc id `<uid>_<tenantId>` — the connected Google account e-mail, state and last
-    // sync; no token. Deleting the doc alone does not revoke the Google grant or remove the server-only sync
-    // state (`_calendarSyncState`): the disconnect of spec §6.5 does that.
+    // sync; no token. Deleting the doc is enough: the trigger onCalendarSyncDeleted then removes the Google
+    // calendar (if it can), revokes the grant and deletes token and server-only sync state (`_calendarSyncState`).
     collection: CalendarSyncCollection,
     dataClass: 'identity',
     tier: 'T2',   // the member connects their Google account voluntarily

@@ -56,6 +56,16 @@ describe('calevent writes', () => {
     expect(synced()).toEqual(['u1_t1:e1', 'u2_t1:e1', 'u5_t2:e1']);
   });
 
+  it('marks a sync it found busy as pending, and only that one', async () => {
+    syncEvent.mockImplementation(async (id: string) => {
+      if (id === 'u1_t1') throw new SyncBusyError();
+      if (id === 'u2_t1') throw new Error('x');
+    });
+    await handleCaleventWritten('e1', { tenants: ['t1'] }, undefined, deps);
+    expect(db.dump('_calendarSyncState/u1_t1')?.['pending']).toEqual(expect.any(Number));
+    expect(db.dump('_calendarSyncState/u2_t1')).toBeUndefined();
+  });
+
   it('handles a deleted event by its former tenants', async () => {
     await handleCaleventWritten('e1', { tenants: ['t2'] }, undefined, deps);
     expect(synced()).toEqual(['u5_t2:e1']);

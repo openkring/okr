@@ -906,6 +906,7 @@
       "error": "The last sync did not work",
       "revoked": "Google has ended the access"
     },
+    "revokedHint": "After you have connected again, delete the old calendar whose name starts with «Kring» in your Google Calendar.",
     "syncNow": "Sync now",
     "syncing": "Syncing your events. This can take a few minutes.",
     "synced": "The sync is done.",
@@ -918,11 +919,11 @@
     "apple": {
       "title": "Apple Calendar",
       "account": "On your iPhone or Mac, add your Google account as a calendar account in the settings.",
-      "select": "Then open calendar.google.com/calendar/syncselect, tick the «Kring» calendar and save."
+      "select": "Then open calendar.google.com/calendar/syncselect, tick the calendar whose name starts with «Kring» and save."
     },
     "outlook": {
       "title": "Outlook",
-      "text": "Add your Google account in the Outlook app or in the new Outlook. The «Kring» calendar then appears among your calendars."
+      "text": "Add your Google account in the Outlook app or in the new Outlook. The calendar whose name starts with «Kring» then appears among your calendars."
     }
   }
 }

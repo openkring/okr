@@ -2,7 +2,7 @@
 //
 // The scheduled side of the calendar sync (spec 1.244). Nightly: end the connections that may no longer exist
 // and bring every other calendar up to date — this is what repairs a change the triggers missed. Half-hourly:
-// run the syncs in 'error' again. Both go member by member, the longest without a full run first, within a time
+// run the syncs in 'error' or with a `pending` change again. Both go member by member, the longest without a full run first, within a time
 // budget. Ending connections comes first, with a budget of its own.
 //
 // The schedulers bind CALSYNC_SECRETS.
@@ -16,7 +16,7 @@ import { eligibility } from './eligibility';
 import { realPushDeps, syncAll } from './push';
 import { loadTenantEvents, loadViewEvents } from './select';
 import type { SyncContext } from './select.logic';
-import { readLastFullRun } from './store';
+import { readLastFullRun, readPendingSyncIds, readSync } from './store';
 
 /** No new member is started after this much of a run. */
 export const NIGHTLY_BUDGET_MS = 90_000;
@@ -24,7 +24,8 @@ export const RETRY_BUDGET_MS = 60_000;
 /** Nightly, the time spent ending connections; what is left waits for the next night. */
 export const DISCONNECT_BUDGET_MS = 60_000;
 
-type LoadEvents = (ctx: SyncContext) => Promise<CalEventModel[]>;
+/** `since`: no event it returns was loaded before this. */
+type LoadEvents = ((ctx: SyncContext) => Promise<CalEventModel[]>) & { since?: number };
 
 export interface JobDeps {
   nowMs(): number;
@@ -39,14 +40,15 @@ const realJobDeps: JobDeps = {
 };
 
 /** One load per tenant and window serves all its members. */
-function sharedEvents(): LoadEvents {
+function sharedEvents(since: number): LoadEvents {
   const cache = new Map<string, Promise<CalEventModel[]>>();
-  return async ctx => {
+  const load = async (ctx: SyncContext) => {
     const key = `${ctx.tenantId}|${ctx.from}|${ctx.to}`;
     let events = cache.get(key);
     if (!events) cache.set(key, events = loadTenantEvents(ctx.tenantId, ctx.from, ctx.to));
     return loadViewEvents(ctx, await events);
   };
+  return Object.assign(load, { since });
 }
 
 /** The longest without a full run first, never-run before all. */
@@ -101,16 +103,22 @@ export async function runCalendarSyncNightly(_now: Date, deps: JobDeps = realJob
       warn('calendarSync', sync.okey, err);
     }
   }
-  const events = sharedEvents();
+  const events = sharedEvents(deps.nowMs());
   await eachSync('calendarSync', await byLastFullRun(eligible), NIGHTLY_BUDGET_MS, deps, sync => deps.syncAll(sync.okey, events));
 }
 
 export async function runCalendarSyncRetry(_now: Date, deps: JobDeps = realJobDeps): Promise<void> {
   const { docs } = await getFirestore().collection(CalendarSyncCollection).where('state', '==', 'error').get();
-  if (docs.length === 0) return;
+  const syncs = new Map(docs.map(toSync).map(sync => [sync.okey, sync]));
+  for (const syncId of await readPendingSyncIds()) {
+    if (syncs.has(syncId)) continue;
+    const sync = await readSync(syncId);
+    if (sync && sync.state !== 'revoked') syncs.set(syncId, sync);
+  }
+  if (syncs.size === 0) return;
   const mayExist = eligibility();
-  const events = sharedEvents();
-  await eachSync('calendarSyncRetry', await byLastFullRun(docs.map(toSync)), RETRY_BUDGET_MS, deps, async sync => {
+  const events = sharedEvents(deps.nowMs());
+  await eachSync('calendarSyncRetry', await byLastFullRun([...syncs.values()]), RETRY_BUDGET_MS, deps, async sync => {
     // ending a connection is the nightly run's work; until then nothing more is written for it
     if (await mayExist(sync)) await deps.syncAll(sync.okey, events);
   });

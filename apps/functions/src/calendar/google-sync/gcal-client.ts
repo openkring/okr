@@ -58,8 +58,15 @@ async function call(token: string, method: string, url: string, body: unknown, f
   }
 }
 
-const failure = (what: string, { res, reason }: Outcome): Error =>
-  new Error(`${what} failed: ${res.status}${reason ? ` ${reason}` : ''}`);
+/** A call Google refused; `status` tells a rejected event (400) from everything else. */
+export class GcalError extends Error {
+  public constructor(message: string, public readonly status: number) {
+    super(message);
+  }
+}
+
+const failure = (what: string, { res, reason }: Outcome): GcalError =>
+  new GcalError(`${what} failed: ${res.status}${reason ? ` ${reason}` : ''}`, res.status);
 
 /** Already deleted, or never there. */
 const isGone = (res: Response): boolean => res.status === 404 || res.status === 410;

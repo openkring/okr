@@ -174,6 +174,29 @@ describe('retry', () => {
     expect(disconnect).not.toHaveBeenCalled();
   });
 
+  it('runs the syncs marked pending too, under the same eligibility, each once', async () => {
+    const mark = (uid: string, tenant = 't1') => db.seed(`_calendarSyncState/${uid}_${tenant}`, { pending: 5 });
+    member('busy');
+    member('both', { sync: { state: 'error' } });
+    member('clear');
+    member('revoked', { sync: { state: 'revoked' } });
+    member('gone', { user: null });
+    for (const uid of ['busy', 'both', 'revoked', 'gone', 'deleted']) mark(uid);
+    db.seed('_calendarSyncState/clear_t1', { pending: 0 });
+    await runCalendarSyncRetry(NOW, deps);
+    expect(synced().sort()).toEqual(['both_t1', 'busy_t1']);
+    expect(disconnect).not.toHaveBeenCalled();
+  });
+
+  it('hands the run the time its events were loaded from', async () => {
+    member('a', { sync: { state: 'error' } });
+    clock = 700;
+    let since: number | undefined;
+    syncAll.mockImplementation(async (_id: string, loadEvents: { since?: number }) => { since = loadEvents.since; });
+    await runCalendarSyncRetry(NOW, deps);
+    expect(since).toBe(700);
+  });
+
   it('goes on after a failure and starts nobody after 60 s', async () => {
     member('a', { sync: { state: 'error' } });
     member('b', { sync: { state: 'error' } });

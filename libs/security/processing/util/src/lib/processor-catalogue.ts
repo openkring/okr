@@ -837,7 +837,7 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     // anderer Mitglieder), Link in die App. Keine Teilnehmerliste. Von Google kommt die E-Mail-Adresse des Kontos.
     dataClasses: ['identity', 'communication', 'content'],
     retentionText:
-      'Termine der letzten 3 und nächsten 12 Monate, solange verbunden; «Trennen» löscht den angelegten Kalender. Wird der Zugriff bei Google entzogen, bleibt der Kalender im Konto des Mitglieds, bis es ihn dort löscht',
+      'Termine der letzten 3 und nächsten 12 Monate, solange verbunden. Beim «Trennen» versucht die App, den angelegten Kalender zu löschen. Bleibt er bestehen, etwa weil der Zugriff schon bei Google entzogen war, löscht ihn das Mitglied dort selbst',
     securityMeasures: [
       'TLS-verschlüsselte Übertragung',
       'Zugriffstoken mit AES-256-GCM unter einem eigenen Schlüssel verschlüsselt, nur serverseitig lesbar, nie im Client',

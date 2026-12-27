@@ -4,8 +4,8 @@
 // written through to every connected member of its tenants; a deleted `calendar-syncs` row (member erasure,
 // tenant exit) ends what is left of the connection.
 //
-// The event and comment triggers do not retry: a change that is missed (a busy sync, a failed write) is
-// repaired by the next full run — the half-hourly retry for 'error' syncs, the nightly run for all.
+// The event and comment triggers do not retry. A change skipped because the sync was busy marks it `pending`, a
+// failed write leaves it in 'error': the half-hourly retry runs both again. The nightly run repairs the rest.
 
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
@@ -17,7 +17,7 @@ import { disconnectSync } from './callable';
 import { eligibility } from './eligibility';
 import { syncEvent } from './push';
 import { CALSYNC_SECRETS } from './secrets';
-import { SyncBusyError } from './store';
+import { SyncBusyError, markPending } from './store';
 
 const REGION = 'europe-west6';
 /** Members written at the same time. */
@@ -62,6 +62,9 @@ async function syncMembers(tenants: string[], caleventKey: string, deps: Trigger
       } catch (err) {
         // one member never stops the others; the name only, never content
         logger.warn('calendarSync: change not written, left to the next full run', { syncId, caleventKey, error: errName(err) });
+        if (!(err instanceof SyncBusyError)) return;
+        await markPending(syncId, Date.now())
+          .catch(() => logger.warn('calendarSync: pending change not recorded', { syncId }));
       }
     }));
   }
