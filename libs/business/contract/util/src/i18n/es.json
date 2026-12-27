@@ -87,7 +87,8 @@
     "fileSize": "El archivo es demasiado grande. Se permiten como máximo 25 MB.",
     "subscriptionSegment": "Elige un área.",
     "subscriptionCostSource": "Elige un origen de datos.",
-    "subscriptionUrl": "Introduce un enlace que empiece por https://."
+    "subscriptionUrl": "Introduce un enlace que empiece por https://.",
+    "confidentiality": "Elige un nivel de confidencialidad."
   },
   "view": "Ver contrato",
   "cancel": "Cancelar",
@@ -388,5 +389,79 @@
       "label": "Enlace al contrato de encargo de tratamiento"
     }
   },
-  "priceColumn": "Precio anual"
+  "priceColumn": "Precio anual",
+  "wizard": {
+    "title": "Crear contrato",
+    "progress": "Paso {step} de {count}: {name}",
+    "back": "Atrás",
+    "next": "Siguiente",
+    "save": "Guardar como borrador",
+    "saving": "Se está guardando el contrato …",
+    "saved": "El contrato está guardado como borrador.",
+    "leave": "Tus datos aún no están guardados. ¿Quieres salir de la página de todos modos?",
+    "missing": "Aún falta: {fields}",
+    "tooLong": "{field}: el texto es demasiado largo. Puede tener como máximo {max} caracteres.",
+    "retry": "Intentar de nuevo",
+    "openContract": "Abrir el contrato",
+    "newVersion": "Aquí aún no puedes crear una versión nueva.",
+    "step": {
+      "template": "Plantilla",
+      "parties": "Partes",
+      "details": "Datos",
+      "preview": "Vista previa"
+    },
+    "template": {
+      "none": "Aún no hay ninguna plantilla de contrato para rellenar.",
+      "manage": "Gestionar plantillas"
+    },
+    "recipient": {
+      "label": "Contraparte",
+      "note": "Con quién firmáis el contrato."
+    },
+    "contact": {
+      "label": "Persona de contacto",
+      "note": "Quién se ocupa del contrato en la contraparte."
+    },
+    "sender": {
+      "label": "Nuestra organización",
+      "note": "En nombre de quién firmáis el contrato."
+    },
+    "signersTheirs": {
+      "label": "Quién firma por la contraparte"
+    },
+    "signersOurs": {
+      "label": "Quién firma por nosotros"
+    },
+    "signer": {
+      "add": "Añadir persona",
+      "remove": "Quitar a {name}",
+      "max": "No puede haber más de {max} personas."
+    },
+    "answers": {
+      "title": "Datos de la plantilla"
+    },
+    "preview": {
+      "loading": "Se está creando la vista previa …",
+      "frame": "Vista previa del contrato",
+      "missingAddress": "No se encontró la dirección postal de: {names}. Por eso falta en el contrato.",
+      "access": "{name} puede ver el borrador en la app después de guardarlo, si tiene un login."
+    },
+    "error": {
+      "connection": "No ha funcionado. Comprueba tu conexión a internet e inténtalo de nuevo.",
+      "busy": "Tu última solicitud aún está en curso. Espera un momento e inténtalo de nuevo.",
+      "notAllowed": "No puedes crear contratos.",
+      "check": "Comprueba tus datos.",
+      "people": "Comprueba estos datos: {fields}",
+      "answers": "Comprueba estos datos: {fields}",
+      "record": "Una persona u organización elegida ya no existe. Elígela de nuevo.",
+      "template": "Esta plantilla ya no está disponible. Elige una plantilla de la lista.",
+      "mismatch": "La plantilla no encaja con este contrato. Empieza de nuevo con otra plantilla.",
+      "missingEmail": "No se encontró el correo electrónico de: {names}. Añádelo o elige a otra persona.",
+      "signed": "Este contrato ya está firmado y no se puede cambiar.",
+      "signing": "Este contrato se está firmando ahora. Solo podrás cambiarlo después.",
+      "alreadySaved": "El contrato ya se guardó. Lo que cambiaste después no está incluido. Ábrelo para comprobarlo.",
+      "changed": "El contrato ha cambiado entretanto. Ábrelo y empieza de nuevo.",
+      "unknown": "No ha funcionado. Inténtalo de nuevo más tarde."
+    }
+  }
 }

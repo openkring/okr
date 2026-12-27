@@ -1,0 +1,353 @@
+import { computed, effect, inject, untracked } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
+import { collection, doc } from 'firebase/firestore';
+import { catchError, combineLatest, map, Observable, of, switchMap } from 'rxjs';
+
+import { ContractGeneratorService } from '@okr/business-contract-data-access';
+import {
+  attemptFor, callWithRetry, canLeaveStep, changeAnswers, changeRecipient, changeStandard, CONTRACT_I18N_KEYS, CONTRACT_WIZARD_I18N_KEYS,
+  ContractStandardFields, ContractWizardI18n, firstStep, generateInput, invalidPeople, isOffered, openDetails, overlongAnswers, ContractPeople, PeopleChoices,
+  peopleFrom, problemFieldLabels, SaveAttempt, StandardChoices, standardFrom, startAnswers, stepAfter, stepBefore, togglePerson, WizardAnswers,
+  WizardData, WizardProblem, wizardProblem, WizardStep,
+} from '@okr/business-contract-util';
+import { TemplateService } from '@okr/content-pdf-template-data-access';
+import { carryOverAnswers, checkAnswers } from '@okr/content-pdf-template-util';
+import { FORM_I18N_KEYS, FormI18n } from '@okr/forms-util';
+import { FirestoreService } from '@okr/shared-data-access';
+import { AppStore, ModelSelectService } from '@okr/shared-feature';
+import { I18nService } from '@okr/shared-i18n';
+import { AvatarInfo, ContractCollection, ContractDocumentCollection, Field, FormDefinitionModel, TemplateModel, TemplateVersionModel } from '@okr/shared-models';
+import { fill, getAvatarInfo, getAvatarName, getTodayStr, hasRole, isModelSelect, ModelSelectChoice, projectModelChoices } from '@okr/shared-util-core';
+
+export interface TemplateEntry {
+  template: TemplateModel;
+  version: TemplateVersionModel;
+}
+
+interface ContractWizardState {
+  step: WizardStep;
+  /** the first step was chosen; from then on only the user changes it */
+  hasStarted: boolean;
+  /** the contract that gets a new version; '' for a new contract */
+  baseContractKey: string;
+  chosen: TemplateEntry | undefined;
+  peopleChoices: PeopleChoices;
+  standardChoices: StandardChoices;
+  answers: WizardAnswers;
+  /** the keys of the new contract and its file, made once when the wizard opens */
+  contractKey: string;
+  attempt: SaveAttempt;
+  isSaving: boolean;
+  isSaved: boolean;
+  previewUrl: string;
+  isPreviewLoading: boolean;
+  missingAddress: string[];
+  problem: WizardProblem | undefined;
+}
+
+const initialState: ContractWizardState = {
+  step: 'template',
+  hasStarted: false,
+  baseContractKey: '',
+  chosen: undefined,
+  peopleChoices: {},
+  standardChoices: {},
+  answers: startAnswers(),
+  contractKey: '',
+  attempt: { docKey: '' },
+  isSaving: false,
+  isSaved: false,
+  previewUrl: '',
+  isPreviewLoading: false,
+  missingAddress: [],
+  problem: undefined,
+};
+
+/** cannot be the key of a template field: those start with a letter */
+const HONEYPOT_KEY = '_wizard';
+
+const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+
+/**
+ * The contract wizard (spec 1.246). It holds only what the user chose; the people and the standard fields are computed
+ * from that and the presets, so a preset cannot overwrite an entry. One instance per page.
+ */
+export const ContractWizardStore = signalStore(
+  withState(initialState),
+  withProps(() => ({
+    appStore: inject(AppStore),
+    firestoreService: inject(FirestoreService),
+    generatorService: inject(ContractGeneratorService),
+    modelSelectService: inject(ModelSelectService),
+    templateService: inject(TemplateService),
+    i18nService: inject(I18nService),
+  })),
+  withProps((store) => ({
+    i18n: store.i18nService.translateAll({ ...CONTRACT_I18N_KEYS, ...CONTRACT_WIZARD_I18N_KEYS }) as ContractWizardI18n,
+    formI18n: store.i18nService.translateAll(FORM_I18N_KEYS) as FormI18n,
+    templatesResource: rxResource({
+      stream: (): Observable<TemplateEntry[]> => store.templateService.list().pipe(
+        switchMap((templates) => {
+          const candidates = templates.filter((template) => template.category === 'contract' && !template.isArchived && template.currentVersion > 0);
+          if (candidates.length === 0) return of([]);
+          return combineLatest(candidates.map((template) =>
+            store.templateService.readVersion(template.okey, template.currentVersion).pipe(
+              catchError(() => of(undefined)),
+              map((version) => ({ template, version })),
+            )));
+        }),
+        map((entries) => entries.filter((entry): entry is TemplateEntry => isOffered(entry.template, entry.version))),
+      ),
+    }),
+  })),
+
+  withComputed((state) => ({
+    templates: computed(() => (state.templatesResource.hasValue() ? state.templatesResource.value() : undefined) ?? []),
+    isLoading: computed(() => state.templatesResource.isLoading() && !state.templatesResource.hasValue()),
+    isNewVersion: computed(() => state.baseContractKey() !== ''),
+    canManageTemplates: computed(() => hasRole('contentAdmin', state.appStore.currentUser())),
+    people: computed(() => {
+      const ownOrg = state.appStore.getOrg(state.appStore.appConfig().ownerOrgId) ?? state.appStore.defaultOrg();
+      return peopleFrom(state.peopleChoices(), getAvatarInfo(state.appStore.currentPerson(), 'person'), getAvatarInfo(ownOrg, 'org'));
+    }),
+    standard: computed(() => standardFrom(state.standardChoices(), state.chosen()?.template, state.peopleChoices().recipient)),
+    fields: computed<Field[]>(() => state.chosen()?.version.fields ?? []),
+  })),
+
+  withComputed((state) => ({
+    data: computed<WizardData>(() => ({
+      template: state.chosen()?.template,
+      version: state.chosen()?.version,
+      people: state.people(),
+      standard: state.standard(),
+      answers: state.answers().answers,
+    })),
+    /** the form of the template */
+    definition: computed(() => {
+      const definition = new FormDefinitionModel(state.appStore.tenantId());
+      definition.fields = state.fields();
+      definition.honeypotKey = HONEYPOT_KEY;
+      return definition;
+    }),
+    /** the lists of the person, organisation and resource fields */
+    choices: computed(() => {
+      const choices: Record<string, ModelSelectChoice[]> = {};
+      for (const field of state.fields().filter(isModelSelect)) {
+        const docs = field.type === 'person' ? state.appStore.allPersons() : field.type === 'org' ? state.appStore.allOrgs() : state.appStore.allResources();
+        choices[field.key] = projectModelChoices(field, docs as unknown as Record<string, unknown>[], state.appStore.tenantId());
+      }
+      return choices;
+    }),
+    otherI18n: computed(() => ({
+      option: state.formI18n.field_other_option(),
+      placeholder: state.formI18n.field_other_placeholder(),
+      pleaseChoose: state.formI18n.renderer_please_choose(),
+    })),
+    pickI18n: computed(() => ({ none: state.formI18n.field_pick_none() })),
+    /** the labels of the places and standard fields a refusal can name */
+    problemLabels: computed<Record<string, string>>(() => ({
+      recipient: state.i18n.wizard_recipient_label(),
+      contact: state.i18n.wizard_contact_label(),
+      sender: state.i18n.wizard_sender_label(),
+      signersTheirs: state.i18n.wizard_signersTheirs_label(),
+      signersOurs: state.i18n.wizard_signersOurs_label(),
+      'contract.name': state.i18n.name_label(),
+      'contract.contractType': state.i18n.contractType_label(),
+      'contract.contractNumber': state.i18n.contractNumber_label(),
+      'contract.startDate': state.i18n.startDate_label(),
+      'contract.endDate': state.i18n.endDate_label(),
+      'contract.confidentiality': state.i18n.confidentiality_label(),
+    })),
+  })),
+
+  withComputed((state) => ({
+    canGoOn: computed(() => canLeaveStep(state.step(), state.data(), state.answers().isValid)),
+    /** a contract that is stored already would be refused again: it can only be opened */
+    canSave: computed(() => state.step() === 'preview' && state.problem()?.kind !== 'alreadySaved' && !state.isSaving() && !state.isSaved() && !state.isPreviewLoading()
+      && canLeaveStep('parties', state.data(), true) && canLeaveStep('details', state.data(), state.answers().isValid)),
+    problemText: computed(() => {
+      const problem = state.problem();
+      if (!problem) return '';
+      const fields = problemFieldLabels(problem.keys, state.fields(), state.problemLabels()).join(', ');
+      if ((problem.kind === 'people' || problem.kind === 'answers') && fields === '') return state.i18n.wizard_error_check();
+      return fill(state.i18n[`wizard_error_${problem.kind}`](), { fields, names: problem.names.join(', ') });
+    }),
+    /** why the current step cannot be left, where its form does not say so itself */
+    hints: computed<string[]>(() => {
+      if (state.step() === 'parties') {
+        // whether a contact person is needed depends on the recipient
+        const keys = invalidPeople(state.people() as ContractPeople).filter((key) => key !== 'contact' || !!state.people().recipient);
+        const missing = problemFieldLabels(keys, [], state.problemLabels());
+        return missing.length === 0 ? [] : [fill(state.i18n.wizard_missing(), { fields: missing.join(', ') })];
+      }
+      if (state.step() !== 'details') return [];
+      // the forms mark a field only once it was touched
+      const { answers, isValid } = state.answers();
+      const names = (keys: string[]) => problemFieldLabels(keys, state.fields(), state.problemLabels()).join(', ');
+      const pickers = state.fields().filter((field) => isModelSelect(field) && field.allowCustom !== true && state.choices()[field.key]?.length);
+      const open = openDetails(state.data(), isValid, checkAnswers(state.fields(), answers, getTodayStr()).invalidKeys, pickers.map((field) => field.key));
+      const hints = [
+        ...(open.missing.length === 0 ? [] : [fill(state.i18n.wizard_missing(), { fields: names(open.missing) })]),
+        ...(open.toCheck.length === 0 ? [] : [fill(state.i18n.wizard_error_answers(), { fields: names(open.toCheck) })]),
+        ...overlongAnswers(state.fields(), answers).map(({ key, max }) => fill(state.i18n.wizard_tooLong(), { field: names([key]), max })),
+      ];
+      return hints.length === 0 && !isValid ? [state.i18n.wizard_error_check()] : hints;
+    }),
+    missingAddressText: computed(() =>
+      state.missingAddress().length === 0 ? '' : fill(state.i18n.wizard_preview_missingAddress(), { names: state.missingAddress().join(', ') })),
+    accessText: computed(() => {
+      const recipient = state.people().recipient;
+      return recipient?.modelType === 'person' ? fill(state.i18n.wizard_preview_access(), { name: getAvatarName(recipient) }) : '';
+    }),
+  })),
+
+  withMethods((store) => {
+    let newestPreview = 0;
+
+    const newKey = (collectionName: string) => doc(collection(store.firestoreService.firestore, collectionName)).id;
+
+    /** Shows the problem in the step where the user can solve it. */
+    const showProblem = (problem: WizardProblem) =>
+      patchState(store, { problem, step: problem.step ?? store.step(), ...(problem.step ? { previewUrl: '' } : {}) });
+
+    const loadPreview = async (): Promise<void> => {
+      const input = generateInput(store.data());
+      if (!input) return;
+      const request = ++newestPreview;
+      patchState(store, { isPreviewLoading: true, previewUrl: '', missingAddress: [], problem: undefined });
+      try {
+        const answer = await callWithRetry(() => store.generatorService.preview(input, 'pdf'), () => request === newestPreview, wait);
+        if (answer) patchState(store, { isPreviewLoading: false, previewUrl: answer.url ?? '', missingAddress: answer.missingAddress });
+      } catch (error) {
+        // callWithRetry has dropped the error of an older request
+        patchState(store, { isPreviewLoading: false });
+        showProblem(wizardProblem(error, true));
+      }
+    };
+
+    /** An answer that is still on its way does not count any more, and the link is not kept: it expires. */
+    const dropPreview = () => {
+      newestPreview++;
+      patchState(store, { isPreviewLoading: false, previewUrl: '', missingAddress: [] });
+    };
+
+    const goTo = (step: WizardStep) => {
+      dropPreview();
+      patchState(store, { step, problem: undefined });
+      if (step === 'preview') void loadPreview();
+    };
+
+    const changePeople = (change: (choices: PeopleChoices) => PeopleChoices) =>
+      patchState(store, { peopleChoices: change(store.peopleChoices()), problem: undefined });
+
+    /** The signers shown on a side, changed by the user: from then on they are not preset any more. */
+    const changeSigners = (side: 'ours' | 'theirs', person: AvatarInfo, isIncluded: boolean) => {
+      const shown = (store.people().signers ?? []).filter((signer) => signer.side === side).map((signer) => signer.person);
+      changePeople((choices) => ({ ...choices, [side]: togglePerson(shown, person, isIncluded) }));
+    };
+
+    return {
+      loadPreview,
+
+      /** Starts the wizard anew, for a new contract or for a new version of `baseContractKey`. */
+      open(baseContractKey = ''): void {
+        newestPreview++;
+        patchState(store, {
+          ...initialState,
+          baseContractKey,
+          contractKey: newKey(ContractCollection),
+          attempt: { docKey: newKey(ContractDocumentCollection) },
+        });
+      },
+
+      next(): void {
+        if (store.canGoOn()) goTo(stepAfter(store.step()));
+      },
+
+      back(): void {
+        goTo(stepBefore(store.step()));
+      },
+
+      /** Keeps the loaded version to the end. Another template takes over the answers that fit its fields. */
+      chooseTemplate(entry: TemplateEntry): void {
+        const chosen = store.chosen();
+        if (chosen?.template.okey !== entry.template.okey || chosen.version.version !== entry.version.version) {
+          patchState(store, { chosen: entry, answers: startAnswers(carryOverAnswers(entry.version.fields ?? [], store.answers().answers)) });
+        }
+        goTo('parties');
+      },
+
+      async selectPerson(target: 'recipientPerson' | 'contact' | 'ours' | 'theirs'): Promise<void> {
+        const person = await store.modelSelectService.selectPersonAvatar(undefined, undefined, false, false);
+        if (!person?.key) return;
+        if (target === 'recipientPerson') changePeople((choices) => changeRecipient(choices, person));
+        else if (target === 'contact') changePeople((choices) => ({ ...choices, contact: person }));
+        else changeSigners(target, person, true);
+      },
+
+      async selectOrg(target: 'recipientOrg' | 'sender'): Promise<void> {
+        const org = await store.modelSelectService.selectOrgAvatar();
+        if (!org?.key) return;
+        changePeople((choices) => (target === 'sender' ? { ...choices, sender: org } : changeRecipient(choices, org)));
+      },
+
+      removeSigner(side: 'ours' | 'theirs', person: AvatarInfo): void {
+        changeSigners(side, person, false);
+      },
+
+      setStandard(reported: ContractStandardFields): void {
+        patchState(store, { standardChoices: changeStandard(store.standardChoices(), store.standard(), reported) });
+      },
+
+      setAnswers(reported: Record<string, unknown>): void {
+        patchState(store, { answers: changeAnswers(store.fields(), store.answers(), reported) });
+      },
+
+      setAnswersValid(isValid: boolean): void {
+        patchState(store, { answers: { ...store.answers(), isValid } });
+      },
+
+      /** Saves the contract as a draft. True when it is stored and the wizard is still the same one. */
+      async save(): Promise<boolean> {
+        const input = generateInput(store.data());
+        if (!store.canSave() || !input) return false;
+        const contractKey = store.contractKey();
+        const isSameWizard = () => store.contractKey() === contractKey;
+        const attempt = attemptFor(store.attempt(), input, () => newKey(ContractDocumentCollection));
+        patchState(store, { isSaving: true, problem: undefined, attempt });
+        try {
+          const answer = await callWithRetry(() => store.generatorService.save(input, contractKey, attempt.docKey), isSameWizard, wait);
+          if (!answer) return false;
+          patchState(store, { isSaving: false, isSaved: true });
+          return true;
+        } catch (error) {
+          const problem = wizardProblem(error, true);
+          const isRefusedKey = problem.kind === 'alreadySaved' || problem.kind === 'changed';
+          patchState(store, { isSaving: false, ...(isRefusedKey ? { attempt: { docKey: newKey(ContractDocumentCollection) } } : {}) });
+          showProblem(problem);
+          return false;
+        }
+      },
+
+      /** The first save did get through: nothing is left to save. */
+      markSaved(): void {
+        patchState(store, { isSaved: true, problem: undefined });
+      },
+    };
+  }),
+
+  withHooks((store) => ({
+    onInit(): void {
+      // the first step depends on the templates; an empty list may still be followed by the one of the server
+      effect(() => {
+        const templates = store.templates();
+        if (store.hasStarted() || store.isNewVersion() || store.contractKey() === '' || templates.length === 0) return;
+        untracked(() => {
+          patchState(store, { hasStarted: true });
+          if (firstStep(templates.length, false) === 'parties') store.chooseTemplate(templates[0]);
+        });
+      });
+    },
+  })),
+);

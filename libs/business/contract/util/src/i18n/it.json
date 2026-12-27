@@ -87,7 +87,8 @@
     "fileSize": "Il file è troppo grande. Sono ammessi al massimo 25 MB.",
     "subscriptionSegment": "Scegli un ambito.",
     "subscriptionCostSource": "Scegli un'origine dei dati.",
-    "subscriptionUrl": "Inserisci un link che inizia con https://."
+    "subscriptionUrl": "Inserisci un link che inizia con https://.",
+    "confidentiality": "Scegli un livello di riservatezza."
   },
   "view": "Vedi contratto",
   "cancel": "Annulla",
@@ -388,5 +389,79 @@
       "label": "Link al contratto di trattamento dei dati"
     }
   },
-  "priceColumn": "Prezzo annuo"
+  "priceColumn": "Prezzo annuo",
+  "wizard": {
+    "title": "Crea contratto",
+    "progress": "Passo {step} di {count}: {name}",
+    "back": "Indietro",
+    "next": "Avanti",
+    "save": "Salva come bozza",
+    "saving": "Il contratto viene salvato …",
+    "saved": "Il contratto è salvato come bozza.",
+    "leave": "I tuoi dati non sono ancora salvati. Vuoi lasciare comunque la pagina?",
+    "missing": "Manca ancora: {fields}",
+    "tooLong": "{field}: il testo è troppo lungo. Può avere al massimo {max} caratteri.",
+    "retry": "Riprova",
+    "openContract": "Apri il contratto",
+    "newVersion": "Qui non puoi ancora creare una nuova versione.",
+    "step": {
+      "template": "Modello",
+      "parties": "Parti",
+      "details": "Dati",
+      "preview": "Anteprima"
+    },
+    "template": {
+      "none": "Non c'è ancora un modello di contratto da compilare.",
+      "manage": "Gestisci i modelli"
+    },
+    "recipient": {
+      "label": "Controparte",
+      "note": "Con chi concludete il contratto."
+    },
+    "contact": {
+      "label": "Persona di contatto",
+      "note": "Chi si occupa del contratto presso la controparte."
+    },
+    "sender": {
+      "label": "La nostra organizzazione",
+      "note": "A nome di chi concludete il contratto."
+    },
+    "signersTheirs": {
+      "label": "Chi firma per la controparte"
+    },
+    "signersOurs": {
+      "label": "Chi firma per noi"
+    },
+    "signer": {
+      "add": "Aggiungi persona",
+      "remove": "Rimuovi {name}",
+      "max": "Non sono possibili più di {max} persone."
+    },
+    "answers": {
+      "title": "Dati del modello"
+    },
+    "preview": {
+      "loading": "L'anteprima viene creata …",
+      "frame": "Anteprima del contratto",
+      "missingAddress": "Nessun indirizzo postale trovato per: {names}. Per questo manca nel contratto.",
+      "access": "{name} può vedere la bozza nell'app dopo il salvataggio, se ha un login."
+    },
+    "error": {
+      "connection": "Non ha funzionato. Controlla la tua connessione a internet e riprova.",
+      "busy": "La tua ultima richiesta è ancora in corso. Aspetta un momento e poi riprova.",
+      "notAllowed": "Non puoi creare contratti.",
+      "check": "Controlla i tuoi dati.",
+      "people": "Controlla questi dati: {fields}",
+      "answers": "Controlla questi dati: {fields}",
+      "record": "Una persona o un'organizzazione scelta non esiste più. Sceglila di nuovo.",
+      "template": "Questo modello non è più disponibile. Scegli un modello dall'elenco.",
+      "mismatch": "Il modello non è adatto a questo contratto. Ricomincia con un altro modello.",
+      "missingEmail": "Nessun indirizzo e-mail trovato per: {names}. Aggiungilo o scegli un'altra persona.",
+      "signed": "Questo contratto è già firmato e non si può più modificare.",
+      "signing": "Questo contratto viene firmato in questo momento. Potrai modificarlo solo dopo.",
+      "alreadySaved": "Il contratto è già stato salvato. Ciò che hai modificato dopo non è incluso. Aprilo per controllarlo.",
+      "changed": "Il contratto è stato modificato nel frattempo. Aprilo e ricomincia.",
+      "unknown": "Non ha funzionato. Riprova più tardi."
+    }
+  }
 }

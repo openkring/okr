@@ -1,0 +1,97 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Field } from '@okr/shared-models';
+import type { GenerateInput } from './contract-generated.util';
+import { attemptFor, callWithRetry, problemFieldLabels, wizardProblem } from './contract-wizard-request.util';
+
+const error = (code: string, details?: object) => Object.assign(new Error('x'), { code: 'functions/' + code, details });
+const busy = error('resource-exhausted', { retryAfterSeconds: 2 });
+
+describe('wizardProblem', () => {
+  it.each([
+    ['failed-precondition', { reason: 'template-not-available' }, 'template', 'template'],
+    ['failed-precondition', { reason: 'template-mismatch' }, 'mismatch', undefined],
+    ['failed-precondition', { reason: 'signed' }, 'signed', undefined],
+    ['failed-precondition', { reason: 'signing' }, 'signing', undefined],
+    ['failed-precondition', { reason: 'missing-email', names: ['Anna Muster'] }, 'missingEmail', 'parties'],
+    ['invalid-argument', { reason: 'invalid-people', keys: ['contact'] }, 'people', 'parties'],
+    ['invalid-argument', { reason: 'invalid-answers', keys: ['contract.endDate'] }, 'answers', 'details'],
+    ['not-found', { reason: 'foreign-key' }, 'record', 'parties'],
+    ['permission-denied', undefined, 'notAllowed', undefined],
+    ['unauthenticated', undefined, 'notAllowed', undefined],
+    ['resource-exhausted', undefined, 'busy', undefined],
+    ['internal', undefined, 'connection', undefined],
+    ['unavailable', undefined, 'connection', undefined],
+    ['deadline-exceeded', undefined, 'connection', undefined],
+    ['invalid-argument', undefined, 'unknown', undefined],
+  ])('%s %o', (code, details, kind, step) => {
+    expect(wizardProblem(error(code, details), true)).toMatchObject({ kind, step });
+  });
+
+  it('tells a new contract that is already there from one that changed', () => {
+    const aborted = error('aborted', { reason: 'contract-changed' });
+    expect(wizardProblem(aborted, true).kind).toBe('alreadySaved');
+    expect(wizardProblem(aborted, false).kind).toBe('changed');
+  });
+
+  it('keeps the keys and the names, and survives an answer it does not know', () => {
+    expect(wizardProblem(error('invalid-argument', { reason: 'invalid-answers', keys: ['a', 5] }), true).keys).toEqual(['a']);
+    expect(wizardProblem(error('failed-precondition', { reason: 'missing-email', names: ['Anna'] }), true).names).toEqual(['Anna']);
+    expect(wizardProblem(undefined, true)).toEqual({ kind: 'unknown', step: undefined, keys: [], names: [] });
+    expect(wizardProblem(error('failed-precondition', { reason: 'something-new' }), true).kind).toBe('unknown');
+  });
+});
+
+describe('problemFieldLabels', () => {
+  const fields = [{ key: 'coach', label: 'Trainerin' }, { key: 'topic', label: 'Thema' }, { key: 'rate', label: '' }, { key: 'budgetKey', label: 'Budget' }] as unknown as Field[];
+  it('names standard fields, places and template fields once each', () => {
+    const labels = { 'contract.endDate': 'Ende', signersOurs: 'Unterschrift' };
+    expect(problemFieldLabels(['contract.endDate', 'coachKey', 'coach', 'topicOther', 'rate', 'budgetKey', 'signersOurs', 'gone'], fields, labels))
+      .toEqual(['Ende', 'Trainerin', 'Thema', 'rate', 'Budget', 'Unterschrift']);
+  });
+});
+
+describe('callWithRetry', () => {
+  const always = () => true;
+  it('waits and asks again while the server is busy', async () => {
+    const request = vi.fn().mockRejectedValueOnce(busy).mockRejectedValueOnce(error('resource-exhausted')).mockResolvedValue('ok');
+    const wait = vi.fn().mockResolvedValue(undefined);
+    await expect(callWithRetry(request, always, wait)).resolves.toBe('ok');
+    expect(wait.mock.calls).toEqual([[2200], [3200]]);
+  });
+  it('gives up after some attempts, and at once for another error', async () => {
+    const wait = vi.fn().mockResolvedValue(undefined);
+    const request = vi.fn().mockRejectedValue(busy);
+    await expect(callWithRetry(request, always, wait)).rejects.toBe(busy);
+    expect(request).toHaveBeenCalledTimes(4);
+    const refused = vi.fn().mockRejectedValue(error('internal'));
+    await expect(callWithRetry(refused, always, wait)).rejects.toThrow();
+    expect(refused).toHaveBeenCalledTimes(1);
+  });
+  it('drops the answer and the error of a request that is no longer the newest', async () => {
+    const wait = vi.fn().mockResolvedValue(undefined);
+    await expect(callWithRetry(() => Promise.resolve('old'), () => false, wait)).resolves.toBeUndefined();
+    await expect(callWithRetry(() => Promise.reject(busy), () => false, wait)).resolves.toBeUndefined();
+    expect(wait).not.toHaveBeenCalled();
+    const isNewest = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
+    const request = vi.fn().mockRejectedValue(busy);
+    await expect(callWithRetry(request, isNewest, wait)).resolves.toBeUndefined();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('attemptFor', () => {
+  const input = { templateKey: 't', answers: { a: 1 } } as unknown as GenerateInput;
+  const changed = { ...input, answers: { a: 2 } } as GenerateInput;
+  const newKey = () => 'new';
+  it('keeps the file key for the first request and for a repeated one', () => {
+    const first = attemptFor({ docKey: 'd1' }, input, newKey);
+    expect(first.docKey).toBe('d1');
+    expect(attemptFor(first, { ...input }, newKey).docKey).toBe('d1');
+  });
+  it('takes a new file key when the input changed after an attempt', () => {
+    const first = attemptFor({ docKey: 'd1' }, input, newKey);
+    const second = attemptFor(first, changed, newKey);
+    expect(second.docKey).toBe('new');
+    expect(attemptFor(second, changed, () => 'other').docKey).toBe('new');
+  });
+});

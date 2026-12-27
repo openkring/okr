@@ -17,6 +17,7 @@
     "@okr/business-contract-util": "*",
     "@okr/business-contract-data-access": "*",
     "@okr/shared-i18n": "*",
-    "@okr/security-processing-util": "*"
+    "@okr/security-processing-util": "*",
+    "@okr/forms-ui": "*"
   }
 }

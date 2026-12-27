@@ -87,7 +87,8 @@
     "fileSize": "The file is too large. At most 25 MB are allowed.",
     "subscriptionSegment": "Please choose an area.",
     "subscriptionCostSource": "Please choose a data source.",
-    "subscriptionUrl": "Please enter a link that starts with https://."
+    "subscriptionUrl": "Please enter a link that starts with https://.",
+    "confidentiality": "Please choose a confidentiality level."
   },
   "view": "View contract",
   "cancel": "Cancel",
@@ -388,5 +389,79 @@
       "label": "Link to the data processing agreement"
     }
   },
-  "priceColumn": "Price per year"
+  "priceColumn": "Price per year",
+  "wizard": {
+    "title": "Create contract",
+    "progress": "Step {step} of {count}: {name}",
+    "back": "Back",
+    "next": "Next",
+    "save": "Save as draft",
+    "saving": "Saving the contract …",
+    "saved": "The contract is saved as a draft.",
+    "leave": "Your entries are not saved yet. Do you want to leave the page anyway?",
+    "missing": "Still missing: {fields}",
+    "tooLong": "{field}: The text is too long. It can have at most {max} characters.",
+    "retry": "Try again",
+    "openContract": "Open contract",
+    "newVersion": "You cannot create a new version here yet.",
+    "step": {
+      "template": "Template",
+      "parties": "Parties",
+      "details": "Details",
+      "preview": "Preview"
+    },
+    "template": {
+      "none": "There is no contract template to fill in yet.",
+      "manage": "Manage templates"
+    },
+    "recipient": {
+      "label": "Counterparty",
+      "note": "Who you conclude the contract with."
+    },
+    "contact": {
+      "label": "Contact person",
+      "note": "Who is responsible for the contract at the counterparty."
+    },
+    "sender": {
+      "label": "Our organisation",
+      "note": "On whose behalf you conclude the contract."
+    },
+    "signersTheirs": {
+      "label": "Who signs for the counterparty"
+    },
+    "signersOurs": {
+      "label": "Who signs for us"
+    },
+    "signer": {
+      "add": "Add person",
+      "remove": "Remove {name}",
+      "max": "More than {max} people are not possible."
+    },
+    "answers": {
+      "title": "Details for the template"
+    },
+    "preview": {
+      "loading": "Creating the preview …",
+      "frame": "Preview of the contract",
+      "missingAddress": "No postal address found for: {names}. It is therefore missing in the contract.",
+      "access": "{name} can see the draft in the app after you save it, if they have a login."
+    },
+    "error": {
+      "connection": "That did not work. Check your internet connection and try again.",
+      "busy": "Your last request is still running. Wait a moment and then try again.",
+      "notAllowed": "You are not allowed to create contracts.",
+      "check": "Please check your entries.",
+      "people": "Please check these entries: {fields}",
+      "answers": "Please check these entries: {fields}",
+      "record": "A chosen person or organisation no longer exists. Please choose again.",
+      "template": "This template is no longer available. Please choose a template from the list.",
+      "mismatch": "The template does not fit this contract. Please start again with another template.",
+      "missingEmail": "No email address found for: {names}. Add it or choose another person.",
+      "signed": "This contract is already signed and can no longer be changed.",
+      "signing": "This contract is being signed at the moment. You can only change it afterwards.",
+      "alreadySaved": "The contract was already saved. Anything you changed afterwards is not included. Open it to check it.",
+      "changed": "The contract has been changed in the meantime. Please open it and start again.",
+      "unknown": "That did not work. Please try again later."
+    }
+  }
 }

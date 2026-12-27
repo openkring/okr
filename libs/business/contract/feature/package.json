@@ -19,6 +19,9 @@
     "@okr/business-contract-data-access": "*",
     "@okr/business-contract-ui": "*",
     "@okr/business-contract-util": "*",
-    "@okr/auth-feature": "*"
+    "@okr/auth-feature": "*",
+    "@okr/content-pdf-template-data-access": "*",
+    "@okr/content-pdf-template-util": "*",
+    "@okr/forms-util": "*"
   }
 }

@@ -5,6 +5,8 @@ import {
   SUBSCRIPTION_BILLING_CYCLES, SUBSCRIPTION_COST_SOURCES, SUBSCRIPTION_SEGMENTS,
   CONFIDENTIALITY_LEVELS, LOAN_DIRECTIONS, NOTICE_ANCHORS, NOTICE_UNITS, PARTY_ROLES, REPAYMENT_KINDS,
 } from './contract-options';
+import { WIZARD_PROBLEMS } from './contract-wizard-request.util';
+import { WIZARD_STEPS } from './contract-wizard.util';
 import { CONTRACT_DOC_STATES, CONTRACT_DOCUMENT_ROLES, DEADLINE_KINDS } from './contract-dossier.util';
 
 /** MUST mirror the lib's physical path under `libs/` (libs/business/contract/util). */
@@ -103,3 +105,26 @@ export const CONTRACT_I18N_KEYS = {
 } as const;
 
 export type ContractI18n = { [K in keyof typeof CONTRACT_I18N_KEYS]: Signal<string> };
+
+/** The texts of the contract wizard (spec 1.246). Apart, so that only its page loads them. */
+export const CONTRACT_WIZARD_I18N_KEYS = {
+  wizard_title: PFX + 'wizard.title', wizard_progress: PFX + 'wizard.progress',
+  wizard_back: PFX + 'wizard.back', wizard_next: PFX + 'wizard.next', wizard_save: PFX + 'wizard.save',
+  wizard_saving: PFX + 'wizard.saving', wizard_saved: PFX + 'wizard.saved', wizard_leave: PFX + 'wizard.leave',
+  wizard_missing: PFX + 'wizard.missing', wizard_tooLong: PFX + 'wizard.tooLong', wizard_retry: PFX + 'wizard.retry',
+  wizard_openContract: PFX + 'wizard.openContract', wizard_newVersion: PFX + 'wizard.newVersion',
+  wizard_template_none: PFX + 'wizard.template.none', wizard_template_manage: PFX + 'wizard.template.manage',
+  wizard_recipient_label: PFX + 'wizard.recipient.label', wizard_recipient_note: PFX + 'wizard.recipient.note',
+  wizard_contact_label: PFX + 'wizard.contact.label', wizard_contact_note: PFX + 'wizard.contact.note',
+  wizard_sender_label: PFX + 'wizard.sender.label', wizard_sender_note: PFX + 'wizard.sender.note',
+  wizard_signersTheirs_label: PFX + 'wizard.signersTheirs.label', wizard_signersOurs_label: PFX + 'wizard.signersOurs.label',
+  wizard_signer_add: PFX + 'wizard.signer.add', wizard_signer_remove: PFX + 'wizard.signer.remove', wizard_signer_max: PFX + 'wizard.signer.max',
+  wizard_answers_title: PFX + 'wizard.answers.title',
+  wizard_preview_loading: PFX + 'wizard.preview.loading', wizard_preview_frame: PFX + 'wizard.preview.frame',
+  wizard_preview_missingAddress: PFX + 'wizard.preview.missingAddress', wizard_preview_access: PFX + 'wizard.preview.access',
+  wizard_error_check: PFX + 'wizard.error.check',
+  ...optionKeys('wizard_step', WIZARD_STEPS, 'wizard.step'),
+  ...optionKeys('wizard_error', WIZARD_PROBLEMS, 'wizard.error'),
+} as const;
+
+export type ContractWizardI18n = ContractI18n & { [K in keyof typeof CONTRACT_WIZARD_I18N_KEYS]: Signal<string> };

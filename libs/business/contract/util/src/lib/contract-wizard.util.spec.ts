@@ -1,0 +1,237 @@
+import { describe, expect, it } from 'vitest';
+import { LONG_NAME_LENGTH } from '@okr/shared-constants';
+import type { AvatarInfo, Field, TemplateModel, TemplateVersionModel } from '@okr/shared-models';
+import {
+  canLeaveStep, changeAnswers, changeRecipient, changeStandard, firstStep, generateInput, hasUnsaved, historyAfterSave, isOffered,
+  openDetails, overlongAnswers, peopleFrom, presetName, presetPeople, standardFrom, startAnswers, stepAfter, stepBefore, togglePerson, type WizardData,
+} from './contract-wizard.util';
+
+const avatar = (key: string, name1: string, name2: string, modelType: AvatarInfo['modelType']) =>
+  ({ key, name1, name2, modelType, type: '', subType: '', label: '' }) as AvatarInfo;
+const org = avatar('muster', '', 'Muster AG', 'org');
+const own = avatar('own', '', 'Eigene GmbH', 'org');
+const anna = avatar('anna', 'Anna', 'Muster', 'person');
+const bea = avatar('bea', 'Bea', 'Beispiel', 'person');
+const me = avatar('me', 'Max', 'Eigen', 'person');
+
+const field = (key: string, type = 'text', extra: object = {}) => ({ id: key, key, type, label: key, order: 0, width: 'full', ...extra }) as unknown as Field;
+const fields = [field('hourlyRate', 'number'), field('scope'), field('coach', 'person'), field('topic', 'category', { allowOther: true })];
+const template = { okey: 't1', name: 'Beratungsvertrag', category: 'contract', currentVersion: 2, isArchived: false, contractType: 'mandate' } as unknown as TemplateModel;
+const version = { version: 2, status: 'published', fields } as unknown as TemplateVersionModel;
+
+const emptyStandard = standardFrom({}, undefined, undefined);
+const empty: WizardData = { people: {}, standard: emptyStandard, answers: {} };
+const complete: WizardData = {
+  template, version,
+  people: { recipient: org, contact: anna, sender: own, signers: [{ side: 'theirs', person: anna }, { side: 'ours', person: me }] },
+  standard: standardFrom({}, template, org),
+  answers: { scope: 'Coaching' },
+};
+
+describe('firstStep', () => {
+  it('skips the choice of the template when there is one, or for a new version', () => {
+    expect(firstStep(1, false)).toBe('parties');
+    expect(firstStep(3, false)).toBe('template');
+    expect(firstStep(3, true)).toBe('details');
+    expect(firstStep(0, false)).toBe('template');
+  });
+
+  it('knows the neighbouring steps', () => {
+    expect(stepAfter('template')).toBe('parties');
+    expect(stepAfter('preview')).toBe('preview');
+    expect(stepBefore('parties')).toBe('template');
+    expect(stepBefore('template')).toBe('template');
+  });
+});
+
+describe('presetPeople', () => {
+  it('presets the contact person and the current user as signers', () => {
+    expect(presetPeople({ recipient: org, contact: anna }, me).signers).toEqual([{ side: 'theirs', person: anna }, { side: 'ours', person: me }]);
+  });
+  it('drops the contact person of a person, who signs', () => {
+    expect(presetPeople({ recipient: anna, contact: bea }, me)).toMatchObject({ contact: undefined, signers: [{ side: 'theirs', person: anna }, { side: 'ours', person: me }] });
+  });
+  it('keeps the signers that are there', () => {
+    expect(presetPeople({ recipient: org, contact: anna, signers: [{ side: 'theirs', person: bea }] }, me).signers)
+      .toEqual([{ side: 'theirs', person: bea }, { side: 'ours', person: me }]);
+  });
+  it('presets nobody when nobody is known', () => {
+    expect(presetPeople({ recipient: org }, undefined).signers).toEqual([]);
+  });
+});
+
+describe('peopleFrom', () => {
+  it('presets the own organisation as sender, and what the user chose wins', () => {
+    expect(peopleFrom({ recipient: org }, me, own).sender).toEqual(own);
+    expect(peopleFrom({ recipient: org, sender: org }, me, own).sender).toEqual(org);
+  });
+  it('does not bring back a signer the user removed', () => {
+    expect(peopleFrom({ recipient: anna, ours: [], theirs: [] }, me, own).signers).toEqual([]);
+    expect(peopleFrom({ recipient: anna, ours: [] }, me, own).signers).toEqual([{ side: 'theirs', person: anna }]);
+  });
+  it('follows the contact person until the user changes the signers', () => {
+    expect(peopleFrom({ recipient: org, contact: bea }, me, own).signers?.[0]).toEqual({ side: 'theirs', person: bea });
+    expect(peopleFrom({ recipient: org, contact: bea, theirs: [anna] }, me, own).signers?.[0]).toEqual({ side: 'theirs', person: anna });
+  });
+  it('drops the contact person with the recipient, also from an organisation to a person and back', () => {
+    const toPerson = changeRecipient({ recipient: org, contact: bea }, anna);
+    expect(peopleFrom(toPerson, me, own)).toMatchObject({ recipient: anna, contact: undefined });
+    expect(peopleFrom(toPerson, me, own).signers?.[0]).toEqual({ side: 'theirs', person: anna });
+    expect(peopleFrom(changeRecipient(toPerson, org), me, own).contact).toBeUndefined();
+  });
+  it('keeps the contact person and the signers when the same recipient is chosen again', () => {
+    const choices = { recipient: org, contact: bea, theirs: [anna] };
+    expect(changeRecipient(choices, { ...org })).toEqual(choices);
+  });
+  it('adds a signer once', () => {
+    expect(togglePerson([anna], bea, true)).toEqual([anna, bea]);
+    expect(togglePerson([anna], { ...anna }, true)).toEqual([anna]);
+    expect(togglePerson([anna, bea], anna, false)).toEqual([bea]);
+  });
+});
+
+describe('the standard fields', () => {
+  it('names the contract after the recipient', () => {
+    expect(presetName('Beratungsvertrag', org)).toBe('Beratungsvertrag – Muster AG');
+    expect(presetName('Beratungsvertrag', anna)).toBe('Beratungsvertrag – Anna Muster');
+  });
+  it('cuts a long name between two words and never beyond the limit', () => {
+    const name = presetName('Beratungsvertrag', avatar('x', '', 'Verein der Freundinnen und Freunde '.repeat(5).trim(), 'org'));
+    expect(name.length).toBeLessThanOrEqual(LONG_NAME_LENGTH);
+    expect(name).toMatch(/(Verein|der|Freundinnen|und|Freunde)$/);
+    expect(presetName('x'.repeat(98), org)).toBe('x'.repeat(98));
+    expect(presetName('Vertrag', avatar('y', '', 'y'.repeat(200), 'org'))).toHaveLength(LONG_NAME_LENGTH);
+  });
+  it('does not cut a character in two', () => {
+    const name = presetName('Vertrag', avatar('e', '', '😀'.repeat(80), 'org'));
+    expect(name.length).toBeLessThanOrEqual(LONG_NAME_LENGTH);
+    expect(name).not.toMatch(/[\uD800-\uDBFF]$/);
+  });
+  it('follows the recipient and the template until the user edits a field', () => {
+    expect(standardFrom({}, template, anna)).toMatchObject({ name: 'Beratungsvertrag – Anna Muster', contractType: 'mandate', confidentiality: 'internal' });
+    expect(standardFrom({ name: 'Eigener Name' }, template, anna).name).toBe('Eigener Name');
+    expect(standardFrom({ name: '' }, template, anna).name).toBe('');
+    expect(standardFrom({ contractType: 'loan' }, template, anna).confidentiality).toBe('confidential');
+    expect(standardFrom({ contractType: 'loan', confidentiality: 'internal' }, template, anna).confidentiality).toBe('internal');
+  });
+  it('records only the fields the user changed', () => {
+    const shown = standardFrom({}, template, org);
+    const choices = changeStandard({}, shown, { ...shown, startDate: '20270101' });
+    expect(choices).toEqual({ startDate: '20270101' });
+    expect(standardFrom(choices, template, anna).name).toBe('Beratungsvertrag – Anna Muster');
+    expect(changeStandard(choices, shown, shown)).toBe(choices);
+  });
+});
+
+describe('canLeaveStep', () => {
+  const withOrgButNoContact: WizardData = { ...complete, people: { ...complete.people, contact: undefined } };
+  it('waits for what the step asks', () => {
+    expect(canLeaveStep('parties', withOrgButNoContact, true)).toBe(false);
+    expect(canLeaveStep('parties', complete, false)).toBe(true);
+    expect(canLeaveStep('details', complete, false)).toBe(false);
+    expect(canLeaveStep('details', complete, true)).toBe(true);
+    expect(canLeaveStep('details', { ...complete, standard: { ...complete.standard, name: ' ' } }, true)).toBe(false);
+    expect(canLeaveStep('template', empty, true)).toBe(false);
+    expect(canLeaveStep('template', complete, false)).toBe(true);
+  });
+  it('stops at a text the server refuses for its length', () => {
+    expect(canLeaveStep('details', { ...complete, answers: { scope: 'x'.repeat(5001) } }, true)).toBe(false);
+  });
+});
+
+describe('overlongAnswers', () => {
+  it('names the fields that are too long, free texts by their field', () => {
+    expect(overlongAnswers(fields, { scope: 'x'.repeat(5000), hourlyRate: 5 })).toEqual([]);
+    expect(overlongAnswers(fields, { scope: 'x'.repeat(5001), topicOther: 'x'.repeat(5001), unknown: 'x'.repeat(9000) })).toEqual([
+      { key: 'scope', max: 5000 }, { key: 'topic', max: expect.any(Number) },
+    ]);
+  });
+});
+
+describe('openDetails', () => {
+  const named = (name: string) => ({ ...complete, standard: { ...complete.standard, name } });
+  it('tells what is missing from what is wrong', () => {
+    const data = { ...named(' '), answers: { hourlyRate: 'abc' } };
+    expect(openDetails(data, false, ['hourlyRate', 'scope'], [])).toEqual({ missing: ['contract.name', 'scope'], toCheck: ['hourlyRate'] });
+  });
+  it('names a person that was typed but not picked from the list', () => {
+    const data = { ...complete, answers: { coach: 'Ann' } };
+    expect(openDetails(data, false, [], ['coach'])).toEqual({ missing: [], toCheck: ['coach'] });
+    expect(openDetails(data, false, [], [])).toEqual({ missing: [], toCheck: [] });
+    expect(openDetails({ ...complete, answers: { coach: 'Anna', coachKey: 'anna' } }, false, [], ['coach'])).toEqual({ missing: [], toCheck: [] });
+  });
+  it('trusts the form when it is valid', () => {
+    expect(openDetails(complete, true, ['scope'], ['coach'])).toEqual({ missing: [], toCheck: [] });
+  });
+});
+
+describe('hasUnsaved', () => {
+  it('asks only for something the user entered', () => {
+    expect(hasUnsaved(empty, false)).toBe(false);
+    expect(hasUnsaved(complete, true)).toBe(false);
+    expect(hasUnsaved(complete, false)).toBe(true);
+  });
+  it('does not count the template or the presets', () => {
+    const people = peopleFrom({}, me, own);
+    expect(hasUnsaved({ template, version, people, standard: standardFrom({}, template, undefined), answers: { scope: '', hourlyRate: null, tags: [], ok: false } }, false)).toBe(false);
+  });
+  it('counts the recipient, a date and an answer alone', () => {
+    expect(hasUnsaved({ ...empty, people: { recipient: org } }, false)).toBe(true);
+    expect(hasUnsaved({ ...empty, standard: { ...emptyStandard, startDate: '20270101' } }, false)).toBe(true);
+    expect(hasUnsaved({ ...empty, answers: { scope: 'x' } }, false)).toBe(true);
+  });
+});
+
+describe('the answers while the user moves between the steps', () => {
+  it('are not valid before the form has reported it', () => {
+    const chosen = startAnswers();
+    expect(chosen.isValid).toBe(false);
+  });
+  it('stay with the picked records and the free texts, and keep the reported validity', () => {
+    const typed = { coach: 'Anna Muster', coachKey: 'anna', topic: '__other__', topicOther: 'Rudern', _jsToken: '', _wizard: '' };
+    let state = startAnswers();
+    state = { ...state, isValid: false };               // built: a required field is empty
+    state = changeAnswers(fields, state, typed);
+    state = { ...state, isValid: true };                // reported after the change
+    // step 4 and back: the form is built again from `answers`
+    expect(state).toEqual({ answers: { coach: 'Anna Muster', coachKey: 'anna', topic: '__other__', topicOther: 'Rudern' }, isValid: true });
+  });
+  it('take over what still fits when the template changes, and wait for the form again', () => {
+    expect(startAnswers({ scope: 'a' })).toEqual({ answers: { scope: 'a' }, isValid: false });
+  });
+});
+
+describe('generateInput', () => {
+  it('builds the request', () => {
+    expect(generateInput(complete)).toEqual({ templateKey: 't1', templateVersion: 2, standard: complete.standard, people: complete.people, answers: { scope: 'Coaching' } });
+  });
+  it('leaves out a missing contact person and everything that is no field', () => {
+    const input = generateInput({ ...complete, people: { ...complete.people, recipient: anna, contact: undefined }, answers: { scope: 'a', _jsToken: 'x', coachKey: 'anna' } });
+    expect(input?.people).not.toHaveProperty('contact');
+    expect(input?.answers).toEqual({ scope: 'a', coachKey: 'anna' });
+  });
+  it('is undefined while something is missing', () => {
+    expect(generateInput(empty)).toBeUndefined();
+    expect(generateInput({ ...complete, people: { ...complete.people, sender: undefined } })).toBeUndefined();
+  });
+});
+
+describe('isOffered', () => {
+  it('offers published contract templates with fields', () => {
+    expect(isOffered(template, version)).toBe(true);
+    expect(isOffered({ ...template, isArchived: true } as TemplateModel, version)).toBe(false);
+    expect(isOffered({ ...template, category: 'invoice' } as unknown as TemplateModel, version)).toBe(false);
+    expect(isOffered({ ...template, currentVersion: 0 } as TemplateModel, version)).toBe(false);
+    expect(isOffered(template, undefined)).toBe(false);
+    expect(isOffered(template, { ...version, status: 'draft' } as TemplateVersionModel)).toBe(false);
+    expect(isOffered(template, { ...version, fields: [] } as unknown as TemplateVersionModel)).toBe(false);
+    expect(isOffered(template, { ...version, fields: undefined } as unknown as TemplateVersionModel)).toBe(false);
+  });
+});
+
+describe('historyAfterSave', () => {
+  it('goes back to the page before the wizard, never to the wizard', () => {
+    expect(historyAfterSave(['/contract/all/c-contracts', '/contract/new'], '/contract/detail/k')).toEqual(['/contract/all/c-contracts', '/contract/detail/k']);
+    expect(historyAfterSave([], '/contract/detail/k')).toEqual(['/contract/detail/k']);
+  });
+});

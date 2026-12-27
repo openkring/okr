@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import type { Route } from '@angular/router';
+import type { CanDeactivateFn, Route } from '@angular/router';
 import { isAdminGuard, isAuthenticatedGuard, isContentAdminGuard, isContractReaderGuard, isEventAdminGuard, isMemberAdminGuard, isPrivilegedGuard, isResourceStaffGuard, isTreasurerGuard, isTripAdminGuard, loadConfirmPasswordResetPage, loadHandoffPage, loadLoginPage, loadLogoutPage, loadPasswordResetPage } from '@okr/auth-feature';
 import { loadVideoCallLinkPage } from '@okr/video-feature';
 import { loadMenuList } from '@okr/cms-menu-feature';
@@ -2097,13 +2097,18 @@ const energy: BlockRoutes = {
   routes: (): Route[] => [],
 };
 
+/** The guard of the contract wizard, loaded with its lib: a static import would put the lib in the start bundle. */
+const contractWizardLeaveGuard: CanDeactivateFn<{ canLeave?: () => boolean | Promise<boolean> }> = (page) =>
+  import('@okr/business-contract-feature').then(m => m.contractWizardLeaveGuard(page));
+
 /**
  * `contracts` (spec 1.5 §9). The staff list takes `isContractReaderGuard` (treasurer OR
  * privileged OR auditor — a union no single-role guard expresses). The member list and the
  * dossier page only need a login: WHICH contracts a member sees is the store's `my` query, and
  * the dossier relies on the Firestore rules (a party or staff) — a stranger gets the page's
  * not-found state, not a guard bounce. `subscription-cost` (spec 1.198) is the admin-only
- * «Plattformkosten» dashboard over the subscription contracts.
+ * «Plattformkosten» dashboard over the subscription contracts. `new` and `new-version` are the
+ * contract wizard (spec 1.246), for those who may write contracts.
  */
 const contracts: BlockRoutes = {
   id: 'contracts',
@@ -2113,6 +2118,8 @@ const contracts: BlockRoutes = {
       children: [
         { path: 'all/:contextMenuName', canActivate: [isContractReaderGuard], data: { listId: 'all' }, loadComponent: () => import('@okr/business-contract-feature').then(m => m.ContractList) },
         { path: 'my/:contextMenuName', canActivate: [isAuthenticatedGuard], data: { listId: 'my' }, loadComponent: () => import('@okr/business-contract-feature').then(m => m.ContractList) },
+        { path: 'new', canActivate: [isTreasurerGuard], canDeactivate: [contractWizardLeaveGuard], loadComponent: () => import('@okr/business-contract-feature').then(m => m.loadContractWizardPage()) },
+        { path: 'new-version/:contractKey', canActivate: [isTreasurerGuard], canDeactivate: [contractWizardLeaveGuard], loadComponent: () => import('@okr/business-contract-feature').then(m => m.loadContractWizardPage()) },
         { path: 'detail/:contractKey', canActivate: [isAuthenticatedGuard], loadComponent: () => import('@okr/business-contract-feature').then(m => m.ContractPage) },
       ],
     },

@@ -87,7 +87,8 @@
     "fileSize": "Die Datei ist zu gross. Erlaubt sind höchstens 25 MB.",
     "subscriptionSegment": "Bitte wähle einen Bereich.",
     "subscriptionCostSource": "Bitte wähle eine Datenquelle.",
-    "subscriptionUrl": "Bitte gib einen Link an, der mit https:// beginnt."
+    "subscriptionUrl": "Bitte gib einen Link an, der mit https:// beginnt.",
+    "confidentiality": "Bitte wähle eine Vertraulichkeit."
   },
   "view": "Vertrag ansehen",
   "cancel": "Abbrechen",
@@ -388,5 +389,79 @@
       "label": "Link zum Auftragsverarbeitungsvertrag"
     }
   },
-  "priceColumn": "Preis pro Jahr"
+  "priceColumn": "Preis pro Jahr",
+  "wizard": {
+    "title": "Vertrag erstellen",
+    "progress": "Schritt {step} von {count}: {name}",
+    "back": "Zurück",
+    "next": "Weiter",
+    "save": "Als Entwurf speichern",
+    "saving": "Der Vertrag wird gespeichert …",
+    "saved": "Der Vertrag ist als Entwurf gespeichert.",
+    "leave": "Deine Angaben sind noch nicht gespeichert. Möchtest du die Seite trotzdem verlassen?",
+    "missing": "Es fehlt noch: {fields}",
+    "tooLong": "{field}: Der Text ist zu lang. Möglich sind höchstens {max} Zeichen.",
+    "retry": "Nochmals versuchen",
+    "openContract": "Vertrag öffnen",
+    "newVersion": "Eine neue Version kannst du hier noch nicht erstellen.",
+    "step": {
+      "template": "Vorlage",
+      "parties": "Parteien",
+      "details": "Angaben",
+      "preview": "Vorschau"
+    },
+    "template": {
+      "none": "Es gibt noch keine Vorlage für Verträge, die du ausfüllen kannst.",
+      "manage": "Vorlagen verwalten"
+    },
+    "recipient": {
+      "label": "Vertragspartner",
+      "note": "Mit wem ihr den Vertrag schliesst."
+    },
+    "contact": {
+      "label": "Ansprechperson",
+      "note": "Wer beim Vertragspartner für den Vertrag zuständig ist."
+    },
+    "sender": {
+      "label": "Unsere Organisation",
+      "note": "In wessen Namen ihr den Vertrag schliesst."
+    },
+    "signersTheirs": {
+      "label": "Wer für den Vertragspartner unterschreibt"
+    },
+    "signersOurs": {
+      "label": "Wer für uns unterschreibt"
+    },
+    "signer": {
+      "add": "Person hinzufügen",
+      "remove": "{name} entfernen",
+      "max": "Mehr als {max} Personen sind nicht möglich."
+    },
+    "answers": {
+      "title": "Angaben aus der Vorlage"
+    },
+    "preview": {
+      "loading": "Die Vorschau wird erstellt …",
+      "frame": "Vorschau des Vertrags",
+      "missingAddress": "Keine Postadresse gefunden für: {names}. Sie fehlt darum im Vertrag.",
+      "access": "{name} kann den Entwurf nach dem Speichern in der App sehen, falls ein Login besteht."
+    },
+    "error": {
+      "connection": "Das hat nicht geklappt. Prüfe deine Internetverbindung und versuche es nochmals.",
+      "busy": "Deine letzte Anfrage läuft noch. Warte einen Moment und versuche es dann nochmals.",
+      "notAllowed": "Du darfst keine Verträge erstellen.",
+      "check": "Bitte prüfe deine Angaben.",
+      "people": "Bitte prüfe diese Angaben: {fields}",
+      "answers": "Bitte prüfe diese Angaben: {fields}",
+      "record": "Eine gewählte Person oder Organisation gibt es nicht mehr. Bitte wähle sie neu aus.",
+      "template": "Diese Vorlage ist nicht mehr verfügbar. Bitte wähle eine Vorlage aus der Liste.",
+      "mismatch": "Die Vorlage passt nicht zu diesem Vertrag. Bitte beginne nochmals mit einer anderen Vorlage.",
+      "missingEmail": "Keine E-Mail-Adresse gefunden für: {names}. Ergänze sie oder wähle eine andere Person.",
+      "signed": "Dieser Vertrag ist schon unterschrieben und lässt sich nicht mehr ändern.",
+      "signing": "Dieser Vertrag wird gerade unterschrieben. Du kannst ihn erst danach wieder ändern.",
+      "alreadySaved": "Der Vertrag wurde bereits gespeichert. Was du danach geändert hast, ist nicht dabei. Öffne ihn, um ihn zu prüfen.",
+      "changed": "Der Vertrag wurde inzwischen geändert. Bitte öffne ihn und beginne nochmals.",
+      "unknown": "Das hat nicht geklappt. Bitte versuche es später nochmals."
+    }
+  }
 }

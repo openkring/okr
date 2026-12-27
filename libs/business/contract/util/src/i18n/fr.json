@@ -87,7 +87,8 @@
     "fileSize": "Le fichier est trop volumineux. 25 Mo au maximum sont autorisés.",
     "subscriptionSegment": "Choisis un domaine.",
     "subscriptionCostSource": "Choisis une source de données.",
-    "subscriptionUrl": "Saisis un lien qui commence par https://."
+    "subscriptionUrl": "Saisis un lien qui commence par https://.",
+    "confidentiality": "Choisis un niveau de confidentialité."
   },
   "view": "Voir le contrat",
   "cancel": "Annuler",
@@ -388,5 +389,79 @@
       "label": "Lien vers le contrat de sous-traitance"
     }
   },
-  "priceColumn": "Prix par an"
+  "priceColumn": "Prix par an",
+  "wizard": {
+    "title": "Créer un contrat",
+    "progress": "Étape {step} sur {count} : {name}",
+    "back": "Retour",
+    "next": "Suivant",
+    "save": "Enregistrer comme brouillon",
+    "saving": "Le contrat est en cours d'enregistrement …",
+    "saved": "Le contrat est enregistré comme brouillon.",
+    "leave": "Tes données ne sont pas encore enregistrées. Veux-tu quand même quitter la page ?",
+    "missing": "Il manque encore : {fields}",
+    "tooLong": "{field} : le texte est trop long. Il peut avoir au maximum {max} caractères.",
+    "retry": "Réessayer",
+    "openContract": "Ouvrir le contrat",
+    "newVersion": "Tu ne peux pas encore créer de nouvelle version ici.",
+    "step": {
+      "template": "Modèle",
+      "parties": "Parties",
+      "details": "Données",
+      "preview": "Aperçu"
+    },
+    "template": {
+      "none": "Il n'y a pas encore de modèle de contrat à remplir.",
+      "manage": "Gérer les modèles"
+    },
+    "recipient": {
+      "label": "Cocontractant",
+      "note": "Avec qui vous concluez le contrat."
+    },
+    "contact": {
+      "label": "Personne de contact",
+      "note": "Qui s'occupe du contrat chez le cocontractant."
+    },
+    "sender": {
+      "label": "Notre organisation",
+      "note": "Au nom de qui vous concluez le contrat."
+    },
+    "signersTheirs": {
+      "label": "Qui signe pour le cocontractant"
+    },
+    "signersOurs": {
+      "label": "Qui signe pour nous"
+    },
+    "signer": {
+      "add": "Ajouter une personne",
+      "remove": "Retirer {name}",
+      "max": "Il n'est pas possible d'avoir plus de {max} personnes."
+    },
+    "answers": {
+      "title": "Données du modèle"
+    },
+    "preview": {
+      "loading": "L'aperçu est en cours de création …",
+      "frame": "Aperçu du contrat",
+      "missingAddress": "Aucune adresse postale trouvée pour : {names}. Elle manque donc dans le contrat.",
+      "access": "{name} peut voir le brouillon dans l'app après l'enregistrement, si un login existe."
+    },
+    "error": {
+      "connection": "Cela n'a pas fonctionné. Vérifie ta connexion internet et réessaie.",
+      "busy": "Ta dernière demande est encore en cours. Attends un moment, puis réessaie.",
+      "notAllowed": "Tu n'as pas le droit de créer des contrats.",
+      "check": "Vérifie tes données.",
+      "people": "Vérifie ces données : {fields}",
+      "answers": "Vérifie ces données : {fields}",
+      "record": "Une personne ou une organisation choisie n'existe plus. Choisis-la à nouveau.",
+      "template": "Ce modèle n'est plus disponible. Choisis un modèle dans la liste.",
+      "mismatch": "Le modèle ne convient pas à ce contrat. Recommence avec un autre modèle.",
+      "missingEmail": "Aucune adresse e-mail trouvée pour : {names}. Ajoute-la ou choisis une autre personne.",
+      "signed": "Ce contrat est déjà signé et ne peut plus être modifié.",
+      "signing": "Ce contrat est en cours de signature. Tu ne pourras le modifier qu'ensuite.",
+      "alreadySaved": "Le contrat a déjà été enregistré. Ce que tu as modifié ensuite n'y figure pas. Ouvre-le pour le vérifier.",
+      "changed": "Le contrat a été modifié entre-temps. Ouvre-le et recommence.",
+      "unknown": "Cela n'a pas fonctionné. Réessaie plus tard."
+    }
+  }
 }
