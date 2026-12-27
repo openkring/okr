@@ -59,6 +59,7 @@
       "template": "The document can no longer be created with the template of this contract. Please ask an admin to check the template.",
       "entries": "Some details in the contract are no longer valid. Create a new version first.",
       "sendFailed": "The contract could not be sent for signature. Please try again later.",
+      "unclear": "We do not know yet whether the contract was sent. Check again later.",
       "gone": "This contract no longer exists.",
       "unknown": "That did not work. Please try again later."
     }

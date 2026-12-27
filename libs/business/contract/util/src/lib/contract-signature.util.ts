@@ -4,6 +4,7 @@
 import type { ContractModel, SigningInfo } from '@okr/shared-models';
 import { codeOf, detailsOf, textsOf } from './callable-error.util';
 import { versionBlock, type ChainDoc } from './contract-generated.util';
+import { callWithRetry } from './contract-wizard-request.util';
 
 export interface SendForSignatureRequest {
   contractKey: string;
@@ -43,7 +44,7 @@ export function openSignature(chain: ChainDoc[]): SigningInfo | undefined {
 
 export const SIGNATURE_PROBLEMS = [
   'connection', 'busy', 'signIn', 'notAllowed', 'sameEmail', 'missingEmail', 'fieldsMissing', 'notPdf', 'signing', 'signed', 'changed',
-  'partiesChanged', 'record', 'template', 'entries', 'sendFailed', 'gone', 'unknown',
+  'partiesChanged', 'record', 'template', 'entries', 'sendFailed', 'unclear', 'gone', 'unknown',
 ] as const;
 export type SignatureProblemKind = (typeof SIGNATURE_PROBLEMS)[number];
 
@@ -72,6 +73,7 @@ const BY_REASON: Partial<Record<string, SignatureProblemKind>> = {
   'invalid-answers': 'entries',
   'invalid-people': 'entries',
   'send-failed': 'sendFailed',
+  'send-unclear': 'unclear',
 };
 
 const BY_CODE: Partial<Record<string, SignatureProblemKind>> = {
@@ -87,4 +89,56 @@ export function signatureProblem(error: unknown): SignatureProblem {
   const details = detailsOf(error);
   const reason = typeof details['reason'] === 'string' ? details['reason'] : '';
   return { kind: BY_REASON[reason] ?? BY_CODE[codeOf(error)] ?? 'unknown', names: textsOf(details['names']) };
+}
+
+/**
+ * Whether the file that the wizard saved can be sent now. `waiting`: the contract page still shows the state before it was
+ * saved. `replaced`: somebody has made a newer file since.
+ */
+export function sendRequestState(docKey: string, chain: ChainDoc[]): 'start' | 'replaced' | 'waiting' {
+  const position = chain.findIndex((doc) => doc.okey === docKey);
+  if (position < 0) return 'waiting';
+  return position === 0 ? 'start' : 'replaced';
+}
+
+export type SignatureStep = 'preparing' | 'confirming' | 'starting';
+
+/** What sending needs from the page. */
+export interface SignatureSteps {
+  prepare: () => Promise<SendForSignatureResponse>;
+  /** asks the user; false = not sent */
+  confirm: (prepared: SendForSignatureResponse) => Promise<boolean>;
+  start: (fingerprint: string | undefined) => Promise<SendForSignatureResponse>;
+  onStep: (step: SignatureStep) => void;
+  /** false once the user has left the contract: what comes after does not count any more */
+  isHere: () => boolean;
+  wait: (ms: number) => Promise<void>;
+}
+
+/** Another state than the page shows was the reason of the refusal. */
+const OUTDATED: readonly SignatureProblemKind[] = ['signing', 'signed', 'changed'];
+
+/**
+ * Prepares, asks the user and sends. Never throws.
+ * `mustReload`: the contract was sent, or may have been (the answer can get lost), or the page shows an older state.
+ */
+export async function requestSignature(
+  { prepare, confirm, start, onStep, isHere, wait }: SignatureSteps,
+): Promise<{ problem?: SignatureProblem; mustReload: boolean }> {
+  let isStartAsked = false;
+  try {
+    onStep('preparing');
+    const prepared = await callWithRetry(prepare, isHere, wait);
+    if (!prepared) return { mustReload: false };
+    onStep('confirming');
+    if (!await confirm(prepared) || !isHere()) return { mustReload: false };
+    onStep('starting');
+    isStartAsked = true;
+    await callWithRetry(() => start(prepared.fingerprint), isHere, wait);
+    return { mustReload: isHere() };
+  } catch (error) {
+    if (!isHere()) return { mustReload: false };
+    const problem = signatureProblem(error);
+    return { problem, mustReload: isStartAsked || OUTDATED.includes(problem.kind) };
+  }
 }

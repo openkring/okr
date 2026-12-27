@@ -16,9 +16,11 @@ import { DateFormat, getAvatarName, getTodayStr } from '@okr/shared-util-core';
 
 import { onSecureCall } from '../_shared/secure-call';
 import { privateBucket } from '../_storage/private-bucket';
-import { SIGNATURE_FIELDS_MISSING, startSignatureRun } from '../esign/esign-send-document';
+import { SEND_UNCLEAR, SIGNATURE_FIELDS_MISSING, startSignatureRun } from '../esign/esign-send-document';
 import { ALL_ESIGN_SECRETS, CONTRACT_RUN_PREFIX } from '../esign/shared';
+import { resolvePayee } from '../pdf/qr-slip';
 import { checkRateLimit } from '../pdf/rate-limiter';
+import type { RenderOverrides } from '../pdf/render-document';
 import { loadViewer, loadWritableContract, type ContractCaller } from './caller';
 import { nextVersionOf } from './contract-document.util';
 import {
@@ -36,7 +38,7 @@ interface Outgoing {
   /** shown to the signers as the one who asks */
   senderName: string;
   /** a generated file still has to be rendered */
-  source: { input: GenerateInput; payload: Record<string, unknown>; generated: GeneratedInfo } | { path: string };
+  source: { input: GenerateInput; payload: Record<string, unknown>; generated: GeneratedInfo; slip: RenderOverrides } | { path: string };
   today: string;
 }
 
@@ -45,7 +47,8 @@ export const sendContractForSignature = onSecureCall<SendForSignatureRequest, Se
   region: 'europe-west6',
   enforceAppCheck: true,
   memory: '2GiB',
-  timeoutSeconds: 120,
+  // at worst 90 s to render (browser, content, PDF) and 105 s for DeepSign, see `esign-send-document.ts`; the rest is for our own storage
+  timeoutSeconds: 240,
   minInstances: 0,
   maxInstances: 10,
   concurrency: 1,
@@ -72,7 +75,7 @@ export const sendContractForSignature = onSecureCall<SendForSignatureRequest, Se
   checkSendable(saved, target);
   await checkRateLimit(uid, false, { scope: `contract-signature-${step}`, minIntervalMs: MIN_INTERVAL_MS });
   const outgoing = await collect(saved, tenantId);
-  if (step === 'prepare') return showOutgoing(outgoing, uid, tenantId);
+  if (step === 'prepare') return showOutgoing(outgoing, docKey, uid, tenantId);
   if (outgoing.fingerprint !== fingerprint) throw refusal('aborted', 'contract-changed');
   return startRun(outgoing, target, { esignId, path, uid, viewer });
 });
@@ -89,12 +92,13 @@ function runOf({ document, chain }: SavedState, esignId: string): SigningInfo | 
 
 /** Answers a repeated request like the first one, also when that one failed. */
 async function answerRepeated({ esignId, state }: SigningInfo): Promise<SendForSignatureResponse> {
-  if (state !== 'failed') return { signers: [], esignId };
-  const run = await getFirestore().collection(EsignCollection).doc(esignId).get();
-  throw failureOf(run.get('errorMessage'));
+  const reason = (await getFirestore().collection(EsignCollection).doc(esignId).get()).get('errorMessage');
+  if (state === 'failed' || (state === 'running' && reason === SEND_UNCLEAR)) throw failureOf(reason);
+  return { signers: [], esignId };
 }
 
 function failureOf(reason: unknown): HttpsError {
+  if (reason === SEND_UNCLEAR) return refusal('internal', SEND_UNCLEAR);
   return reason === SIGNATURE_FIELDS_MISSING ? refusal('failed-precondition', SIGNATURE_FIELDS_MISSING) : refusal('internal', 'send-failed');
 }
 
@@ -119,7 +123,11 @@ async function collect({ contract = {}, chain }: SavedState, tenantId: string): 
     if (head.mimeType !== 'application/pdf') throw refusal('failed-precondition', 'not-a-pdf');
     const signers = await loadSigners(generated.signers, tenantId, deps);
     const file = (await documentRefOf(head.okey).get()).data();
-    return { signers, senderName, today, source: { path: String(file?.['fullPath'] ?? '') }, fingerprint: hashOf([head.okey, file?.['hash'] ?? '', signers]) };
+    const path = String(file?.['fullPath'] ?? '');
+    const { hash } = await readStoredFile(path);
+    // the content is not the one that was registered; an old record has no hash to compare
+    if (file?.['hash'] && file['hash'] !== hash) throw refusal('aborted', 'contract-changed');
+    return { signers, senderName, today, source: { path }, fingerprint: hashOf([head.okey, hash, signers]) };
   }
   const { templateKey, templateVersion, answers, recipient, contact, sender, signers: people } = generated;
   const input: GenerateInput = {
@@ -127,10 +135,25 @@ async function collect({ contract = {}, chain }: SavedState, tenantId: string): 
   };
   const prepared = await prepareContractDocument(input, tenantId, { patterns: 'required', documentVersion: nextVersionOf(head), today }, deps);
   const { payload, signers } = prepared;
+  const slip = await readSlip(templateKey, tenantId, deps);
   return {
-    signers, senderName: getAvatarName(prepared.generated.sender), today, source: { input, payload, generated: prepared.generated },
-    fingerprint: hashOf([templateKey, templateVersion, payload, signers]),
+    signers, senderName: getAvatarName(prepared.generated.sender), today, source: { input, payload, generated: prepared.generated, slip },
+    fingerprint: hashOf([templateKey, templateVersion, payload, signers, slip]),
   };
+}
+
+/** What the renderer adds to the payload: the payee and the payment slip. Read once, so that what is compared is what is printed. */
+async function readSlip(templateKey: string, tenantId: string, deps: ReturnType<typeof firestoreGenerateDeps>): Promise<RenderOverrides> {
+  const template = await deps.readTemplate(templateKey);
+  return {
+    payee: await resolvePayee(getFirestore(), tenantId, template?.payeeOrgId),
+    attachQrSlip: !!template?.attachQrSlip, qrSlipWithAmount: !!template?.qrSlipWithAmount,
+  };
+}
+
+async function readStoredFile(path: string): Promise<{ size: number; hash: string }> {
+  const [content] = await privateBucket().file(path).download();
+  return { size: content.length, hash: createHash('sha256').update(content).digest('hex') };
 }
 
 function hashOf(value: unknown): string {
@@ -138,10 +161,11 @@ function hashOf(value: unknown): string {
 }
 
 /** A link to the exact file. Nothing is saved in the contract. */
-async function showOutgoing({ signers, fingerprint, source }: Outgoing, uid: string, tenantId: string): Promise<SendForSignatureResponse> {
-  let path = `tenant/${tenantId}/contract-previews/${uid}-signature.pdf`;
+async function showOutgoing({ signers, fingerprint, source }: Outgoing, docKey: string, uid: string, tenantId: string): Promise<SendForSignatureResponse> {
+  // the key keeps two open pages of one user apart
+  let path = `tenant/${tenantId}/contract-previews/${uid}-signature-${docKey}.pdf`;
   if ('path' in source) path = source.path;
-  else await render(source.input, source.payload, 'pdf', path, uid, tenantId);
+  else await render(source.input, source.payload, 'pdf', path, uid, tenantId, source.slip);
   const [url] = await privateBucket().file(path).getSignedUrl({
     version: 'v4', action: 'read', expires: Date.now() + PREVIEW_URL_TTL_MS, responseDisposition: 'inline; filename="contract.pdf"',
   });
@@ -163,9 +187,8 @@ async function startRun(outgoing: Outgoing, target: SaveTarget, { esignId, path:
   try {
     let file: { size: number; hash: string } | undefined;
     if (!isUpload) {
-      await render(source.input, source.payload, 'pdf', path, uid, tenantId);
-      const [content] = await privateBucket().file(path).download();
-      file = { size: content.length, hash: createHash('sha256').update(content).digest('hex') };
+      await render(source.input, source.payload, 'pdf', path, uid, tenantId, source.slip);
+      file = await readStoredFile(path);
     }
     existing = await getFirestore().runTransaction(async (tx) => {
       const saved = await readSavedState(target, (...refs) => tx.getAll(...refs));
@@ -201,8 +224,10 @@ async function startRun(outgoing: Outgoing, target: SaveTarget, { esignId, path:
       sourceRef: `${CONTRACT_RUN_PREFIX}${sentKey}`, esignId, expectedSigners: signers.map(({ email }) => email),
     });
   } catch (error) {
-    await markFailed(sentKey, esignId);
-    throw failureOf(((error as HttpsError)?.details as { reason?: string } | undefined)?.reason);
+    const reason = ((error as HttpsError)?.details as { reason?: string } | undefined)?.reason;
+    // the signers may have been asked: the run stays open, so that nobody sends the contract a second time
+    if (reason !== SEND_UNCLEAR) await markFailed(sentKey, esignId);
+    throw failureOf(reason);
   }
   logger.info(`${CF}: sent ${sentKey} of contract ${contractKey} (tenant ${tenantId})`);
   return { signers, esignId };

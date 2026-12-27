@@ -59,6 +59,7 @@
       "template": "Con il modello di questo contratto non si può più creare il documento. Chiedi a un admin di controllare il modello.",
       "entries": "Alcuni dati del contratto non sono più validi. Crea prima una nuova versione.",
       "sendFailed": "Non è stato possibile inviare il contratto per la firma. Riprova più tardi.",
+      "unclear": "Non sappiamo ancora se il contratto è stato inviato. Controlla di nuovo più tardi.",
       "gone": "Questo contratto non esiste più.",
       "unknown": "Non ha funzionato. Riprova più tardi."
     }

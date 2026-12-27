@@ -30,7 +30,7 @@ import {
 import { onSecureCall } from '../_shared/secure-call';
 import { privateBucket } from '../_storage/private-bucket';
 import { checkRateLimit } from '../pdf/rate-limiter';
-import { renderDocument } from '../pdf/render-document';
+import { renderDocument, type RenderOverrides } from '../pdf/render-document';
 import { createFirestoreDeps, readPostalAddress, translateMessage } from '../workflow/firestore-deps';
 import { loadViewer, loadWritableContract, type ContractCaller } from './caller';
 import {
@@ -134,7 +134,8 @@ export async function prepareContractDocument(
 
 type RefusalReason =
   | 'template-not-available' | 'template-mismatch' | 'invalid-answers' | 'invalid-people' | 'foreign-key' | 'missing-email'
-  | 'contract-changed' | 'signed' | 'signing' | 'same-email' | 'not-a-pdf' | 'parties-changed' | 'signature-fields-missing' | 'send-failed';
+  | 'contract-changed' | 'signed' | 'signing' | 'same-email' | 'not-a-pdf' | 'parties-changed' | 'signature-fields-missing' | 'send-failed'
+  | 'send-unclear';
 
 export function refusal(code: FunctionsErrorCode, reason: RefusalReason, details: { keys?: string[]; names?: string[] } = {}): HttpsError {
   return new HttpsError(code, `contract document refused: ${reason}`, { reason, ...details });
@@ -661,10 +662,11 @@ export function savedPath({ tenantId, contractKey, docKey }: SaveTarget): string
   }
 }
 
-/** Renders the version of the template that `prepareContractDocument` has checked. */
+/** Renders the version of the template that `prepareContractDocument` has checked. `overrides` replaces what the renderer would read itself. */
 export async function render(
   input: GenerateInput, payload: Record<string, unknown>, outputFormat: 'pdf' | 'docx', path: string, uid: string, tenantId: string,
+  overrides?: RenderOverrides,
 ): Promise<void> {
   const { templateKey: templateId, templateVersion } = input;
-  await renderDocument({ templateId, templateVersion, payload, options: { outputFormat } }, uid, tenantId, { bucket: privateBucket(), path });
+  await renderDocument({ templateId, templateVersion, payload, options: { outputFormat } }, uid, tenantId, { bucket: privateBucket(), path }, undefined, overrides);
 }

@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ContractModel, type SigningInfo } from '@okr/shared-models';
 import type { ChainDoc } from './contract-generated.util';
-import { openSignature, signatureOffer, signatureProblem } from './contract-signature.util';
+import { openSignature, requestSignature, sendRequestState, type SignatureSteps, signatureOffer, signatureProblem } from './contract-signature.util';
 
 const signing = (state: SigningInfo['state']): SigningInfo => ({ esignId: 'e1', state, startedAt: '20261227101500', startedBy: 'u1' });
 const head = (over: Partial<ChainDoc> = {}): ChainDoc =>
@@ -59,6 +59,7 @@ describe('signatureProblem', () => {
     ['not-found', 'foreign-key', 'record'],
     ['aborted', 'contract-changed', 'changed'],
     ['internal', 'send-failed', 'sendFailed'],
+    ['internal', 'send-unclear', 'unclear'],
     ['unavailable', undefined, 'connection'],
     ['deadline-exceeded', undefined, 'connection'],
     ['resource-exhausted', undefined, 'busy'],
@@ -74,5 +75,72 @@ describe('signatureProblem', () => {
   it('keeps the names of the people concerned', () => {
     expect(signatureProblem(error('failed-precondition', { reason: 'same-email', names: ['Anna Muster', 3, 'Beat Muster'] })).names).toEqual(['Anna Muster', 'Beat Muster']);
     expect(signatureProblem(undefined)).toEqual({ kind: 'unknown', names: [] });
+  });
+});
+
+describe('sendRequestState', () => {
+  it('starts once the requested file is the newest one', () => {
+    expect(sendRequestState('d2', [head()])).toBe('start');
+  });
+  it('is over when another file has replaced the requested one', () => {
+    expect(sendRequestState('d1', [head(), head({ okey: 'd1' })])).toBe('replaced');
+  });
+  it('waits while the requested file is not there yet', () => {
+    expect(sendRequestState('d3', [head()])).toBe('waiting');
+    expect(sendRequestState('d3', [])).toBe('waiting');
+  });
+});
+
+describe('requestSignature', () => {
+  const failure = (code: string, reason?: string) => Object.assign(new Error('x'), { code: 'functions/' + code, details: reason ? { reason } : undefined });
+  const prepared = { signers: [], url: 'u', fingerprint: 'f' };
+  const steps = (over: Partial<SignatureSteps> = {}): SignatureSteps => ({
+    prepare: vi.fn(async () => prepared), confirm: vi.fn(async () => true), start: vi.fn(async () => ({ signers: [], esignId: 'e1' })),
+    onStep: vi.fn(), isHere: () => true, wait: vi.fn(async () => undefined), ...over,
+  });
+
+  it('sends what was confirmed and reads the contract again', async () => {
+    const all = steps();
+    expect(await requestSignature(all)).toEqual({ mustReload: true });
+    expect(all.confirm).toHaveBeenCalledWith(prepared);
+    expect(all.start).toHaveBeenCalledWith('f');
+    expect(vi.mocked(all.onStep).mock.calls).toEqual([['preparing'], ['confirming'], ['starting']]);
+  });
+  it('sends nothing without a confirmation', async () => {
+    const all = steps({ confirm: async () => false });
+    expect(await requestSignature(all)).toEqual({ mustReload: false });
+    expect(all.start).not.toHaveBeenCalled();
+  });
+  it('asks again only while the server is busy', async () => {
+    const start = vi.fn().mockRejectedValueOnce(failure('resource-exhausted')).mockResolvedValue({ signers: [], esignId: 'e1' });
+    expect(await requestSignature(steps({ start }))).toEqual({ mustReload: true });
+    expect(start).toHaveBeenCalledTimes(2);
+    for (const error of [failure('unavailable'), failure('internal', 'send-unclear')]) {
+      const once = vi.fn().mockRejectedValue(error);
+      await requestSignature(steps({ start: once }));
+      expect(once).toHaveBeenCalledTimes(1);
+    }
+  });
+  it.each([
+    ['unavailable', undefined, 'connection'], ['internal', 'send-unclear', 'unclear'], ['internal', 'send-failed', 'sendFailed'],
+  ])('reads the contract again after any error of the start (%s %s)', async (code, reason, kind) => {
+    const start = async () => { throw failure(code, reason); };
+    expect(await requestSignature(steps({ start }))).toEqual({ problem: { kind, names: [] }, mustReload: true });
+  });
+  it.each([
+    ['failed-precondition', 'signing', 'signing', true], ['failed-precondition', 'signed', 'signed', true], ['aborted', 'contract-changed', 'changed', true],
+    ['failed-precondition', 'missing-email', 'missingEmail', false], ['unavailable', undefined, 'connection', false],
+  ])('after an error of the preparation (%s %s) it reads the contract again only when the page is out of date', async (code, reason, kind, mustReload) => {
+    const prepare = async () => { throw failure(code, reason); };
+    expect(await requestSignature(steps({ prepare }))).toEqual({ problem: { kind, names: [] }, mustReload });
+  });
+  it('says nothing when the user has left', async () => {
+    let isHere = true;
+    const start = async () => { isHere = false; throw failure('internal', 'send-failed'); };
+    expect(await requestSignature(steps({ start, isHere: () => isHere }))).toEqual({ mustReload: false });
+    isHere = true;
+    const all = steps({ confirm: async () => { isHere = false; return true; }, isHere: () => isHere });
+    expect(await requestSignature(all)).toEqual({ mustReload: false });
+    expect(all.start).not.toHaveBeenCalled();
   });
 });

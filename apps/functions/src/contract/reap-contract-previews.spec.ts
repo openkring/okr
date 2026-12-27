@@ -10,6 +10,7 @@ const now = Date.parse('2026-12-27T03:15:00Z');
 describe('isExpiredPreview', () => {
   it('is a preview older than a day', () => {
     expect(isExpiredPreview('tenant/bkg/contract-previews/u1.pdf', now - 25 * H, now)).toBe(true);
+    expect(isExpiredPreview('tenant/bkg/contract-previews/u1-signature-0f8fad5b-d9cb-469f-a165-70867728950e.pdf', now - 25 * H, now)).toBe(true);
     expect(isExpiredPreview('tenant/bkg/contract-previews/u1.docx', now - 23 * H, now)).toBe(false);
   });
   it('is never another file, however old', () => {

@@ -13,14 +13,17 @@ import { convertDateFormatToString, DateFormat, fill } from '@okr/shared-util-co
 
 import { ContractDocumentService, ContractGeneratorService, SignedContractDocument } from '@okr/business-contract-data-access';
 import {
-  callWithRetry, ChainDoc, CONTRACT_I18N_KEYS, contractFileIconName, contractFileMimeType, ContractI18n, documentKeysSignature, EarlierVersion, earlierVersions,
-  groupDocumentsByRole, isContractChanged, openSignature, pickFreshUrl, SendForSignatureResponse, SignatureProblem, signatureOffer, signatureProblem, versionBlock,
+  ChainDoc, CONTRACT_I18N_KEYS, contractFileIconName, contractFileMimeType, ContractI18n, documentKeysSignature, EarlierVersion, earlierVersions,
+  groupDocumentsByRole, isContractChanged, openSignature, pickFreshUrl, requestSignature,
+  SendForSignatureResponse, sendRequestState, SignatureProblem, signatureOffer, SignatureStep, versionBlock,
 } from '@okr/business-contract-util';
 
 import { ContractDocumentUploadModal, ContractDocumentUploadResult } from './contract-document-upload.modal';
 
 /** Signed URLs live ~10 minutes (spec 1.5 §7.2); a link older than this is re-signed on click. */
 const SIGNED_URL_FRESH_MS = 8 * 60 * 1000;
+/** How long the page waits for the file that the wizard has just saved. */
+const SEND_REQUEST_WAIT_MS = 20_000;
 
 /**
  * The contract's files (spec 1.5 §7), grouped by role. Links are signed once per change of the
@@ -206,11 +209,13 @@ export class ContractDossier {
   protected readonly openFailed = signal(false);
   /** whether the newest file can be sent for signature */
   protected readonly offer = computed(() => signatureOffer(this.contract(), this.chain()));
+  /** not next to «is being sent», and not while it is unknown whether the contract was sent */
   protected readonly sentText = computed(() => {
     const signing = openSignature(this.chain());
-    return signing ? fill(this.i18n.sign_sent(), { date: convertDateFormatToString(signing.startedAt, DateFormat.StoreDateTime, DateFormat.ViewDate, false) }) : '';
+    const isOpen = this.sendingText() !== '' || this.sendProblem()?.kind === 'unclear';
+    return signing && !isOpen ? fill(this.i18n.sign_sent(), { date: convertDateFormatToString(signing.startedAt, DateFormat.StoreDateTime, DateFormat.ViewDate, false) }) : '';
   });
-  private readonly sending = signal<'' | 'preparing' | 'confirming' | 'starting'>('');
+  private readonly sending = signal<'' | SignatureStep>('');
   protected readonly sendingText = computed(() => {
     if (this.sending() === 'starting') return this.i18n.sign_sending();
     const isWaiting = this.sendRequested() !== '' && !this.hasChainFailed();
@@ -242,10 +247,19 @@ export class ContractDossier {
       const signature = this.keySignature();
       untracked(() => void this.sign(signature));
     });
-    effect(() => {
+    effect((onCleanup) => {
       const docKey = this.sendRequested();
-      if (docKey === '' || !this.canEdit() || this.chain().at(0)?.okey !== docKey) return;
+      if (docKey === '' || this.hasChainFailed()) return;
+      const chain = this.chain();
+      const state = this.canEdit() ? sendRequestState(docKey, chain) : 'waiting';
+      if (state === 'waiting') {
+        // the file may be on its way, or never come: the page does not wait for ever
+        const timer = setTimeout(() => this.dropSendRequest(chain.length > 0 ? 'changed' : 'connection'), SEND_REQUEST_WAIT_MS);
+        onCleanup(() => clearTimeout(timer));
+        return;
+      }
       untracked(() => {
+        if (state === 'replaced') return this.dropSendRequest('changed');
         this.sendTaken.emit();
         void this.send();
       });
@@ -363,38 +377,36 @@ export class ContractDossier {
     }
   }
 
+  /** The file of the wizard is not the newest one (any more): the user is told, and decides again. */
+  private dropSendRequest(kind: SignatureProblem['kind']): void {
+    this.sendTaken.emit();
+    this.sendProblem.set({ kind, names: [] });
+  }
+
   /** Shows who would sign what, and sends exactly that once the user has confirmed it. */
   protected async send(): Promise<void> {
     const baseDocKey = this.chain().at(0)?.okey;
     if (!baseDocKey || this.sending() !== '' || this.offer() !== 'send') return;
     const contractKey = this.contract().okey;
     const isHere = () => !this.isDestroyed && this.contract().okey === contractKey;
-    const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
     // a new key for every attempt of the user; it stands for one run
     const request = { contractKey, baseDocKey, docKey: crypto.randomUUID() };
     this.sendProblem.set(undefined);
-    this.sending.set('preparing');
-    let hasAsked = false;
-    try {
-      const prepared = await callWithRetry(() => this.generatorService.prepareSignature(request), isHere, wait);
-      if (!prepared) return;
-      this.sending.set('confirming');
-      if (!await this.confirmSignature(prepared) || !isHere()) return;
-      this.sending.set('starting');
-      hasAsked = true;
-      await callWithRetry(() => this.generatorService.startSignature({ ...request, fingerprint: prepared.fingerprint }), isHere, wait);
-    } catch (error) {
-      const problem = signatureProblem(error);
+    const { problem, mustReload } = await requestSignature({
+      prepare: () => this.generatorService.prepareSignature(request),
+      confirm: (prepared) => this.confirmSignature(prepared),
+      start: (fingerprint) => this.generatorService.startSignature({ ...request, fingerprint }),
+      onStep: (step) => this.sending.set(step),
+      isHere,
+      wait: (ms) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }),
+    });
+    this.sending.set('');
+    if (problem) {
       // the kind only: the details of the server name people
       console.error('ContractDossier.send: could not send the contract for signature', problem.kind);
-      if (isHere()) this.sendProblem.set(problem);
-      // the page shows an older state than the server
-      if (['signing', 'signed', 'changed'].includes(problem.kind)) hasAsked = true;
-    } finally {
-      this.sending.set('');
-      // also after an error: the answer can get lost although the contract was sent
-      if (hasAsked && isHere()) this.sendDone.emit();
+      this.sendProblem.set(problem);
     }
+    if (mustReload) this.sendDone.emit();
   }
 
   private async confirmSignature({ signers, url }: SendForSignatureResponse): Promise<boolean> {

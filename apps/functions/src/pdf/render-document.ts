@@ -97,11 +97,12 @@ export interface RenderSink {
 /**
  * Server-side render overrides (never derived from a client request). `payee` replaces the org payee
  * resolved from the template (a trainer invoices in his own name, spec 1.167 §8); `attachQrSlip` replaces
- * the template's flag (the trainer's profile decides whether his invoice carries a slip).
+ * the template's flag (the trainer's profile decides whether his invoice carries a slip), `qrSlipWithAmount` the one for its amount.
  */
 export interface RenderOverrides {
   payee?: QrPayee;
   attachQrSlip?: boolean;
+  qrSlipWithAmount?: boolean;
   /**
    * Told when rendering moves on: `launch` once the HTML is built and the renderer is started (browser, page),
    * `render` right before the content is handed to it (`setContent`, DOCX conversion, HTML write), `upload` once the
@@ -212,7 +213,7 @@ export async function renderDocument(
           : 'Payee has only a QR-IBAN; this document has no QR reference',
           { reason: code === 'no-iban' ? 'no-payee-iban' : 'qr-iban-needs-reference' });
       }
-      const slipData = buildQrSlipData(payee, payload, !!tmpl.qrSlipWithAmount, selected);
+      const slipData = buildQrSlipData(payee, payload, overrides?.qrSlipWithAmount ?? !!tmpl.qrSlipWithAmount, selected);
       htmlToRender += buildQrSlipPageHtml(await renderQrSlipSvg(slipData));
     }
   } else {

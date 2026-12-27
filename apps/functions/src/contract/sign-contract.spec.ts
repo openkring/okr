@@ -9,14 +9,17 @@ import { FakeDocRef, FakeFirestore, FakeTransaction } from '../security/testing/
 import { sendContractForSignature } from './sign-contract';
 
 // ── Firestore, both buckets and DeepSign in memory ──
-const state = vi.hoisted(() => ({ db: undefined as unknown, files: new Map<string, string>(), onRender: undefined as (() => unknown) | undefined }));
+const state = vi.hoisted(() => ({ db: undefined as unknown, files: new Map<string, string>(), onRender: undefined as (() => unknown) | undefined, onDownload: undefined as (() => unknown) | undefined }));
 const defaultBucket = vi.hoisted(() => ({ writes: [] as string[], reads: [] as string[] }));
 const deepSign = vi.hoisted(() => ({
   found: [] as { email?: string }[], uploads: [] as { file: string; name: string }[], started: [] as string[], withdrawn: [] as string[], deleted: [] as string[],
-  configs: [] as { timeout?: number }[], onStart: undefined as (() => unknown) | undefined, onRemove: undefined as (() => unknown) | undefined,
+  logins: [] as { timeout?: number }[], configs: [] as { timeout?: number }[], removals: [] as { timeout?: number }[], onStart: undefined as (() => unknown) | undefined, onRemove: undefined as ((what: 'withdraw' | 'delete') => unknown) | undefined,
 }));
 const logged = vi.hoisted(() => [] as unknown[]);
 
+vi.mock('firebase-functions/params', async (original) => ({
+  ...(await original<typeof import('firebase-functions/params')>()), defineSecret: (name: string) => ({ name, value: () => 'x' }),
+}));
 vi.mock('firebase-admin/firestore', async (original) => {
   const { FakeFieldValue } = await import('../security/testing/firestore-fake');
   return {
@@ -39,7 +42,7 @@ vi.mock('../_storage/private-bucket', () => ({
   privateBucket: () => ({
     upload: async (content: string, { destination }: { destination: string }) => { state.files.set(destination, content); },
     file: (path: string) => ({
-      download: async () => [Buffer.from(state.files.get(path) ?? '')],
+      download: async () => { await state.onDownload?.(); return [Buffer.from(state.files.get(path) ?? '')]; },
       delete: async () => { state.files.delete(path); },
       getSignedUrl: async (options: object) => [JSON.stringify({ path, ...options })],
     }),
@@ -55,20 +58,21 @@ vi.mock('axios', () => ({
   default: {
     isAxiosError: (error: unknown) => (error as { isAxiosError?: boolean })?.isAxiosError === true,
     post: async (url: string, body: unknown, config: { timeout?: number }) => {
-      if (url.includes('/auth/')) return { data: { access_token: 't', expires_in: 3600 } };
+      // it expires at once, so that every login is seen
+      if (url.includes('/auth/')) { deepSign.logins.push(config); return { data: { access_token: 't', expires_in: 0 } }; }
       const file = (body as FormData).get('file') as File;
       deepSign.uploads.push({ file: await file.text(), name: file.name });
       deepSign.configs.push(config);
       return { data: { documentId: 'd1', documentStatus: 'draft', signees: deepSign.found, creationTime: '' } };
     },
     put: async (url: string, _body: unknown, config: { timeout?: number }) => {
-      if (url.endsWith('/withdraw')) { await deepSign.onRemove?.(); deepSign.withdrawn.push(url); return {}; }
+      if (url.endsWith('/withdraw')) { deepSign.removals.push(config); await deepSign.onRemove?.('withdraw'); deepSign.withdrawn.push(url); return {}; }
       deepSign.configs.push(config);
       await deepSign.onStart?.();
       deepSign.started.push(url);
       return {};
     },
-    delete: async (url: string) => { await deepSign.onRemove?.(); deepSign.deleted.push(url); return {}; },
+    delete: async (url: string, config: { timeout?: number }) => { deepSign.removals.push(config); await deepSign.onRemove?.('delete'); deepSign.deleted.push(url); return {}; },
   },
 }));
 
@@ -104,24 +108,26 @@ const CHANGED = { code: 'aborted', details: { reason: 'contract-changed' } };
 
 interface Send {
   step?: 'prepare' | 'start'; docKey?: string; baseDocKey?: string; contractKey?: string; fingerprint?: unknown; roles?: Record<string, boolean>; callerTenant?: string;
-  emails?: Record<string, string>; found?: string[]; headSigning?: string; uploaded?: string; contract?: object; generated?: object; docState?: string;
+  emails?: Record<string, string>; found?: string[]; headSigning?: string; uploaded?: string; hash?: string; uid?: string; contract?: object; generated?: object; docState?: string;
   /** between the two steps */
   meanwhile?: () => void;
 }
 const doc = (key: string) => store.dump(`contract-documents/${key}`) as Record<string, unknown> & { signing: Record<string, unknown> };
 const contract = () => store.dump('contracts/c1') as Record<string, unknown> & { documents: Record<string, unknown>[] };
 const runs = () => store.ids('esignList').map((id) => store.dump(`esignList/${id}`) as Record<string, unknown>);
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+const UPLOADED = 'tenant/bkg/contracts/c1/up.pdf';
 const rendered = () => vi.mocked(renderDocument).mock.calls.at(-1)?.[0] as { templateVersion: number; payload: Record<string, unknown> };
 
 function setup(over: Send): void {
-  const { emails = EMAILS, headSigning, uploaded, docState = 'draft' } = over;
+  const { emails = EMAILS, headSigning, uploaded, hash = sha256('from Word'), docState = 'draft' } = over;
   const signing = headSigning ? { signing: { esignId: 'other', state: headSigning, startedAt: '20270101120000', startedBy: 'u2' } } : {};
   const head = uploaded ? 'up' : 'g1';
   const stored = { contractKey: 'c1', tenants: ['bkg'], priorVersionKey: '', version: '1', mimeType: 'application/pdf', fullPath: 'tenant/bkg/contracts/c1/g1.pdf' };
   store.seed('contract-documents/g1', { ...stored, generated: { ...GENERATED, ...over.generated }, ...(uploaded ? {} : signing) });
   if (uploaded) {
-    store.seed('contract-documents/up', { ...stored, priorVersionKey: 'g1', version: '2', mimeType: uploaded, fullPath: 'tenant/bkg/contracts/c1/up.pdf', hash: 'h', ...signing });
-    state.files.set('tenant/bkg/contracts/c1/up.pdf', 'from Word');
+    store.seed('contract-documents/up', { ...stored, priorVersionKey: 'g1', version: '2', mimeType: uploaded, fullPath: UPLOADED, hash, ...signing });
+    state.files.set(UPLOADED, 'from Word');
   }
   store.seed('contracts/c1', {
     tenants: ['bkg'], isArchived: false, name: 'Mandat', contractType: 'mandate', contractNumber: '2027-1', startDate: '20270201', endDate: '20271231',
@@ -137,11 +143,11 @@ function setup(over: Send): void {
 
 /** One request as a treasurer of bkg, unless told otherwise; the pause after the previous one is over. */
 async function request(data: Send): Promise<SendForSignatureResponse> {
-  const { roles = { treasurer: true }, callerTenant = 'bkg', ...rest } = data;
-  store.seed('users/u1', { tenants: [callerTenant], roles, personKey: 'me' });
+  const { roles = { treasurer: true }, callerTenant = 'bkg', uid = 'u1', ...rest } = data;
+  store.seed(`users/${uid}`, { tenants: [callerTenant], roles, personKey: 'me' });
   for (const id of store.ids('_rateLimits')) store.remove(`_rateLimits/${id}`);
   return await sendContractForSignature.run({
-    auth: { uid: 'u1', token: {} }, app: { appId: 'app' }, rawRequest: { headers: {} },
+    auth: { uid, token: {} }, app: { appId: 'app' }, rawRequest: { headers: {} },
     data: { contractKey: 'c1', docKey: 'n1', baseDocKey: store.dump('contract-documents/up') ? 'up' : 'g1', ...rest },
   } as never) as SendForSignatureResponse;
 }
@@ -162,9 +168,10 @@ beforeEach(() => {
   state.db = store;
   state.files.clear();
   state.onRender = undefined;
+  state.onDownload = undefined;
   defaultBucket.writes.length = 0;
   defaultBucket.reads.length = 0;
-  Object.assign(deepSign, { uploads: [], started: [], withdrawn: [], deleted: [], configs: [], onStart: undefined, onRemove: undefined });
+  Object.assign(deepSign, { uploads: [], started: [], withdrawn: [], deleted: [], logins: [], configs: [], removals: [], onStart: undefined, onRemove: undefined });
   logged.length = 0;
   vi.mocked(renderDocument).mockClear();
   const version = (number: number) => ({ version: number, status: 'published', html: '<p>{{honorar}}</p>', fields: [FIELD] });
@@ -173,6 +180,8 @@ beforeEach(() => {
   store.seed('templates/t1/versions/3', version(3));
   store.seed('orgs/muster', { tenants: ['bkg'], name: 'Muster AG' });
   store.seed('orgs/beispiel', { tenants: ['bkg'], name: 'Beispiel GmbH' });
+  store.seed('app-config/bkg', { ownerOrgId: 'beispiel' });
+  store.seed('addresses/bank', { addressChannel: 'bankaccount', isArchived: false, isFavorite: true, iban: 'CH9300762011623852957', parentKey: 'org.beispiel', tenants: ['bkg'] });
   store.seed('persons/anna', { tenants: ['bkg'], firstName: 'Anna', lastName: 'Muster' });
   store.seed('persons/me', { tenants: ['bkg'], firstName: 'Bruno', lastName: 'Beispiel' });
 });
@@ -196,7 +205,7 @@ describe('prepare', () => {
     expect(answer.signers).toEqual([
       { name: 'Anna Muster', email: 'anna@example.com', side: 'theirs' }, { name: 'Bruno Beispiel', email: 'bruno@example.com', side: 'ours' },
     ]);
-    expect(JSON.parse(answer.url ?? '')).toMatchObject({ path: 'tenant/bkg/contract-previews/u1-signature.pdf', action: 'read' });
+    expect(JSON.parse(answer.url ?? '')).toMatchObject({ path: 'tenant/bkg/contract-previews/u1-signature-n1.pdf', action: 'read' });
     expect(answer.fingerprint).toMatch(/^[0-9a-f]{64}$/);
     expect(answer.esignId).toBeUndefined();
     expect(store.count('contract-documents')).toBe(1);
@@ -327,6 +336,9 @@ describe('what the user has not seen is not sent', () => {
     ['the end date', () => store.tamper('contracts/c1', { endDate: '20300101' })],
     ['an address', () => store.tamper('addresses/anna', { email: 'new@example.com' })],
     ['the name of a signer', () => store.tamper('persons/anna', { lastName: 'Neu' })],
+    ['the account for the payment slip', () => store.tamper('addresses/bank', { iban: 'CH5604835012345678009' })],
+    ['the use of the payment slip', () => store.tamper('templates/t1', { attachQrSlip: true })],
+    ['the amount on the payment slip', () => store.tamper('templates/t1', { qrSlipWithAmount: true })],
   ])('refuses when %s was changed since', async (_what, meanwhile) => {
     await expect(send({ meanwhile })).rejects.toMatchObject(CHANGED);
     nothingSent();
@@ -336,6 +348,26 @@ describe('what the user has not seen is not sent', () => {
     await expect(send({ uploaded: 'application/pdf', meanwhile })).rejects.toMatchObject(CHANGED);
     expect(doc('up').signing).toBeUndefined();
     nothingSent();
+  });
+  it('prints the account that was compared', async () => {
+    store.tamper('templates/t1', { attachQrSlip: true });
+    await send({ meanwhile: () => { state.onRender = () => store.tamper('addresses/bank', { iban: 'CH5604835012345678009' }); } });
+    const overrides = vi.mocked(renderDocument).mock.calls.map((call) => call[5]);
+    expect(overrides).toHaveLength(2);
+    for (const used of overrides) expect(used).toMatchObject({ payee: { name: 'Beispiel GmbH', iban: 'CH9300762011623852957' }, attachQrSlip: true, qrSlipWithAmount: false });
+  });
+  it('refuses an uploaded file whose content is not the one that was stored', async () => {
+    const changeFile = () => { state.files.set(UPLOADED, 'another text'); };
+    await expect(send({ uploaded: 'application/pdf', meanwhile: changeFile })).rejects.toMatchObject(CHANGED);
+    expect(doc('up').signing).toBeUndefined();
+    nothingSent();
+    await expect(request({ step: 'prepare' })).rejects.toMatchObject(CHANGED);
+  });
+  it('compares the content of an old file without a stored hash', async () => {
+    const changeFile = () => { state.files.set(UPLOADED, 'another text'); };
+    await expect(send({ uploaded: 'application/pdf', hash: '', meanwhile: changeFile })).rejects.toMatchObject(CHANGED);
+    nothingSent();
+    expect((await send({ uploaded: 'application/pdf', hash: '' })).esignId).toBeTruthy();
   });
   it('refuses when the contract is changed while the file is rendered', async () => {
     const meanwhile = () => { state.onRender = () => store.write('contracts/c1', { endDate: '20300101' }, true); };
@@ -351,12 +383,36 @@ describe('one run per file', () => {
     expect(deepSign.started).toHaveLength(1);
     expect(store.ids('contract-documents')).toEqual(['g1', 'n1']);
   });
-  it.each([undefined, 'application/pdf'])('starts one of two equal requests at the same time (%s)', async (uploaded) => {
+  it.each([undefined, 'application/pdf'])('gives two requests of one user the same run (%s)', async (uploaded) => {
     setup({ uploaded });
     const { fingerprint } = await request({ step: 'prepare' });
-    store.holdCommits(2);
-    const both = await Promise.allSettled([request({ step: 'start', fingerprint }), request({ step: 'start', fingerprint })]);
-    expect(both.some(({ status }) => status === 'fulfilled')).toBe(true);
+    await Promise.allSettled([request({ step: 'start', fingerprint }), request({ step: 'start', fingerprint })]);
+    expect(deepSign.started).toHaveLength(1);
+    expect(runs()).toHaveLength(1);
+  });
+  it.each([
+    ['a generated file', undefined, 'contract-changed'], ['an uploaded file', 'application/pdf', 'signing'],
+  ])('starts one run when two users send %s at the same time', async (_what, uploaded, reason) => {
+    setup({ uploaded });
+    const people = [{ uid: 'u1', docKey: 'n1' }, { uid: 'u2', docKey: 'n2' }];
+    const starts: Send[] = [];
+    for (const person of people) starts.push({ ...person, step: 'start', fingerprint: (await request({ ...person, step: 'prepare' })).fingerprint });
+    // both have passed every check by now; only the transaction that saves is left to keep the second one out
+    let waiting = 2;
+    let open: () => void = () => undefined;
+    const bothHere = new Promise<void>((resolve) => { open = resolve; });
+    const meet = async () => {
+      if (waiting === 0) return;
+      if (--waiting === 0) { store.holdCommits(2); open(); }
+      await bothHere;
+    };
+    if (uploaded) state.onDownload = meet;
+    else state.onRender = meet;
+    const retries = store.retries;
+    const both = await Promise.allSettled(starts.map((start) => request(start)));
+    expect(store.retries).toBe(retries + 1);
+    expect(both.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+    expect(both.find(({ status }) => status === 'rejected')).toMatchObject({ reason: { details: { reason } } });
     expect(deepSign.started).toHaveLength(1);
     expect(runs()).toHaveLength(1);
   });
@@ -401,9 +457,41 @@ describe('a run that fails', () => {
     expect(errorMessage).toBe('HTTP 400');
     expect(JSON.stringify([errorMessage, events, logged])).not.toContain('@example.com');
   });
-  it('gives every call to DeepSign a time limit', async () => {
-    await send();
-    expect(deepSign.configs.map(({ timeout }) => typeof timeout)).toEqual(['number', 'number']);
+  const NO_ANSWER = () => { throw Object.assign(new Error('timeout'), { isAxiosError: true, code: 'ECONNABORTED' }); };
+  const UNCLEAR = { code: 'internal', details: { reason: 'send-unclear' } };
+  it.each<[string, () => unknown]>([
+    ['gives no answer', NO_ANSWER],
+    ['is answered by a gateway', () => { throw Object.assign(new Error('504'), { isAxiosError: true, response: { status: 504 } }); }],
+  ])('stays open when the start %s and the removal is not confirmed', async (_what, onStart) => {
+    const meanwhile = () => { Object.assign(deepSign, { onStart, onRemove: NO_ANSWER }); };
+    await expect(send({ meanwhile })).rejects.toMatchObject(UNCLEAR);
+    expect(doc('n1').signing['state']).toBe('running');
+    expect(runs()).toEqual([expect.objectContaining({ documentStatus: 'in-progress', deepsignDocumentId: 'd1' })]);
+    // neither the same request nor a new one starts a second run
+    await expect(request({ step: 'start', fingerprint: 'x' })).rejects.toMatchObject(UNCLEAR);
+    await expect(request({ step: 'prepare', docKey: 'n2', baseDocKey: 'n1' })).rejects.toMatchObject({ details: { reason: 'signing' } });
+    expect(deepSign.uploads).toHaveLength(1);
+  });
+  it.each(['withdraw', 'delete'])('has failed when only the %s was not confirmed', async (missing) => {
+    const meanwhile = () => { Object.assign(deepSign, { onStart: NO_ANSWER, onRemove: (what: string) => (what === missing ? NO_ANSWER() : undefined) }); };
+    await expect(send({ meanwhile })).rejects.toMatchObject({ details: { reason: 'send-failed' } });
+    expect(doc('n1').signing['state']).toBe('failed');
+    expect(runs()).toEqual([expect.objectContaining({ documentStatus: 'error', errorMessage: 'no answer (ECONNABORTED)' })]);
+  });
+  it('has failed when it was never started, also when the removal is not confirmed', async () => {
+    deepSign.onRemove = NO_ANSWER;
+    await expect(send({ found: [] })).rejects.toMatchObject({ details: { reason: 'signature-fields-missing' } });
+    expect(doc('n1').signing['state']).toBe('failed');
+    expect(runs()).toEqual([expect.objectContaining({ documentStatus: 'error' })]);
+  });
+  it('gives every call to DeepSign a time limit, and all of them fit into the time of the function', async () => {
+    await expect(send({ meanwhile: () => { Object.assign(deepSign, { onStart: NO_ANSWER, onRemove: NO_ANSWER }); } })).rejects.toMatchObject(UNCLEAR);
+    expect([deepSign.logins.length, deepSign.configs.length, deepSign.removals.length]).toEqual([2, 2, 2]);
+    const limits = [...deepSign.logins, ...deepSign.configs, ...deepSign.removals].map(({ timeout }) => timeout ?? Infinity);
+    // rendering: the browser, the content and the PDF have 30 s each
+    const all = limits.reduce((sum, limit) => sum + limit, 3 * 30_000);
+    const { timeoutSeconds } = (sendContractForSignature as unknown as { __endpoint: { timeoutSeconds: number } }).__endpoint;
+    expect(all).toBeLessThan(timeoutSeconds * 1000);
   });
 });
 
@@ -415,13 +503,17 @@ describe('runs of other kinds', () => {
     expect(defaultBucket.reads).toEqual(['tenant/bkg/minutes.pdf']);
     expect(deepSign.uploads).toEqual([{ file: 'minutes', name: 'minutes.pdf' }]);
     expect(store.dump(`esignList/${esignId}`)).toMatchObject({ documentStatus: 'in-progress', documentName: 'minutes.pdf' });
-    expect(deepSign.configs.every((config) => !('timeout' in config))).toBe(true);
+    expect([...deepSign.logins, ...deepSign.configs].some((config) => 'timeout' in config)).toBe(false);
+    expect(deepSign.logins).toHaveLength(1);
   });
   it('keep their error text and are not removed from DeepSign', async () => {
     deepSign.found = [{ email: 'a@x.ch' }];
     deepSign.onStart = () => { throw Object.assign(new Error('400'), { isAxiosError: true, response: { status: 400, data: { a: 1 } } }); };
     await expect(startSignatureRun(MINUTES)).rejects.toMatchObject({ message: 'DeepSign upload failed: HTTP 400: {"a":1}' });
-    expect(deepSign.deleted).toEqual([]);
     expect(runs()).toEqual([expect.objectContaining({ documentStatus: 'error', errorMessage: 'HTTP 400: {"a":1}' })]);
+    deepSign.onStart = () => { throw Object.assign(new Error('timeout'), { isAxiosError: true, code: 'ECONNABORTED' }); };
+    await expect(startSignatureRun({ ...MINUTES, esignId: 'second' })).rejects.toMatchObject({ message: 'DeepSign upload failed: timeout' });
+    expect(store.dump('esignList/second')).toMatchObject({ documentStatus: 'error', errorMessage: 'timeout' });
+    expect(deepSign.removals).toEqual([]);
   });
 });

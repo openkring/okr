@@ -6,8 +6,9 @@ import {
   ContractBase, GenerateContractRequest, GenerateContractResponse, GenerateInput, SendForSignatureRequest, SendForSignatureResponse,
 } from '@okr/business-contract-util';
 
-/** the server takes up to two minutes; the client waits a little longer */
+/** the server takes up to two minutes, and four to send for signature; the client waits a little longer */
 const TIMEOUT_MS = 130_000;
+const SIGNATURE_TIMEOUT_MS = 250_000;
 
 /** Generates a contract from a template on the server (spec 1.246). Errors reach the caller unchanged, see `wizardProblem`. */
 @Injectable({ providedIn: 'root' })
@@ -38,7 +39,7 @@ export class ContractGeneratorService {
   }
 
   private async sendForSignature(request: SendForSignatureRequest): Promise<SendForSignatureResponse> {
-    const fn = httpsCallable<SendForSignatureRequest, SendForSignatureResponse>(this.functions, 'sendContractForSignature', { timeout: TIMEOUT_MS });
+    const fn = httpsCallable<SendForSignatureRequest, SendForSignatureResponse>(this.functions, 'sendContractForSignature', { timeout: SIGNATURE_TIMEOUT_MS });
     return (await fn(request)).data;
   }
 

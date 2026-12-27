@@ -59,6 +59,7 @@
       "template": "Mit der Vorlage dieses Vertrags lässt sich das Dokument nicht mehr erstellen. Bitte einen Admin, die Vorlage zu prüfen.",
       "entries": "Einige Angaben im Vertrag sind nicht mehr gültig. Erstelle zuerst eine neue Version.",
       "sendFailed": "Der Vertrag konnte nicht zur Unterschrift gesendet werden. Bitte versuche es später nochmals.",
+      "unclear": "Wir wissen noch nicht, ob der Vertrag verschickt wurde. Prüfe den Stand später noch einmal.",
       "gone": "Diesen Vertrag gibt es nicht mehr.",
       "unknown": "Das hat nicht geklappt. Bitte versuche es später nochmals."
     }

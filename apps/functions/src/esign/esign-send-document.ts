@@ -50,11 +50,16 @@ export interface StartSignatureRunOptions {
   expectedSigners?: string[];
 }
 
-/** Time limits of the calls to DeepSign for a run with `expectedSigners`, whose caller waits for the answer. */
+/**
+ * Time limits of the calls to DeepSign for a run with `expectedSigners`, whose caller waits for the answer. They hold for
+ * the login too. At worst: login, upload, start, then login, withdraw and delete, 105 seconds in all.
+ */
 const UPLOAD_TIMEOUT_MS = 30_000;
 const CALL_TIMEOUT_MS = 15_000;
 
 export const SIGNATURE_FIELDS_MISSING = 'signature-fields-missing';
+/** The run may have been started. Its record stays `in-progress` and carries this as `errorMessage`. */
+export const SEND_UNCLEAR = 'send-unclear';
 
 /** DeepSign found other signers in the file than expected. The order and the spelling in capitals make no difference. */
 export function signerMismatch(found: { email?: string }[], expected: string[]): boolean {
@@ -69,18 +74,31 @@ function errorTextWithoutNames(err: unknown): string {
   return err instanceof Error ? err.name : 'unknown';
 }
 
-/** Takes a document back at DeepSign, so that nobody signs it. Never throws: the error before it is the one that counts. */
-async function removeFromDeepSign(esignId: string, documentId: string, mayBeStarted: boolean): Promise<void> {
-  const attempt = async (what: string, request: (config: { headers: { Authorization: string }; timeout: number }) => Promise<unknown>) => {
+/** DeepSign itself refused the request. A gateway in front of it does not know what became of the request. */
+function isRefusal(err: unknown): boolean {
+  return axios.isAxiosError(err) && !!err.response && err.response.status < 500;
+}
+
+/**
+ * Takes a document back at DeepSign, so that nobody signs it. Never throws: the error before it is the one that counts.
+ * @returns whether DeepSign confirmed that nobody can sign it any more; one of the two steps is enough
+ */
+async function removeFromDeepSign(esignId: string, documentId: string, mayBeStarted: boolean): Promise<boolean> {
+  const attempt = async <T>(what: string, request: () => Promise<T>): Promise<T | undefined> => {
     try {
-      await request({ headers: { Authorization: `Bearer ${await getDeepSignAccessToken()}` }, timeout: CALL_TIMEOUT_MS });
+      return await request();
     } catch (err) {
       logger.warn(`esignSendDocument: ${what} failed`, { esignId, error: errorTextWithoutNames(err) });
+      return undefined;
     }
   };
+  const token = await attempt('login', () => getDeepSignAccessToken(CALL_TIMEOUT_MS));
+  if (!token) return false;
   const url = `${getEsignApiBase()}/documents/${documentId}`;
-  if (mayBeStarted) await attempt('withdraw', (config) => axios.put(`${url}/withdraw`, {}, config));
-  await attempt('delete', (config) => axios.delete(url, config));
+  const config = { headers: { Authorization: `Bearer ${token}` }, timeout: CALL_TIMEOUT_MS };
+  const isWithdrawn = mayBeStarted && !!await attempt('withdraw', () => axios.put(`${url}/withdraw`, {}, config));
+  const isDeleted = !!await attempt('delete', () => axios.delete(url, config));
+  return isWithdrawn || isDeleted;
 }
 
 /** Alias shown to signees when the workflow engine, not a person, starts the run. */
@@ -149,7 +167,7 @@ export async function startSignatureRun(
     // Download PDF and acquire token in parallel
     const [buffer, token] = await Promise.all([
       opts.fromPrivateBucket ? downloadFromStorage(storagePath, privateBucket()) : downloadFromStorage(storagePath),
-      getDeepSignAccessToken(),
+      getDeepSignAccessToken(expectedSigners && CALL_TIMEOUT_MS),
     ]);
     const apiBase = getEsignApiBase();
 
@@ -235,17 +253,30 @@ export async function startSignatureRun(
       : axios.isAxiosError(err) && err.response
         ? `HTTP ${err.response.status}: ${JSON.stringify(err.response.data)}`
         : err instanceof Error ? err.message : String(err);
-    const recorded = docRef.update({
+    const recordError = () => docRef.update({
       documentStatus: 'error',
       errorMessage: message,
       updatedAt: FieldValue.serverTimestamp(),
       events: FieldValue.arrayUnion({ type: 'error', at: Timestamp.now(), payload: { message } }),
     });
     if (expectedSigners) {
-      await recorded.catch(() => logger.warn('esignSendDocument: could not record the error', { esignId }));
-      if (uploadedId) await removeFromDeepSign(esignId, uploadedId, mayBeStarted);
+      const record = (write: () => Promise<unknown>) => write().catch(() => logger.warn('esignSendDocument: could not record the error', { esignId }));
+      if (mayBeStarted && !isRefusal(err)) {
+        // first the state that is right if the removal, or this function, does not get to its end
+        await record(() => docRef.update({
+          documentStatus: 'in-progress', startedAt: Timestamp.now(), errorMessage: SEND_UNCLEAR, updatedAt: FieldValue.serverTimestamp(),
+        }));
+        if (!await removeFromDeepSign(esignId, uploadedId, true)) {
+          logger.error('esignSendDocument: not known whether the run was started', { esignId, error: message });
+          throw new HttpsError('internal', `run not confirmed: ${SEND_UNCLEAR}`, { reason: SEND_UNCLEAR });
+        }
+        await record(recordError);
+      } else {
+        await record(recordError);
+        if (uploadedId) await removeFromDeepSign(esignId, uploadedId, mayBeStarted);
+      }
     } else {
-      await recorded;
+      await recordError();
     }
     logger.error('esignSendDocument: failed', { esignId, error: message });
     if (expectedSigners && err instanceof HttpsError) throw err;

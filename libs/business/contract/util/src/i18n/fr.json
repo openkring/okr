@@ -59,6 +59,7 @@
       "template": "Le modèle de ce contrat ne permet plus de créer le document. Demande à un admin de vérifier le modèle.",
       "entries": "Certaines données du contrat ne sont plus valables. Crée d'abord une nouvelle version.",
       "sendFailed": "Le contrat n'a pas pu être envoyé pour signature. Réessaie plus tard.",
+      "unclear": "Nous ne savons pas encore si le contrat a été envoyé. Vérifie à nouveau plus tard.",
       "gone": "Ce contrat n'existe plus.",
       "unknown": "Cela n'a pas fonctionné. Réessaie plus tard."
     }

@@ -102,7 +102,8 @@ export const MAX_FILE_BYTES = 40 * 1024 * 1024;
 interface TokenCache { accessToken: string; expiresAt: number }
 let tokenCache: TokenCache | null = null;
 
-export async function getDeepSignAccessToken(): Promise<string> {
+/** `timeoutMs` limits the login, for a caller that has to answer in time. */
+export async function getDeepSignAccessToken(timeoutMs?: number): Promise<string> {
   const now = Date.now();
   if (tokenCache && tokenCache.expiresAt > now + 60_000) {
     return tokenCache.accessToken;
@@ -118,7 +119,7 @@ export async function getDeepSignAccessToken(): Promise<string> {
   const response = await axios.post<{ access_token: string; expires_in: number }>(
     cfg.authUrl,
     params.toString(),
-    { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } },
+    { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, ...(timeoutMs ? { timeout: timeoutMs } : {}) },
   );
   const { access_token, expires_in } = response.data;
   tokenCache = { accessToken: access_token, expiresAt: now + expires_in * 1000 };

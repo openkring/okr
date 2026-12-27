@@ -59,6 +59,7 @@
       "template": "Con la plantilla de este contrato ya no se puede crear el documento. Pide a un admin que compruebe la plantilla.",
       "entries": "Algunos datos del contrato ya no son válidos. Crea primero una nueva versión.",
       "sendFailed": "No se ha podido enviar el contrato para firmar. Inténtalo de nuevo más tarde.",
+      "unclear": "Todavía no sabemos si el contrato se ha enviado. Vuelve a comprobarlo más tarde.",
       "gone": "Este contrato ya no existe.",
       "unknown": "No ha funcionado. Inténtalo de nuevo más tarde."
     }
