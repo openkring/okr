@@ -24,8 +24,13 @@ let db: FakeFirestore;
 let syncEvent: ReturnType<typeof vi.fn>;
 let deps: TriggerDeps;
 
-const sync = (id: string, tenantId: string, state = 'active') =>
+/** A member who may sync: block on, user and person there and in the club. */
+const sync = (id: string, tenantId: string, state = 'active') => {
   db.seed(`calendar-syncs/${id}`, { tenants: [tenantId], personKey: `p-${id}`, accountEmail: `${id}@example.com`, state, syncedAt: '', error: '' });
+  db.seed(`app-config/${tenantId}`, { enabledFeatures: ['calendarsync'] });
+  db.seed(`users/${id.slice(0, -(tenantId.length + 1))}`, { tenants: [tenantId], personKey: `p-${id}` });
+  db.seed(`persons/p-${id}`, { tenants: [tenantId] });
+};
 const synced = () => syncEvent.mock.calls.map(c => `${c[0]}:${c[1]}`).sort();
 
 beforeEach(() => {
@@ -75,13 +80,68 @@ describe('calevent writes', () => {
   });
 });
 
+describe('a member who may no longer sync', () => {
+  beforeEach(() => {
+    sync('u1_t1', 't1');
+    sync('u2_t1', 't1');
+    db.seed('calevents/e2', { tenants: ['t1'] });
+  });
+  const write = async () => {
+    await handleCaleventWritten('e1', undefined, { tenants: ['t1'] }, deps);
+    await handleCommentWritten(undefined, { parentKey: 'calevent.e2', tenants: ['t1'] }, deps);
+  };
+
+  it('gets nothing once the club switched the block off', async () => {
+    db.seed('app-config/t1', { enabledFeatures: ['calevent'] });
+    await write();
+    expect(syncEvent).not.toHaveBeenCalled();
+  });
+
+  it('gets nothing as an archived user', async () => {
+    db.seed('users/u1', { tenants: ['t1'], personKey: 'p-u1_t1', isArchived: true });
+    await write();
+    expect(synced()).toEqual(['u2_t1:e1', 'u2_t1:e2']);
+  });
+
+  it('gets nothing as a user who left the tenant', async () => {
+    db.seed('users/u1', { tenants: ['other'], personKey: 'p-u1_t1' });
+    await write();
+    expect(synced()).toEqual(['u2_t1:e1', 'u2_t1:e2']);
+  });
+});
+
 describe('comment writes', () => {
-  beforeEach(() => sync('u1_t1', 't1'));
+  beforeEach(() => {
+    sync('u1_t1', 't1');
+    db.seed('calevents/e1', { tenants: ['t1'] });
+    db.seed('calevents/e2', { tenants: ['t1'] });
+  });
 
   it('syncs the event a comment hangs on, also when the comment is deleted', async () => {
     await handleCommentWritten(undefined, { parentKey: 'calevent.e1', tenants: ['t1'] }, deps);
     await handleCommentWritten({ parentKey: 'calevent.e2', tenants: ['t1'] }, undefined, deps);
     expect(synced()).toEqual(['u1_t1:e1', 'u1_t1:e2']);
+  });
+
+  it.each(['', '.', '..', 'e1/sub/x', 'e 1', 'e1?'])('ignores the calevent key %j, without a query', async key => {
+    const collection = vi.spyOn(db, 'collection');
+    await handleCommentWritten(undefined, { parentKey: `calevent.${key}`, tenants: ['t1'] }, deps);
+    expect(collection).not.toHaveBeenCalled();
+    expect(syncEvent).not.toHaveBeenCalled();
+  });
+
+  it('ignores a comment on an event that is not there or of another tenant', async () => {
+    db.seed('calevents/foreign', { tenants: ['t2'] });
+    await handleCommentWritten(undefined, { parentKey: 'calevent.gone', tenants: ['t1'] }, deps);
+    await handleCommentWritten(undefined, { parentKey: 'calevent.foreign', tenants: ['t1'] }, deps);
+    expect(syncEvent).not.toHaveBeenCalled();
+  });
+
+  it('reads the event once, however many members there are', async () => {
+    sync('u2_t1', 't1');
+    const collection = vi.spyOn(db, 'collection');
+    await handleCommentWritten(undefined, { parentKey: 'calevent.e1', tenants: ['t1'] }, deps);
+    expect(collection.mock.calls.filter(c => c[0] === 'calevents')).toHaveLength(1);
   });
 
   it('ignores a comment on anything else, without a query', async () => {

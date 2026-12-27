@@ -66,6 +66,7 @@ beforeEach(() => {
   created = 0;
   db.seed('app-config/t1', { appName: 'Verein', appDomain: 'example.org', enabledFeatures: ['calevent', 'calendarsync'] });
   db.seed('users/u1', { tenants: ['t1'], personKey: 'p1' });
+  db.seed('persons/p1', { tenants: ['t1'] });
   pushDeps = {
     now: () => NOW,
     sleep: async () => undefined,
@@ -252,6 +253,21 @@ describe('syncNow gates', () => {
     pushDeps.google.refreshAccess = async () => { throw new TokenRevokedError(); };
     await expect(syncNow(caller, {}, deps)).rejects.toMatchObject({ code: 'failed-precondition', message: CALSYNC_ERROR.reconnect });
     expect(syncDoc()).toMatchObject({ state: 'revoked' });
+  });
+});
+
+describe('syncNow eligibility', () => {
+  it.each([
+    ['the user is archived', () => db.seed('users/u1', { tenants: ['t1'], personKey: 'p1', isArchived: true })],
+    ['the sync belongs to another person', () => db.seed('users/u1', { tenants: ['t1'], personKey: 'p2' })],
+    ['the person is archived', () => db.seed('persons/p1', { tenants: ['t1'], isArchived: true })],
+    ['the person is not in the club', () => db.seed('persons/p1', { tenants: ['other'] })],
+  ])('refuses when %s', async (_label, change) => {
+    connected();
+    change();
+    deps.syncAll = vi.fn(async () => ({ written: 0, removed: 0 }));
+    await expect(syncNow(caller, {}, deps)).rejects.toMatchObject({ code: 'permission-denied', message: CALSYNC_ERROR.notAllowed });
+    expect(deps.syncAll).not.toHaveBeenCalled();
   });
 });
 

@@ -230,10 +230,7 @@ async function guarded<T>(syncId: string, tenantId: string, personKey: string, d
 
 const syncedAt = (deps: PushDeps): string => zurichStoreDateTime(new Date(deps.now()));
 
-/** The whole view of one member; creates the calendar when there is none or it was deleted. */
-export async function syncAll(
-  syncId: string, deps: PushDeps = realPushDeps, loadEvents?: LoadEvents,
-): Promise<{ written: number; removed: number }> {
+async function fullRun(syncId: string, deps: PushDeps, loadEvents?: LoadEvents): Promise<{ written: number; removed: number }> {
   return store.withSyncLock(syncId, async lease => {
     const sync = await store.readSync(syncId);
     if (!sync || sync.state === 'revoked') return { written: 0, removed: 0 };
@@ -255,6 +252,21 @@ export async function syncAll(
     });
     return counts ?? { written: 0, removed: 0 };
   }, deps);
+}
+
+/**
+ * The whole view of one member; creates the calendar when there is none or it was deleted. Every attempt is
+ * recorded, failed and busy ones too, so that no member stays at the head of a job's queue.
+ */
+export async function syncAll(
+  syncId: string, deps: PushDeps = realPushDeps, loadEvents?: LoadEvents,
+): Promise<{ written: number; removed: number }> {
+  try {
+    return await fullRun(syncId, deps, loadEvents);
+  } finally {
+    // never hides the run's own outcome
+    await store.markFullRun(syncId, deps.now()).catch(() => logger.warn('calendarSync: full run not recorded', { syncId }));
+  }
 }
 
 /**

@@ -380,3 +380,32 @@ describe('the per-sync lease', () => {
     expect(created).toHaveLength(2);
   });
 });
+
+describe('lastFullRunAt', () => {
+  const lastRun = () => db.dump(STATE)?.['lastFullRunAt'];
+
+  it('is set by a full run, on success and on failure', async () => {
+    await syncAll(SYNC, deps);
+    expect(lastRun()).toBe(clock);
+    clock += 1000;
+    deps.google.refreshAccess = vi.fn(async () => { throw new Error('x'); });
+    await expect(syncAll(SYNC, deps)).rejects.toThrow();
+    expect(lastRun()).toBe(clock);
+  });
+
+  it('survives single events, the lock and forgetting the state, and syncEvent does not move it', async () => {
+    await syncAll(SYNC, deps);
+    const at = lastRun();
+    clock += 1000;
+    db.seed('calevents/e1', calevent({ name: 'Regatta' }));
+    await syncEvent(SYNC, 'e1', deps);
+    await withSyncLock(SYNC, async () => deleteState(SYNC), deps);
+    expect(lastRun()).toBe(at);
+  });
+
+  it('is not written for a sync that is not there', async () => {
+    db.remove(`calendar-syncs/${SYNC}`);
+    await syncAll(SYNC, deps);
+    expect(db.dump(STATE)).toBeUndefined();
+  });
+});

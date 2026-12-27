@@ -2,7 +2,7 @@
 //
 // What one calendar sync keeps in Firestore (spec 1.244): the member's `calendar-syncs` doc, the
 // sealed refresh token, and `_calendarSyncState/{syncId}` { calendarId } with one `events/{caleventKey}`
-// { hash } per event written to Google. Token and state are keyed by the syncId alone, so they can be
+// { hash } per event written to Google, plus `lastFullRunAt` (the jobs' order). Token and state are keyed by the syncId alone, so they can be
 // removed when the `calendar-syncs` doc is already gone.
 //
 // Whoever writes to a member's Google calendar or forgets its state does so under `withSyncLock`: the
@@ -113,8 +113,22 @@ export async function deleteState(syncId: string): Promise<void> {
   await getFirestore().runTransaction(async tx => {
     const state = (await tx.get(stateRef(syncId))).data();
     const lockOwner = state?.['lockOwner'] as string | undefined;
-    if (lockOwner) tx.set(stateRef(syncId), { lockOwner, lockedUntil: state?.['lockedUntil'] ?? 0 });
+    const lastFullRunAt = state?.['lastFullRunAt'] as number | undefined;
+    if (lockOwner) tx.set(stateRef(syncId), { lockOwner, lockedUntil: state?.['lockedUntil'] ?? 0, ...(lastFullRunAt ? { lastFullRunAt } : {}) });
     else tx.delete(stateRef(syncId));
+  });
+}
+
+/** When the last full run was attempted, 0 = never. The jobs take the members in this order. */
+export async function readLastFullRun(syncId: string): Promise<number> {
+  return Number((await stateRef(syncId).get()).data()?.['lastFullRunAt'] ?? 0);
+}
+
+/** Not for a sync that is gone or revoked: no state is written for it. */
+export async function markFullRun(syncId: string, at: number): Promise<void> {
+  await getFirestore().runTransaction(async tx => {
+    if (!isLive((await tx.get(syncRef(syncId))).data())) return;
+    tx.set(stateRef(syncId), { lastFullRunAt: at }, { merge: true });
   });
 }
 

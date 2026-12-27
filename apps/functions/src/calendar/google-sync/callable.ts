@@ -22,6 +22,7 @@ import { isGrantCode, takePendingGrant, type PendingGrantDoc } from '../../exter
 import { signState } from '../../external-doc/signing';
 import { openToken } from '../../external-doc/token-crypto';
 import { buildCalendarAuthorizeUrl, deleteCalendar } from './gcal-client';
+import { eligibility, FEATURE_BLOCK } from './eligibility';
 import { otherGrantInUse, revokeUnlessShared } from './grant-use';
 import { calsyncGrantId, calsyncRedirectUri, calsyncSecretValues, type CalsyncSecretValues } from './oauth';
 import { syncAll } from './push';
@@ -29,7 +30,6 @@ import { CALSYNC_SECRETS } from './secrets';
 import * as store from './store';
 
 const CF_NAME = 'calendarSync';
-const FEATURE_BLOCK = 'calendarsync';
 
 /** HttpsError messages: i18n keys the client shows. */
 export const CALSYNC_ERROR = {
@@ -226,7 +226,8 @@ export async function connectFinish(caller: Caller, data: Data, deps: CalendarSy
 export async function syncNow(caller: Caller, _data: Data, deps: CalendarSyncDeps): Promise<{ written: number; removed: number }> {
   await enabledConfig(caller, deps);
   const syncId = syncIdOf(caller);
-  await liveSync(syncId);
+  // the user may have been archived, or be linked to another person than the one the calendar shows
+  if (!(await eligibility()(await liveSync(syncId)))) return refuse('permission-denied', CALSYNC_ERROR.notAllowed);
   let counts: { written: number; removed: number };
   try {
     counts = await deps.syncAll(syncId);
@@ -239,9 +240,10 @@ export async function syncNow(caller: Caller, _data: Data, deps: CalendarSyncDep
 }
 
 /** Refuses with «reconnect» when there is no connection to run. */
-async function liveSync(syncId: string): Promise<void> {
+async function liveSync(syncId: string): Promise<CalendarSyncModel> {
   const sync = await store.readSync(syncId);
-  if (!sync || sync.state === 'revoked') refuse('failed-precondition', CALSYNC_ERROR.reconnect);
+  if (!sync || sync.state === 'revoked') return refuse('failed-precondition', CALSYNC_ERROR.reconnect);
+  return sync;
 }
 
 export async function disconnect(caller: Caller, _data: Data, deps: CalendarSyncDeps): Promise<{ ok: true }> {

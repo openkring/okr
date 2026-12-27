@@ -2,20 +2,22 @@
 //
 // The scheduled side of the calendar sync (spec 1.244). Nightly: end the connections that may no longer exist
 // and bring every other calendar up to date — this is what repairs a change the triggers missed. Half-hourly:
-// run the syncs in 'error' again. Both go member by member, the longest unsynced first, within a time budget.
+// run the syncs in 'error' again. Both go member by member, the longest without a full run first, within a time
+// budget. Ending connections comes before the nightly budget.
 //
 // The schedulers bind CALSYNC_SECRETS.
 
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
-import { AppConfigCollection, CalEventModel, CalendarSyncCollection, CalendarSyncModel, PersonCollection, UserCollection } from '@okr/shared-models';
+import { CalEventModel, CalendarSyncCollection, CalendarSyncModel } from '@okr/shared-models';
 
 import { disconnectSync } from './callable';
+import { eligibility } from './eligibility';
 import { realPushDeps, syncAll } from './push';
 import { loadTenantEvents, loadViewEvents } from './select';
 import type { SyncContext } from './select.logic';
+import { readLastFullRun } from './store';
 
-const FEATURE_BLOCK = 'calendarsync';
 /** No new member is started after this much of a run. */
 export const NIGHTLY_BUDGET_MS = 90_000;
 export const RETRY_BUDGET_MS = 60_000;
@@ -45,30 +47,18 @@ function sharedEvents(): LoadEvents {
   };
 }
 
-/** Whether a sync may still exist: the club has the block, and user and person are there and in the club. */
-function eligibility(): (sync: CalendarSyncModel) => Promise<boolean> {
-  const blocks = new Map<string, boolean>();
-  const read = async (collection: string, id: string) => (await getFirestore().collection(collection).doc(id).get()).data();
-  return async sync => {
-    const [tenantId] = sync.tenants;
-    let enabled = blocks.get(tenantId);
-    if (enabled === undefined) {
-      const features: unknown = (await read(AppConfigCollection, tenantId))?.['enabledFeatures'];
-      blocks.set(tenantId, enabled = Array.isArray(features) && features.includes(FEATURE_BLOCK));
-    }
-    if (!enabled || !sync.personKey) return false;
-    // the sync's id is '<uid>_<tenantId>'
-    const uid = sync.okey.slice(0, -(tenantId.length + 1));
-    const [user, person] = await Promise.all([read(UserCollection, uid), read(PersonCollection, sync.personKey)]);
-    if (!user || user['isArchived'] === true || !((user['tenants'] ?? []) as string[]).includes(tenantId)) return false;
-    return !!person && person['isArchived'] !== true;
-  };
+/** The longest without a full run first, never-run before all. */
+async function byLastFullRun(syncs: CalendarSyncModel[]): Promise<CalendarSyncModel[]> {
+  const runs = await Promise.all(syncs.map(async sync => ({ sync, at: await readLastFullRun(sync.okey) })));
+  return runs.sort((a, b) => a.at - b.at).map(r => r.sync);
 }
 
-const oldestFirst = (docs: { id: string; data(): unknown }[]): CalendarSyncModel[] =>
-  docs
-    .map(d => ({ ...(d.data() as CalendarSyncModel), okey: d.id }))
-    .sort((a, b) => (a.syncedAt ?? '').localeCompare(b.syncedAt ?? ''));
+const toSync = (d: { id: string; data(): unknown }): CalendarSyncModel => ({ ...(d.data() as CalendarSyncModel), okey: d.id });
+
+const warn = (job: string, syncId: string, err: unknown): void => {
+  // the name only: push.ts has logged the detail, and content never goes to the log
+  logger.warn(`${job}: one sync failed`, { syncId, error: err instanceof Error ? err.name : 'unknown' });
+};
 
 /** Runs `work` for one member after the other until the budget is used up; a failure stops nobody else. */
 async function eachSync(
@@ -82,8 +72,7 @@ async function eachSync(
     try {
       await work(sync);
     } catch (err) {
-      // the name only: push.ts has logged the detail, and content never goes to the log
-      logger.warn(`${job}: one sync failed`, { syncId: sync.okey, error: err instanceof Error ? err.name : 'unknown' });
+      warn(job, sync.okey, err);
     }
   }
   if (done < syncs.length) logger.warn(`${job}: time budget used up`, { done, left: syncs.length - done });
@@ -92,11 +81,18 @@ async function eachSync(
 export async function runCalendarSyncNightly(_now: Date, deps: JobDeps = realJobDeps): Promise<void> {
   const { docs } = await getFirestore().collection(CalendarSyncCollection).get();
   const mayExist = eligibility();
+  // first the connections that have to end: every one of them, whatever the sync runs then need
+  const eligible: CalendarSyncModel[] = [];
+  for (const sync of docs.map(toSync)) {
+    try {
+      if (await mayExist(sync)) eligible.push(sync);
+      else await deps.disconnectSync(sync.okey, sync.accountEmail);
+    } catch (err) {
+      warn('calendarSync', sync.okey, err);
+    }
+  }
   const events = sharedEvents();
-  await eachSync('calendarSync', oldestFirst(docs), NIGHTLY_BUDGET_MS, deps, async sync => {
-    if (await mayExist(sync)) await deps.syncAll(sync.okey, events);
-    else await deps.disconnectSync(sync.okey, sync.accountEmail);
-  });
+  await eachSync('calendarSync', await byLastFullRun(eligible), NIGHTLY_BUDGET_MS, deps, sync => deps.syncAll(sync.okey, events));
 }
 
 export async function runCalendarSyncRetry(_now: Date, deps: JobDeps = realJobDeps): Promise<void> {
@@ -104,7 +100,7 @@ export async function runCalendarSyncRetry(_now: Date, deps: JobDeps = realJobDe
   if (docs.length === 0) return;
   const mayExist = eligibility();
   const events = sharedEvents();
-  await eachSync('calendarSyncRetry', oldestFirst(docs), RETRY_BUDGET_MS, deps, async sync => {
+  await eachSync('calendarSyncRetry', await byLastFullRun(docs.map(toSync)), RETRY_BUDGET_MS, deps, async sync => {
     // ending a connection is the nightly run's work; until then nothing more is written for it
     if (await mayExist(sync)) await deps.syncAll(sync.okey, events);
   });

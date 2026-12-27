@@ -10,10 +10,11 @@
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { onDocumentDeleted, onDocumentWritten } from 'firebase-functions/v2/firestore';
-import { CalEventCollection, CalendarSyncCollection, CommentCollection } from '@okr/shared-models';
+import { CalEventCollection, CalendarSyncCollection, CalendarSyncModel, CommentCollection } from '@okr/shared-models';
 
 import { caleventKeyFromParent } from '../recipients';
 import { disconnectSync } from './callable';
+import { eligibility } from './eligibility';
 import { syncEvent } from './push';
 import { CALSYNC_SECRETS } from './secrets';
 import { SyncBusyError } from './store';
@@ -21,6 +22,8 @@ import { SyncBusyError } from './store';
 const REGION = 'europe-west6';
 /** Members written at the same time. */
 const PARALLEL = 10;
+/** A document id we accept from a comment; '.' and '..' do not match. */
+const CALEVENT_KEY = /^[A-Za-z0-9_-]+$/;
 
 export interface TriggerDeps {
   syncEvent(syncId: string, caleventKey: string): Promise<void>;
@@ -36,23 +39,26 @@ const errName = (err: unknown) => (err instanceof Error ? err.name : 'unknown');
 
 interface Written { tenants?: string[]; parentKey?: string }
 
-/** Ids of the 'active' syncs of the tenants; 'error' ones wait for a full run. */
-async function activeSyncIds(tenants: string[]): Promise<string[]> {
-  const ids = new Set<string>();
+/** The 'active' syncs of the tenants; 'error' ones wait for a full run. */
+async function activeSyncs(tenants: string[]): Promise<CalendarSyncModel[]> {
+  const syncs = new Map<string, CalendarSyncModel>();
   for (const tenantId of tenants) {
     // one equality filter only: needs no composite index
     const snap = await getFirestore().collection(CalendarSyncCollection).where('tenants', 'array-contains', tenantId).get();
-    snap.docs.filter(d => d.data()['state'] === 'active').forEach(d => ids.add(d.id));
+    snap.docs.filter(d => d.data()['state'] === 'active').forEach(d => syncs.set(d.id, { ...(d.data() as CalendarSyncModel), okey: d.id }));
   }
-  return [...ids];
+  return [...syncs.values()];
 }
 
 async function syncMembers(tenants: string[], caleventKey: string, deps: TriggerDeps): Promise<void> {
-  const ids = await activeSyncIds([...new Set(tenants)]);
-  for (let i = 0; i < ids.length; i += PARALLEL) {
-    await Promise.all(ids.slice(i, i + PARALLEL).map(async syncId => {
+  const syncs = await activeSyncs([...new Set(tenants)]);
+  const maySync = eligibility();
+  for (let i = 0; i < syncs.length; i += PARALLEL) {
+    await Promise.all(syncs.slice(i, i + PARALLEL).map(async sync => {
+      const syncId = sync.okey;
       try {
-        await deps.syncEvent(syncId, caleventKey);
+        // nothing more is written for a connection that has to end; the nightly run ends it
+        if (await maySync(sync)) await deps.syncEvent(syncId, caleventKey);
       } catch (err) {
         // one member never stops the others; the name only, never content
         logger.warn('calendarSync: change not written, left to the next full run', { syncId, caleventKey, error: errName(err) });
@@ -69,8 +75,12 @@ export async function handleCaleventWritten(
 
 export async function handleCommentWritten(before: Written | undefined, after: Written | undefined, deps: TriggerDeps = realTriggerDeps): Promise<void> {
   const caleventKey = caleventKeyFromParent((after ?? before)?.parentKey);
-  if (!caleventKey) return;
-  await syncMembers([...(before?.tenants ?? []), ...(after?.tenants ?? [])], caleventKey, deps);
+  // parentKey is written by clients: only a plain document id goes into a path
+  if (!CALEVENT_KEY.test(caleventKey)) return;
+  const event = (await getFirestore().collection(CalEventCollection).doc(caleventKey).get()).data() as Written | undefined;
+  const tenants = [...(before?.tenants ?? []), ...(after?.tenants ?? [])].filter(t => event?.tenants?.includes(t));
+  if (tenants.length === 0) return;
+  await syncMembers(tenants, caleventKey, deps);
 }
 
 /**
