@@ -395,10 +395,11 @@
     "progress": "Étape {step} sur {count} : {name}",
     "back": "Retour",
     "next": "Suivant",
-    "save": "Enregistrer comme brouillon",
+    "save": "Enregistrer",
     "saving": "Le contrat est en cours d'enregistrement …",
     "saved": "Le contrat est enregistré comme brouillon.",
     "leave": "Tes données ne sont pas encore enregistrées. Veux-tu quand même quitter la page ?",
+    "leaveSaving": "Le contrat est en cours d'enregistrement. Si tu quittes la page maintenant, vérifie ensuite dans la liste des contrats s'il y figure. Veux-tu quand même quitter la page ?",
     "missing": "Il manque encore : {fields}",
     "tooLong": "{field} : le texte est trop long. Il peut avoir au maximum {max} caractères.",
     "retry": "Réessayer",
@@ -406,31 +407,33 @@
     "newVersion": "Tu ne peux pas encore créer de nouvelle version ici.",
     "step": {
       "template": "Modèle",
-      "parties": "Parties",
+      "parties": "Participants",
       "details": "Données",
       "preview": "Aperçu"
     },
     "template": {
+      "chosen": "Modèle : {name}",
+      "failed": "Tous les modèles n'ont pas pu être chargés. Réessaie.",
       "none": "Il n'y a pas encore de modèle de contrat à remplir.",
       "manage": "Gérer les modèles"
     },
     "recipient": {
-      "label": "Cocontractant",
+      "label": "Destinataire",
       "note": "Avec qui vous concluez le contrat."
     },
     "contact": {
       "label": "Personne de contact",
-      "note": "Qui s'occupe du contrat chez le cocontractant."
+      "note": "Qui s'occupe du contrat chez le destinataire."
     },
     "sender": {
-      "label": "Notre organisation",
+      "label": "Expéditeur",
       "note": "Au nom de qui vous concluez le contrat."
     },
     "signersTheirs": {
-      "label": "Qui signe pour le cocontractant"
+      "label": "Qui signe pour le destinataire"
     },
     "signersOurs": {
-      "label": "Qui signe pour nous"
+      "label": "Qui signe pour l'expéditeur"
     },
     "signer": {
       "add": "Ajouter une personne",
@@ -449,13 +452,14 @@
     "error": {
       "connection": "Cela n'a pas fonctionné. Vérifie ta connexion internet et réessaie.",
       "busy": "Ta dernière demande est encore en cours. Attends un moment, puis réessaie.",
+      "signIn": "Cela n'a pas fonctionné. Recharge la page et reconnecte-toi si nécessaire. Tu devras ensuite saisir à nouveau tes données.",
       "notAllowed": "Tu n'as pas le droit de créer des contrats.",
       "check": "Vérifie tes données.",
       "people": "Vérifie ces données : {fields}",
       "answers": "Vérifie ces données : {fields}",
       "record": "Une personne ou une organisation choisie n'existe plus. Choisis-la à nouveau.",
       "template": "Ce modèle n'est plus disponible. Choisis un modèle dans la liste.",
-      "mismatch": "Le modèle ne convient pas à ce contrat. Recommence avec un autre modèle.",
+      "mismatch": "Le texte et les champs de ce modèle ne correspondent pas. Choisis un autre modèle ou demande à un admin de le corriger.",
       "missingEmail": "Aucune adresse e-mail trouvée pour : {names}. Ajoute-la ou choisis une autre personne.",
       "signed": "Ce contrat est déjà signé et ne peut plus être modifié.",
       "signing": "Ce contrat est en cours de signature. Tu ne pourras le modifier qu'ensuite.",

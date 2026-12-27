@@ -110,9 +110,10 @@ export type ContractI18n = { [K in keyof typeof CONTRACT_I18N_KEYS]: Signal<stri
 export const CONTRACT_WIZARD_I18N_KEYS = {
   wizard_title: PFX + 'wizard.title', wizard_progress: PFX + 'wizard.progress',
   wizard_back: PFX + 'wizard.back', wizard_next: PFX + 'wizard.next', wizard_save: PFX + 'wizard.save',
-  wizard_saving: PFX + 'wizard.saving', wizard_saved: PFX + 'wizard.saved', wizard_leave: PFX + 'wizard.leave',
+  wizard_saving: PFX + 'wizard.saving', wizard_saved: PFX + 'wizard.saved', wizard_leave: PFX + 'wizard.leave', wizard_leaveSaving: PFX + 'wizard.leaveSaving',
   wizard_missing: PFX + 'wizard.missing', wizard_tooLong: PFX + 'wizard.tooLong', wizard_retry: PFX + 'wizard.retry',
   wizard_openContract: PFX + 'wizard.openContract', wizard_newVersion: PFX + 'wizard.newVersion',
+  wizard_template_chosen: PFX + 'wizard.template.chosen', wizard_template_failed: PFX + 'wizard.template.failed',
   wizard_template_none: PFX + 'wizard.template.none', wizard_template_manage: PFX + 'wizard.template.manage',
   wizard_recipient_label: PFX + 'wizard.recipient.label', wizard_recipient_note: PFX + 'wizard.recipient.note',
   wizard_contact_label: PFX + 'wizard.contact.label', wizard_contact_note: PFX + 'wizard.contact.note',

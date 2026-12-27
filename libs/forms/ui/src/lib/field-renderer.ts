@@ -114,7 +114,8 @@ const SSN_PLACEHOLDER = '756.1234.5678.97';
     @switch (field().type) {
       @case ('text') {
         @if ($any(field()).multiline) {
-          <okr-textarea-input variant="card" [i18n]="notesI18n()" [value]="strValue()" (valueChange)="setValue($event)" [readOnly]="readOnly()" />
+          <!-- the card shows no label of its own, only its title -->
+          <okr-textarea-input variant="card" [title]="cardTitle()" [i18n]="notesI18n()" [value]="strValue()" (valueChange)="setValue($event)" [readOnly]="readOnly()" />
         } @else if ($any(field()).autoGrow !== false) {
           <!-- auto-growing (default): starts as one line, grows with the text -->
           <okr-textarea-input [i18n]="textI18n()" [value]="strValue()" (valueChange)="setValue($event)" [readOnly]="readOnly()"
@@ -287,6 +288,9 @@ export class FieldRenderer {
 
   // required marker appended to the primitive's own label
   protected readonly fieldLabel = computed(() => this.field().label + (this.field().required ? ' *' : ''));
+
+  /** no title, and no lone required mark, for a field without a label */
+  protected readonly cardTitle = computed(() => (this.field().label?.trim() ? this.fieldLabel() : ''));
 
   protected readonly textI18n = computed<TextInputI18n>(() => ({
     name: this.field().key, label: this.fieldLabel(), placeholder: this.field().placeholder ?? '', helper: '',

@@ -6,7 +6,7 @@ import type { GenerateInput } from './contract-generated.util';
 import type { WizardStep } from './contract-wizard.util';
 
 export const WIZARD_PROBLEMS = [
-  'connection', 'busy', 'notAllowed', 'people', 'answers', 'record', 'template', 'mismatch', 'missingEmail', 'signed', 'signing',
+  'connection', 'busy', 'signIn', 'notAllowed', 'people', 'answers', 'record', 'template', 'mismatch', 'missingEmail', 'signed', 'signing',
   'alreadySaved', 'changed', 'unknown',
 ] as const;
 export type WizardProblemKind = (typeof WIZARD_PROBLEMS)[number];
@@ -23,7 +23,7 @@ export interface WizardProblem {
 
 const BY_REASON: Partial<Record<string, { kind: WizardProblemKind; step?: WizardStep }>> = {
   'template-not-available': { kind: 'template', step: 'template' },
-  'template-mismatch': { kind: 'mismatch' },
+  'template-mismatch': { kind: 'mismatch', step: 'template' },
   'missing-email': { kind: 'missingEmail', step: 'parties' },
   'invalid-people': { kind: 'people', step: 'parties' },
   'invalid-answers': { kind: 'answers', step: 'details' },
@@ -33,9 +33,11 @@ const BY_REASON: Partial<Record<string, { kind: WizardProblemKind; step?: Wizard
 };
 
 const BY_CODE: Partial<Record<string, WizardProblemKind>> = {
-  internal: 'connection', unavailable: 'connection', 'deadline-exceeded': 'connection',
+  unavailable: 'connection', 'deadline-exceeded': 'connection',
   'resource-exhausted': 'busy',
-  'permission-denied': 'notAllowed', unauthenticated: 'notAllowed',
+  'permission-denied': 'notAllowed',
+  // no login, or the app itself was not recognised: the role of the user says nothing here
+  unauthenticated: 'signIn',
 };
 
 /** What went wrong, from the error of the callable. For a new contract, `aborted` means that it is already there. */

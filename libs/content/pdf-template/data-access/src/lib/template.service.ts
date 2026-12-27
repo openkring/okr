@@ -36,6 +36,12 @@ export class TemplateService {
     return this.listAll().pipe(map(list => list.filter(t => templateKindOf(t) === 'pdf')));
   }
 
+  /** {@link list}, and whether the server confirmed it or it could not be read. For a caller that acts on the number of templates. */
+  public listWithMeta(): Observable<{ items: TemplateModel[]; fromCache: boolean; failed: boolean }> {
+    return this.firestoreService.searchDataWithMeta<TemplateModel>(TemplateCollection, getSystemQuery(this.env.tenantId), 'name')
+      .pipe(map(list => ({ ...list, items: list.items.filter(t => templateKindOf(t) === 'pdf') })));
+  }
+
   /** The email templates (layouts and texts), the counterpart of {@link list}. */
   public listEmailTemplates(): Observable<TemplateModel[]> {
     return this.listAll().pipe(map(list => list.filter(t => isEmailTemplate(t))));

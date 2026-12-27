@@ -395,10 +395,11 @@
     "progress": "Step {step} of {count}: {name}",
     "back": "Back",
     "next": "Next",
-    "save": "Save as draft",
+    "save": "Save",
     "saving": "Saving the contract …",
     "saved": "The contract is saved as a draft.",
     "leave": "Your entries are not saved yet. Do you want to leave the page anyway?",
+    "leaveSaving": "The contract is being saved. If you leave now, check the list of contracts afterwards to see if it is there. Do you want to leave the page anyway?",
     "missing": "Still missing: {fields}",
     "tooLong": "{field}: The text is too long. It can have at most {max} characters.",
     "retry": "Try again",
@@ -406,31 +407,33 @@
     "newVersion": "You cannot create a new version here yet.",
     "step": {
       "template": "Template",
-      "parties": "Parties",
+      "parties": "Participants",
       "details": "Details",
       "preview": "Preview"
     },
     "template": {
+      "chosen": "Template: {name}",
+      "failed": "Not all templates could be loaded. Please try again.",
       "none": "There is no contract template to fill in yet.",
       "manage": "Manage templates"
     },
     "recipient": {
-      "label": "Counterparty",
+      "label": "Recipient",
       "note": "Who you conclude the contract with."
     },
     "contact": {
       "label": "Contact person",
-      "note": "Who is responsible for the contract at the counterparty."
+      "note": "Who is responsible for the contract at the recipient."
     },
     "sender": {
-      "label": "Our organisation",
+      "label": "Sender",
       "note": "On whose behalf you conclude the contract."
     },
     "signersTheirs": {
-      "label": "Who signs for the counterparty"
+      "label": "Who signs for the recipient"
     },
     "signersOurs": {
-      "label": "Who signs for us"
+      "label": "Who signs for the sender"
     },
     "signer": {
       "add": "Add person",
@@ -449,13 +452,14 @@
     "error": {
       "connection": "That did not work. Check your internet connection and try again.",
       "busy": "Your last request is still running. Wait a moment and then try again.",
+      "signIn": "That did not work. Please reload the page and sign in again if needed. You will have to enter your details again afterwards.",
       "notAllowed": "You are not allowed to create contracts.",
       "check": "Please check your entries.",
       "people": "Please check these entries: {fields}",
       "answers": "Please check these entries: {fields}",
       "record": "A chosen person or organisation no longer exists. Please choose again.",
       "template": "This template is no longer available. Please choose a template from the list.",
-      "mismatch": "The template does not fit this contract. Please start again with another template.",
+      "mismatch": "The text and the fields of this template do not match. Choose another template or ask an admin to correct it.",
       "missingEmail": "No email address found for: {names}. Add it or choose another person.",
       "signed": "This contract is already signed and can no longer be changed.",
       "signing": "This contract is being signed at the moment. You can only change it afterwards.",

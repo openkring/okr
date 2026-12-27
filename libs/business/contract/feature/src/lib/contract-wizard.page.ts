@@ -6,13 +6,13 @@ import {
 } from '@ionic/angular';
 
 import { ContractWizardDetailsForm, ContractWizardPartiesForm, WizardSelectTarget } from '@okr/business-contract-ui';
-import { hasUnsaved, historyAfterSave, WIZARD_STEPS } from '@okr/business-contract-util';
+import { historyAfterSave, TemplateEntry, WIZARD_STEPS } from '@okr/business-contract-util';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, Header, Spinner } from '@okr/shared-ui';
 import { AlertService, AppNavigationService } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
 
-import { ContractWizardStore, TemplateEntry } from './contract-wizard.store';
+import { ContractWizardStore } from './contract-wizard.store';
 
 /**
  * `/contract/new` (spec 1.246): template, parties, details, preview; then the contract is saved as a draft.
@@ -40,6 +40,7 @@ import { ContractWizardStore, TemplateEntry } from './contract-wizard.store';
         <okr-empty-list [message]="i18n.wizard_newVersion()" />
       } @else {
         <p class="progress" aria-live="polite">{{ progress() }}</p>
+        @if (store.templateText(); as text) { <ion-note class="note">{{ text }}</ion-note> }
         @if (store.problemText(); as problem) {
           <ion-note class="note" color="danger" role="alert">{{ problem }}</ion-note>
           @if (store.problem()?.kind === 'alreadySaved') {
@@ -51,12 +52,16 @@ import { ContractWizardStore, TemplateEntry } from './contract-wizard.store';
           @case ('template') {
             @if (store.isLoading()) {
               <okr-spinner />
+            } @else if (store.templateList().hasFailed) {
+              <ion-note class="note" color="danger" role="alert">{{ i18n.wizard_template_failed() }}</ion-note>
+              <ion-button fill="clear" (click)="store.reloadTemplates()">{{ i18n.wizard_retry() }}</ion-button>
             } @else if (store.templates().length === 0) {
               <okr-empty-list [message]="i18n.wizard_template_none()" />
               @if (store.canManageTemplates()) {
                 <ion-button fill="clear" (click)="openTemplates()">{{ i18n.wizard_template_manage() }}</ion-button>
               }
-            } @else {
+            }
+            @if (store.templates().length > 0) {
               <ion-list lines="full">
                 @for (entry of store.templates(); track entry.template.okey) {
                   <ion-item button detail (click)="store.chooseTemplate(entry)" [attr.aria-current]="isChosen(entry) ? 'true' : null">
@@ -169,12 +174,15 @@ export class ContractWizardPage implements OnInit {
 
   public ionViewDidLeave(): void {
     this.hasLeft = true;
+    this.store.dropPreview();
   }
 
   /** Asked by `contractWizardLeaveGuard`. */
   public async canLeave(): Promise<boolean> {
-    if (!hasUnsaved(this.store.data(), this.store.isSaved())) return true;
-    if (await this.alertService.confirm(this.i18n.wizard_leave(), true)) return true;
+    if (!this.store.hasUnsaved()) return true;
+    // the contract may well be stored after the page is left
+    const question = this.store.isSaving() ? this.i18n.wizard_leaveSaving() : this.i18n.wizard_leave();
+    if (await this.alertService.confirm(question, true)) return true;
     // the close button has taken this page from the history already
     this.rememberThisPage();
     return false;

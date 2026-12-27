@@ -9,7 +9,7 @@ const busy = error('resource-exhausted', { retryAfterSeconds: 2 });
 describe('wizardProblem', () => {
   it.each([
     ['failed-precondition', { reason: 'template-not-available' }, 'template', 'template'],
-    ['failed-precondition', { reason: 'template-mismatch' }, 'mismatch', undefined],
+    ['failed-precondition', { reason: 'template-mismatch' }, 'mismatch', 'template'],
     ['failed-precondition', { reason: 'signed' }, 'signed', undefined],
     ['failed-precondition', { reason: 'signing' }, 'signing', undefined],
     ['failed-precondition', { reason: 'missing-email', names: ['Anna Muster'] }, 'missingEmail', 'parties'],
@@ -17,9 +17,9 @@ describe('wizardProblem', () => {
     ['invalid-argument', { reason: 'invalid-answers', keys: ['contract.endDate'] }, 'answers', 'details'],
     ['not-found', { reason: 'foreign-key' }, 'record', 'parties'],
     ['permission-denied', undefined, 'notAllowed', undefined],
-    ['unauthenticated', undefined, 'notAllowed', undefined],
+    ['unauthenticated', undefined, 'signIn', undefined],
     ['resource-exhausted', undefined, 'busy', undefined],
-    ['internal', undefined, 'connection', undefined],
+    ['internal', undefined, 'unknown', undefined],
     ['unavailable', undefined, 'connection', undefined],
     ['deadline-exceeded', undefined, 'connection', undefined],
     ['invalid-argument', undefined, 'unknown', undefined],

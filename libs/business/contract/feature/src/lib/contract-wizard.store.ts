@@ -6,9 +6,10 @@ import { catchError, combineLatest, map, Observable, of, switchMap } from 'rxjs'
 
 import { ContractGeneratorService } from '@okr/business-contract-data-access';
 import {
-  attemptFor, callWithRetry, canLeaveStep, changeAnswers, changeRecipient, changeStandard, CONTRACT_I18N_KEYS, CONTRACT_WIZARD_I18N_KEYS,
-  ContractStandardFields, ContractWizardI18n, firstStep, generateInput, invalidPeople, isOffered, openDetails, overlongAnswers, ContractPeople, PeopleChoices,
-  peopleFrom, problemFieldLabels, SaveAttempt, StandardChoices, standardFrom, startAnswers, stepAfter, stepBefore, togglePerson, WizardAnswers,
+  answersFor, areSameAnswers, attemptFor, callWithRetry, canLeaveStep, changeAnswers, changeRecipient, changeStandard, CONTRACT_I18N_KEYS, CONTRACT_WIZARD_I18N_KEYS,
+  ContractStandardFields, ContractWizardI18n, firstStep, generateInput, hasUnsaved, invalidPeople, keepAnswers, offeredTemplates, openDetails, overlongAnswers, ContractPeople, PeopleChoices,
+  peopleFrom, problemFieldLabels, SaveAttempt, StandardChoices, standardFrom, startAnswers, stepAfter, stepBefore, TemplateAnswers, TemplateEntry, TemplateList,
+  togglePerson, WizardAnswers,
   WizardData, WizardProblem, wizardProblem, WizardStep,
 } from '@okr/business-contract-util';
 import { TemplateService } from '@okr/content-pdf-template-data-access';
@@ -17,13 +18,8 @@ import { FORM_I18N_KEYS, FormI18n } from '@okr/forms-util';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { AvatarInfo, ContractCollection, ContractDocumentCollection, Field, FormDefinitionModel, TemplateModel, TemplateVersionModel } from '@okr/shared-models';
+import { AvatarInfo, ContractCollection, ContractDocumentCollection, Field, FormDefinitionModel } from '@okr/shared-models';
 import { fill, getAvatarInfo, getAvatarName, getTodayStr, hasRole, isModelSelect, ModelSelectChoice, projectModelChoices } from '@okr/shared-util-core';
-
-export interface TemplateEntry {
-  template: TemplateModel;
-  version: TemplateVersionModel;
-}
 
 interface ContractWizardState {
   step: WizardStep;
@@ -35,6 +31,8 @@ interface ContractWizardState {
   peopleChoices: PeopleChoices;
   standardChoices: StandardChoices;
   answers: WizardAnswers;
+  /** the answers for the templates chosen before; a template gets its own ones back */
+  keptAnswers: TemplateAnswers[];
   /** the keys of the new contract and its file, made once when the wizard opens */
   contractKey: string;
   attempt: SaveAttempt;
@@ -54,6 +52,7 @@ const initialState: ContractWizardState = {
   peopleChoices: {},
   standardChoices: {},
   answers: startAnswers(),
+  keptAnswers: [],
   contractKey: '',
   attempt: { docKey: '' },
   isSaving: false,
@@ -87,24 +86,31 @@ export const ContractWizardStore = signalStore(
     i18n: store.i18nService.translateAll({ ...CONTRACT_I18N_KEYS, ...CONTRACT_WIZARD_I18N_KEYS }) as ContractWizardI18n,
     formI18n: store.i18nService.translateAll(FORM_I18N_KEYS) as FormI18n,
     templatesResource: rxResource({
-      stream: (): Observable<TemplateEntry[]> => store.templateService.list().pipe(
-        switchMap((templates) => {
-          const candidates = templates.filter((template) => template.category === 'contract' && !template.isArchived && template.currentVersion > 0);
-          if (candidates.length === 0) return of([]);
+      stream: (): Observable<TemplateList> => store.templateService.listWithMeta().pipe(
+        switchMap((list) => {
+          const candidates = list.items.filter((template) => template.category === 'contract' && !template.isArchived && template.currentVersion > 0);
+          if (candidates.length === 0) return of(offeredTemplates([], list));
           return combineLatest(candidates.map((template) =>
             store.templateService.readVersion(template.okey, template.currentVersion).pipe(
-              catchError(() => of(undefined)),
-              map((version) => ({ template, version })),
-            )));
+              map((version) => ({ template, version, hasFailed: false })),
+              catchError(() => of({ template, version: undefined, hasFailed: true })),
+            ))).pipe(map((loaded) => offeredTemplates(loaded, list)));
         }),
-        map((entries) => entries.filter((entry): entry is TemplateEntry => isOffered(entry.template, entry.version))),
       ),
     }),
   })),
 
   withComputed((state) => ({
-    templates: computed(() => (state.templatesResource.hasValue() ? state.templatesResource.value() : undefined) ?? []),
+    templateList: computed<TemplateList>(() => (state.templatesResource.hasValue() ? state.templatesResource.value() : undefined)
+      ?? { entries: [], hasFailed: state.templatesResource.error() !== undefined, isConfirmed: false }),
     isLoading: computed(() => state.templatesResource.isLoading() && !state.templatesResource.hasValue()),
+    /** something the user entered would be lost */
+    hasUnsaved: computed(() => hasUnsaved({
+      template: state.chosen()?.template,
+      people: state.peopleChoices(),
+      standard: state.standardChoices(),
+      answers: [state.answers().answers, ...state.keptAnswers().map((kept) => kept.answers)],
+    }, state.isSaved())),
     isNewVersion: computed(() => state.baseContractKey() !== ''),
     canManageTemplates: computed(() => hasRole('contentAdmin', state.appStore.currentUser())),
     people: computed(() => {
@@ -116,6 +122,7 @@ export const ContractWizardStore = signalStore(
   })),
 
   withComputed((state) => ({
+    templates: computed(() => state.templateList().entries),
     data: computed<WizardData>(() => ({
       template: state.chosen()?.template,
       version: state.chosen()?.version,
@@ -166,6 +173,11 @@ export const ContractWizardStore = signalStore(
     /** a contract that is stored already would be refused again: it can only be opened */
     canSave: computed(() => state.step() === 'preview' && state.problem()?.kind !== 'alreadySaved' && !state.isSaving() && !state.isSaved() && !state.isPreviewLoading()
       && canLeaveStep('parties', state.data(), true) && canLeaveStep('details', state.data(), state.answers().isValid)),
+    /** which template the later steps are about; it may have been chosen without asking */
+    templateText: computed(() => {
+      const template = state.chosen()?.template;
+      return template && state.step() !== 'template' ? fill(state.i18n.wizard_template_chosen(), { name: template.name }) : '';
+    }),
     problemText: computed(() => {
       const problem = state.problem();
       if (!problem) return '';
@@ -250,6 +262,14 @@ export const ContractWizardStore = signalStore(
     return {
       loadPreview,
 
+      /** The page is left: nothing is asked for it any more. */
+      dropPreview,
+
+      /** Reads the templates again after they could not be loaded. */
+      reloadTemplates(): void {
+        store.templatesResource.reload();
+      },
+
       /** Starts the wizard anew, for a new contract or for a new version of `baseContractKey`. */
       open(baseContractKey = ''): void {
         newestPreview++;
@@ -269,12 +289,16 @@ export const ContractWizardStore = signalStore(
         goTo(stepBefore(store.step()));
       },
 
-      /** Keeps the loaded version to the end. Another template takes over the answers that fit its fields. */
+      /** Keeps the loaded version to the end. The answers for the former template are put aside, in case it is chosen again. */
       chooseTemplate(entry: TemplateEntry): void {
         const chosen = store.chosen();
         if (chosen?.template.okey !== entry.template.okey || chosen.version.version !== entry.version.version) {
-          patchState(store, { chosen: entry, answers: startAnswers(carryOverAnswers(entry.version.fields ?? [], store.answers().answers)) });
+          const keptAnswers = chosen
+            ? keepAnswers(store.keptAnswers(), chosen.template.okey, chosen.version.fields ?? [], store.answers())
+            : store.keptAnswers();
+          patchState(store, { chosen: entry, keptAnswers, answers: answersFor(keptAnswers, entry.template.okey, entry.version.fields ?? [], carryOverAnswers) });
         }
+        patchState(store, { hasStarted: true });
         goTo('parties');
       },
 
@@ -297,11 +321,16 @@ export const ContractWizardStore = signalStore(
       },
 
       setStandard(reported: ContractStandardFields): void {
-        patchState(store, { standardChoices: changeStandard(store.standardChoices(), store.standard(), reported) });
+        const standardChoices = changeStandard(store.standardChoices(), store.standard(), reported);
+        // a refusal is about what was there before
+        if (standardChoices !== store.standardChoices()) patchState(store, { standardChoices, problem: undefined });
       },
 
       setAnswers(reported: Record<string, unknown>): void {
-        patchState(store, { answers: changeAnswers(store.fields(), store.answers(), reported) });
+        const answers = changeAnswers(store.fields(), store.answers(), reported);
+        // the form also reports when it is built: that corrects nothing
+        const isCorrected = !areSameAnswers(answers.answers, store.answers().answers);
+        patchState(store, { answers, ...(isCorrected ? { problem: undefined } : {}) });
       },
 
       setAnswersValid(isValid: boolean): void {
@@ -339,15 +368,18 @@ export const ContractWizardStore = signalStore(
 
   withHooks((store) => ({
     onInit(): void {
-      // the first step depends on the templates; an empty list may still be followed by the one of the server
+      // the first step depends on the number of templates, so it waits for the list of the server
       effect(() => {
-        const templates = store.templates();
-        if (store.hasStarted() || store.isNewVersion() || store.contractKey() === '' || templates.length === 0) return;
+        const { entries: templates, isConfirmed } = store.templateList();
+        if (!isConfirmed || store.hasStarted() || store.isNewVersion() || store.contractKey() === '' || templates.length === 0) return;
         untracked(() => {
           patchState(store, { hasStarted: true });
           if (firstStep(templates.length, false) === 'parties') store.chooseTemplate(templates[0]);
         });
       });
+    },
+    onDestroy(): void {
+      store.dropPreview();
     },
   })),
 );

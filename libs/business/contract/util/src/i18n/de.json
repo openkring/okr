@@ -395,10 +395,11 @@
     "progress": "Schritt {step} von {count}: {name}",
     "back": "Zurück",
     "next": "Weiter",
-    "save": "Als Entwurf speichern",
+    "save": "Speichern",
     "saving": "Der Vertrag wird gespeichert …",
     "saved": "Der Vertrag ist als Entwurf gespeichert.",
     "leave": "Deine Angaben sind noch nicht gespeichert. Möchtest du die Seite trotzdem verlassen?",
+    "leaveSaving": "Der Vertrag wird gerade gespeichert. Wenn du jetzt gehst, schaue danach in der Liste der Verträge nach, ob er dort ist. Möchtest du die Seite trotzdem verlassen?",
     "missing": "Es fehlt noch: {fields}",
     "tooLong": "{field}: Der Text ist zu lang. Möglich sind höchstens {max} Zeichen.",
     "retry": "Nochmals versuchen",
@@ -406,31 +407,33 @@
     "newVersion": "Eine neue Version kannst du hier noch nicht erstellen.",
     "step": {
       "template": "Vorlage",
-      "parties": "Parteien",
+      "parties": "Beteiligte",
       "details": "Angaben",
       "preview": "Vorschau"
     },
     "template": {
+      "chosen": "Vorlage: {name}",
+      "failed": "Es konnten nicht alle Vorlagen geladen werden. Bitte versuche es nochmals.",
       "none": "Es gibt noch keine Vorlage für Verträge, die du ausfüllen kannst.",
       "manage": "Vorlagen verwalten"
     },
     "recipient": {
-      "label": "Vertragspartner",
+      "label": "Empfänger",
       "note": "Mit wem ihr den Vertrag schliesst."
     },
     "contact": {
-      "label": "Ansprechperson",
-      "note": "Wer beim Vertragspartner für den Vertrag zuständig ist."
+      "label": "Kontaktperson",
+      "note": "Wer beim Empfänger für den Vertrag zuständig ist."
     },
     "sender": {
-      "label": "Unsere Organisation",
+      "label": "Absender",
       "note": "In wessen Namen ihr den Vertrag schliesst."
     },
     "signersTheirs": {
-      "label": "Wer für den Vertragspartner unterschreibt"
+      "label": "Wer für den Empfänger unterschreibt"
     },
     "signersOurs": {
-      "label": "Wer für uns unterschreibt"
+      "label": "Wer für den Absender unterschreibt"
     },
     "signer": {
       "add": "Person hinzufügen",
@@ -449,13 +452,14 @@
     "error": {
       "connection": "Das hat nicht geklappt. Prüfe deine Internetverbindung und versuche es nochmals.",
       "busy": "Deine letzte Anfrage läuft noch. Warte einen Moment und versuche es dann nochmals.",
+      "signIn": "Das hat nicht geklappt. Bitte lade die Seite neu und melde dich falls nötig nochmals an. Deine Angaben musst du danach neu eingeben.",
       "notAllowed": "Du darfst keine Verträge erstellen.",
       "check": "Bitte prüfe deine Angaben.",
       "people": "Bitte prüfe diese Angaben: {fields}",
       "answers": "Bitte prüfe diese Angaben: {fields}",
       "record": "Eine gewählte Person oder Organisation gibt es nicht mehr. Bitte wähle sie neu aus.",
       "template": "Diese Vorlage ist nicht mehr verfügbar. Bitte wähle eine Vorlage aus der Liste.",
-      "mismatch": "Die Vorlage passt nicht zu diesem Vertrag. Bitte beginne nochmals mit einer anderen Vorlage.",
+      "mismatch": "In dieser Vorlage passen der Text und die Felder nicht zusammen. Wähle eine andere Vorlage oder bitte einen Admin, sie zu korrigieren.",
       "missingEmail": "Keine E-Mail-Adresse gefunden für: {names}. Ergänze sie oder wähle eine andere Person.",
       "signed": "Dieser Vertrag ist schon unterschrieben und lässt sich nicht mehr ändern.",
       "signing": "Dieser Vertrag wird gerade unterschrieben. Du kannst ihn erst danach wieder ändern.",

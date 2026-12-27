@@ -395,10 +395,11 @@
     "progress": "Paso {step} de {count}: {name}",
     "back": "Atrás",
     "next": "Siguiente",
-    "save": "Guardar como borrador",
+    "save": "Guardar",
     "saving": "Se está guardando el contrato …",
     "saved": "El contrato está guardado como borrador.",
     "leave": "Tus datos aún no están guardados. ¿Quieres salir de la página de todos modos?",
+    "leaveSaving": "El contrato se está guardando. Si sales ahora, comprueba después en la lista de contratos si está ahí. ¿Quieres salir de la página de todos modos?",
     "missing": "Aún falta: {fields}",
     "tooLong": "{field}: el texto es demasiado largo. Puede tener como máximo {max} caracteres.",
     "retry": "Intentar de nuevo",
@@ -406,31 +407,33 @@
     "newVersion": "Aquí aún no puedes crear una versión nueva.",
     "step": {
       "template": "Plantilla",
-      "parties": "Partes",
+      "parties": "Participantes",
       "details": "Datos",
       "preview": "Vista previa"
     },
     "template": {
+      "chosen": "Plantilla: {name}",
+      "failed": "No se han podido cargar todas las plantillas. Inténtalo de nuevo.",
       "none": "Aún no hay ninguna plantilla de contrato para rellenar.",
       "manage": "Gestionar plantillas"
     },
     "recipient": {
-      "label": "Contraparte",
+      "label": "Destinatario",
       "note": "Con quién firmáis el contrato."
     },
     "contact": {
       "label": "Persona de contacto",
-      "note": "Quién se ocupa del contrato en la contraparte."
+      "note": "Quién se ocupa del contrato en el destinatario."
     },
     "sender": {
-      "label": "Nuestra organización",
+      "label": "Remitente",
       "note": "En nombre de quién firmáis el contrato."
     },
     "signersTheirs": {
-      "label": "Quién firma por la contraparte"
+      "label": "Quién firma por el destinatario"
     },
     "signersOurs": {
-      "label": "Quién firma por nosotros"
+      "label": "Quién firma por el remitente"
     },
     "signer": {
       "add": "Añadir persona",
@@ -449,13 +452,14 @@
     "error": {
       "connection": "No ha funcionado. Comprueba tu conexión a internet e inténtalo de nuevo.",
       "busy": "Tu última solicitud aún está en curso. Espera un momento e inténtalo de nuevo.",
+      "signIn": "No ha funcionado. Vuelve a cargar la página e inicia sesión de nuevo si hace falta. Después tendrás que introducir tus datos otra vez.",
       "notAllowed": "No puedes crear contratos.",
       "check": "Comprueba tus datos.",
       "people": "Comprueba estos datos: {fields}",
       "answers": "Comprueba estos datos: {fields}",
       "record": "Una persona u organización elegida ya no existe. Elígela de nuevo.",
       "template": "Esta plantilla ya no está disponible. Elige una plantilla de la lista.",
-      "mismatch": "La plantilla no encaja con este contrato. Empieza de nuevo con otra plantilla.",
+      "mismatch": "El texto y los campos de esta plantilla no coinciden. Elige otra plantilla o pide a un admin que la corrija.",
       "missingEmail": "No se encontró el correo electrónico de: {names}. Añádelo o elige a otra persona.",
       "signed": "Este contrato ya está firmado y no se puede cambiar.",
       "signing": "Este contrato se está firmando ahora. Solo podrás cambiarlo después.",

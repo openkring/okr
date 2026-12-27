@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { LONG_NAME_LENGTH } from '@okr/shared-constants';
 import type { AvatarInfo, Field, TemplateModel, TemplateVersionModel } from '@okr/shared-models';
 import {
-  canLeaveStep, changeAnswers, changeRecipient, changeStandard, firstStep, generateInput, hasUnsaved, historyAfterSave, isOffered,
-  openDetails, overlongAnswers, peopleFrom, presetName, presetPeople, standardFrom, startAnswers, stepAfter, stepBefore, togglePerson, type WizardData,
+  answersFor, areSameAnswers, canLeaveStep, changeAnswers, changeRecipient, changeStandard, firstStep, generateInput, hasUnsaved, historyAfterSave, isOffered, keepAnswers,
+  offeredTemplates, openDetails, overlongAnswers, peopleFrom, presetName, presetPeople, standardFrom, startAnswers, stepAfter, stepBefore, togglePerson, type TemplateAnswers, type WizardData, type WizardEntries,
 } from './contract-wizard.util';
 
 const avatar = (key: string, name1: string, name2: string, modelType: AvatarInfo['modelType']) =>
@@ -78,6 +78,13 @@ describe('peopleFrom', () => {
     expect(peopleFrom(toPerson, me, own)).toMatchObject({ recipient: anna, contact: undefined });
     expect(peopleFrom(toPerson, me, own).signers?.[0]).toEqual({ side: 'theirs', person: anna });
     expect(peopleFrom(changeRecipient(toPerson, org), me, own).contact).toBeUndefined();
+  });
+  it('drops the signers of the former recipient too, and presets those of the new one', () => {
+    const choices = { recipient: org, contact: anna, theirs: [anna, bea], ours: [me, bea] };
+    const theirsOf = (recipient: AvatarInfo) => peopleFrom(changeRecipient(choices, recipient), me, own).signers?.filter((signer) => signer.side === 'theirs');
+    expect(theirsOf(avatar('b', '', 'B AG', 'org'))).toEqual([]);
+    expect(theirsOf(avatar('carl', 'Carl', 'Neu', 'person'))?.map((signer) => signer.person.key)).toEqual(['carl']);
+    expect(changeRecipient(choices, own).ours).toEqual([me, bea]);
   });
   it('keeps the contact person and the signers when the same recipient is chosen again', () => {
     const choices = { recipient: org, contact: bea, theirs: [anna] };
@@ -166,19 +173,28 @@ describe('openDetails', () => {
 });
 
 describe('hasUnsaved', () => {
+  const nothing: WizardEntries = { template, people: {}, standard: {}, answers: [] };
   it('asks only for something the user entered', () => {
-    expect(hasUnsaved(empty, false)).toBe(false);
-    expect(hasUnsaved(complete, true)).toBe(false);
-    expect(hasUnsaved(complete, false)).toBe(true);
+    expect(hasUnsaved(nothing, false)).toBe(false);
+    expect(hasUnsaved({ ...nothing, people: { recipient: org } }, true)).toBe(false);
+    expect(hasUnsaved({ ...nothing, answers: [{ scope: '', hourlyRate: null, tags: [], ok: false }] }, false)).toBe(false);
   });
-  it('does not count the template or the presets', () => {
-    const people = peopleFrom({}, me, own);
-    expect(hasUnsaved({ template, version, people, standard: standardFrom({}, template, undefined), answers: { scope: '', hourlyRate: null, tags: [], ok: false } }, false)).toBe(false);
+  it.each<[string, Partial<WizardEntries>]>([
+    ['the recipient', { people: { recipient: org } }],
+    ['another sender', { people: { sender: org } }],
+    ['an own signer', { people: { ours: [me, bea] } }],
+    ['a removed signer', { people: { ours: [] } }],
+    ['a date', { standard: { startDate: '20270101' } }],
+    ['the contract type', { standard: { contractType: 'loan' } }],
+    ['the confidentiality', { standard: { confidentiality: 'confidential' } }],
+    ['an answer', { answers: [{ scope: 'x' }] }],
+    ['an answer for a template chosen before', { answers: [{}, { scope: 'x' }] }],
+  ])('counts %s alone', (_name, entered) => {
+    expect(hasUnsaved({ ...nothing, ...entered }, false)).toBe(true);
   });
-  it('counts the recipient, a date and an answer alone', () => {
-    expect(hasUnsaved({ ...empty, people: { recipient: org } }, false)).toBe(true);
-    expect(hasUnsaved({ ...empty, standard: { ...emptyStandard, startDate: '20270101' } }, false)).toBe(true);
-    expect(hasUnsaved({ ...empty, answers: { scope: 'x' } }, false)).toBe(true);
+  it('does not count a recipient change that leaves nothing, or a field set back to its preset', () => {
+    expect(hasUnsaved({ ...nothing, people: { contact: undefined, theirs: undefined } }, false)).toBe(false);
+    expect(hasUnsaved({ ...nothing, standard: { startDate: '', contractType: 'mandate' } }, false)).toBe(false);
   });
 });
 
@@ -194,10 +210,78 @@ describe('the answers while the user moves between the steps', () => {
     state = changeAnswers(fields, state, typed);
     state = { ...state, isValid: true };                // reported after the change
     // step 4 and back: the form is built again from `answers`
-    expect(state).toEqual({ answers: { coach: 'Anna Muster', coachKey: 'anna', topic: '__other__', topicOther: 'Rudern' }, isValid: true });
+    expect(state).toEqual({ answers: { coach: 'Anna Muster', coachKey: 'anna', topic: '__other__', topicOther: 'Rudern' }, isValid: true, isEdited: true });
+  });
+  it('are not edited by a form that reports its empty fields', () => {
+    const built = changeAnswers(fields, startAnswers({ scope: 'a' }), { scope: 'a', hourlyRate: null, coach: '' });
+    expect(built.isEdited).toBe(false);
+    expect(changeAnswers(fields, built, { scope: '', hourlyRate: null }).isEdited).toBe(true);
+    expect(areSameAnswers({ tags: ['a'] }, { tags: ['a', 'b'] })).toBe(false);
   });
   it('take over what still fits when the template changes, and wait for the form again', () => {
-    expect(startAnswers({ scope: 'a' })).toEqual({ answers: { scope: 'a' }, isValid: false });
+    expect(startAnswers({ scope: 'a' })).toEqual({ answers: { scope: 'a' }, isValid: false, isEdited: false });
+  });
+});
+
+describe('the answers of several templates', () => {
+  const others = [field('scope'), field('place')];
+  const carryOver = (to: Field[], previous: Record<string, unknown>) => Object.fromEntries(Object.entries(previous).filter(([key]) => to.some((f) => f.key === key)));
+  const edited = (answers: Record<string, unknown>) => ({ answers, isValid: true, isEdited: true });
+  const keptA: TemplateAnswers[] = keepAnswers([], 'a', fields, edited({ scope: 'Coaching', coach: 'Ann', topic: 'x' }));
+
+  it('come back with their template, and wait for the form again', () => {
+    const kept = keepAnswers(keptA, 'b', others, edited({ place: 'Zug' }));
+    expect(answersFor(kept, 'a', fields, carryOver)).toEqual({ answers: { scope: 'Coaching', coach: 'Ann', topic: 'x' }, isValid: false, isEdited: true });
+  });
+  it('are carried over to a template without answers of its own', () => {
+    expect(answersFor(keptA, 'b', others, carryOver)).toEqual({ answers: { scope: 'Coaching' }, isValid: false, isEdited: false });
+    expect(answersFor([], 'b', others, carryOver).answers).toEqual({});
+  });
+  it('do not count as own ones where they were only carried over', () => {
+    const kept = keepAnswers(keptA, 'b', others, answersFor(keptA, 'b', others, carryOver));
+    expect(kept).toEqual(keptA);
+    // a third template gets them from the one the user filled in
+    expect(answersFor(kept, 'c', [field('coach')], carryOver).answers).toEqual({ coach: 'Ann' });
+  });
+  it('are carried over from the template that was edited last', () => {
+    const kept = keepAnswers(keepAnswers(keptA, 'b', others, edited({ scope: 'neu' })), 'a', fields, edited({ scope: 'zuletzt' }));
+    expect(kept).toHaveLength(2);
+    expect(answersFor(kept, 'c', others, carryOver).answers).toEqual({ scope: 'zuletzt' });
+  });
+  it('survive half filled in a newer version, where the field still has the same type', () => {
+    const older = [...fields, field('gone'), field('changed'), field('list', 'category', { categoryName: 'a' }), field('many', 'category', { display: 'checkboxes' }), field('free', 'category', { allowOther: true })];
+    const newer = [...fields, field('changed', 'number'), field('list', 'category', { categoryName: 'b' }), field('many', 'category', { display: 'radio' }), field('free', 'category'), field('added')];
+    const answers = { hourlyRate: -5, coach: 'Anna', coachKey: 'anna', topic: 'other', topicOther: '', gone: 'x', changed: 'x', list: 'x', many: ['x'], free: 'other', freeOther: 'x' };
+    expect(answersFor(keepAnswers([], 'a', older, edited(answers)), 'a', newer, carryOver).answers)
+      .toEqual({ hourlyRate: -5, coach: 'Anna', coachKey: 'anna', topic: 'other', topicOther: '' });
+  });
+  it('do not take a companion value for a field that has its key now', () => {
+    const kept = keepAnswers([], 'a', [field('coach', 'person')], edited({ coach: 'Anna', coachKey: 'anna' }));
+    expect(answersFor(kept, 'a', [field('coach', 'person'), field('coachKey')], carryOver).answers).toEqual({ coach: 'Anna' });
+  });
+});
+
+describe('offeredTemplates', () => {
+  const loaded = (key: string, v: Partial<TemplateVersionModel> | undefined, hasFailed = false) =>
+    ({ template: { ...template, okey: key } as TemplateModel, version: v && ({ ...version, ...v } as TemplateVersionModel), hasFailed });
+  const online = { fromCache: false, failed: false };
+  it('offers what has a form, and trusts a list of the server', () => {
+    const list = offeredTemplates([loaded('a', {}), loaded('b', { fields: [] })], online);
+    expect(list.entries.map((entry) => entry.template.okey)).toEqual(['a']);
+    expect(list).toMatchObject({ hasFailed: false, isConfirmed: true });
+    expect(offeredTemplates([], online)).toEqual({ entries: [], hasFailed: false, isConfirmed: true });
+  });
+  it('is not confirmed from the cache, or while a version is not known', () => {
+    expect(offeredTemplates([loaded('a', {})], { fromCache: true, failed: false })).toMatchObject({ hasFailed: false, isConfirmed: false });
+    expect(offeredTemplates([loaded('a', {}), loaded('b', undefined)], online).isConfirmed).toBe(false);
+    expect(offeredTemplates([loaded('a', {}), loaded('b', { status: 'draft' })], online).isConfirmed).toBe(false);
+  });
+  it('says when reading failed, also when only one version could not be read', () => {
+    expect(offeredTemplates([], { fromCache: false, failed: true })).toEqual({ entries: [], hasFailed: true, isConfirmed: false });
+    expect(offeredTemplates([loaded('a', {}), loaded('b', undefined, true)], online)).toMatchObject({ hasFailed: true, isConfirmed: false });
+  });
+  it('does not take an empty cache for an empty list', () => {
+    expect(offeredTemplates([], { fromCache: true, failed: false })).toMatchObject({ hasFailed: true, isConfirmed: false });
   });
 });
 

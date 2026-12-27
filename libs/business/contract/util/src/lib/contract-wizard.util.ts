@@ -2,7 +2,7 @@
 // The steps, presets and request of the contract wizard (spec 1.246). Pure: the store holds what the user chose, and
 // everything preset is computed from it, so that a preset never overwrites an entry.
 import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
-import type { AvatarInfo, Field, GeneratedInfo, TemplateModel, TemplateVersionModel } from '@okr/shared-models';
+import { type AvatarInfo, type Field, type GeneratedInfo, OTHER_OPTION_VALUE, type TemplateModel, type TemplateVersionModel } from '@okr/shared-models';
 import { FORM_OTHER_TEXT_MAX, getAvatarName, modelSelectKeyOf } from '@okr/shared-util-core';
 import {
   type ContractPeople, type ContractStandardFields, defaultConfidentiality, type GenerateInput, invalidPeople, invalidStandardFields,
@@ -41,6 +41,29 @@ export interface WizardAnswers {
   answers: Answers;
   /** false until the form has reported that it is valid */
   isValid: boolean;
+  /** the user entered something here; false for answers that were only carried over */
+  isEdited: boolean;
+}
+
+/** The answers the user gave for a template, with the fields they were given for. */
+export interface TemplateAnswers {
+  templateKey: string;
+  fields: Field[];
+  answers: Answers;
+}
+
+/** A template that can be chosen, with its published version. */
+export interface TemplateEntry {
+  template: TemplateModel;
+  version: TemplateVersionModel;
+}
+
+export interface TemplateList {
+  entries: TemplateEntry[];
+  /** something could not be read: there may be more templates than these */
+  hasFailed: boolean;
+  /** the list is complete, as the server knows it */
+  isConfirmed: boolean;
 }
 
 // ──────────────────────────────────────────
@@ -76,6 +99,19 @@ export function isOffered(template: TemplateModel, version: TemplateVersionModel
     && version?.status === 'published' && (version.fields ?? []).length > 0;
 }
 
+/** What can be chosen of the templates that were read. `source` tells where their list comes from. */
+export function offeredTemplates(
+  loaded: { template: TemplateModel; version: TemplateVersionModel | undefined; hasFailed: boolean }[],
+  source: { fromCache: boolean; failed: boolean },
+): TemplateList {
+  const entries = loaded.flatMap(({ template, version }) => (version && isOffered(template, version) ? [{ template, version }] : []));
+  // an empty list of the cache only means that nothing was read yet
+  const hasFailed = source.failed || (source.fromCache && loaded.length === 0) || loaded.some((item) => item.hasFailed);
+  // the current version is published; anything else is an older state of the cache
+  const isConfirmed = !hasFailed && !source.fromCache && loaded.every(({ version }) => version?.status === 'published');
+  return { entries, hasFailed, isConfirmed };
+}
+
 // ──────────────────────────────────────────
 // People
 // ──────────────────────────────────────────
@@ -100,10 +136,10 @@ export function peopleFrom(choices: PeopleChoices, currentUser: AvatarInfo | und
   return { ...preset, signers: [...signersOf('theirs', theirs), ...signersOf('ours', ours)] };
 }
 
-/** The contact person belongs to the recipient, and goes with it. */
+/** The contact person and the signers of the other side belong to the recipient, and go with it. */
 export function changeRecipient(choices: PeopleChoices, recipient: AvatarInfo): PeopleChoices {
   const isSame = choices.recipient?.key === recipient.key && choices.recipient.modelType === recipient.modelType;
-  return isSame ? { ...choices, recipient } : { ...choices, contact: undefined, recipient };
+  return isSame ? { ...choices, recipient } : { ...choices, contact: undefined, theirs: undefined, recipient };
 }
 
 /** Adds or removes a person of a list that holds each one once. */
@@ -164,12 +200,58 @@ function withoutLooseEnd(name: string): string {
 
 /** The answers a form starts with. It has not checked them yet, also not those carried over from another version. */
 export function startAnswers(carriedOver: Answers = {}): WizardAnswers {
-  return { answers: carriedOver, isValid: false };
+  return { answers: carriedOver, isValid: false, isEdited: false };
 }
 
 /** The answers the form reports, without its own helper values. */
 export function changeAnswers(fields: Field[], state: WizardAnswers, reported: Answers): WizardAnswers {
-  return { ...state, answers: fieldAnswers(fields, reported) };
+  const answers = fieldAnswers(fields, reported);
+  return { ...state, answers, isEdited: state.isEdited || !areSameAnswers(state.answers, answers) };
+}
+
+/** The same is answered. A form reports its empty fields too; they make no difference. */
+export function areSameAnswers(a: Answers, b: Answers): boolean {
+  const text = (value: unknown) => (isAnswered(value) ? JSON.stringify(value) : '');
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => text(a[key]) === text(b[key]));
+}
+
+/** Puts the answers of a template aside, the last edited one at the end. Answers that were only carried over are no own ones. */
+export function keepAnswers(kept: TemplateAnswers[], templateKey: string, fields: Field[], current: WizardAnswers): TemplateAnswers[] {
+  if (!current.isEdited) return kept;
+  return [...kept.filter((other) => other.templateKey !== templateKey), { templateKey, fields, answers: current.answers }];
+}
+
+/**
+ * The answers a chosen template starts with: its own ones, also when they are half filled, otherwise what fits of the
+ * template that was edited last.
+ */
+export function answersFor(
+  kept: TemplateAnswers[], templateKey: string, fields: Field[], carryOver: (fields: Field[], previous: Answers) => Answers,
+): WizardAnswers {
+  const own = kept.find((other) => other.templateKey === templateKey);
+  if (own) return { ...startAnswers(answersOfSameFields(own, fields)), isEdited: true };
+  const last = kept.at(-1);
+  return startAnswers(last ? carryOver(fields, last.answers) : {});
+}
+
+/** The answers whose field is still there with the same type, right or wrong: the form says what to correct. */
+function answersOfSameFields(own: TemplateAnswers, fields: Field[]): Answers {
+  const keys = fields.filter((field) => own.fields.some((other) => other.key === field.key && takesSameAnswer(other, field)))
+    // a free text needs a field that still takes one
+    .filter((field) => field.type !== 'category' || field.allowOther === true || !isOtherChosen(own.answers[field.key]))
+    .flatMap((field) => [field.key, ...[modelSelectKeyOf(field), otherKeyOf(field)].filter((key) => !isFieldKey(fields, key))]);
+  return Object.fromEntries(Object.entries(own.answers).filter(([key]) => keys.includes(key)));
+}
+
+/** Same type, and for a choice also the same list with one or with several answers. */
+function takesSameAnswer(before: Field, after: Field): boolean {
+  if (before.type !== after.type) return false;
+  if (before.type !== 'category' || after.type !== 'category') return true;
+  return before.categoryName === after.categoryName && (before.display === 'checkboxes') === (after.display === 'checkboxes');
+}
+
+function isOtherChosen(value: unknown): boolean {
+  return [value].flat().includes(OTHER_OPTION_VALUE);
 }
 
 /** The fields with an answer that is longer than the server takes, in the order of the fields. */
@@ -221,13 +303,23 @@ export function openDetails(data: WizardData, answersValid: boolean, invalidAnsw
 // Leaving and saving
 // ──────────────────────────────────────────
 
+/** What the user entered, without the presets. */
+export interface WizardEntries {
+  template?: TemplateModel;
+  people: PeopleChoices;
+  standard: StandardChoices;
+  /** for the chosen template, and for those chosen before */
+  answers: Answers[];
+}
+
 /** Something the user entered would be lost. The choice of the template and the presets do not count. */
-export function hasUnsaved(data: WizardData, saved: boolean): boolean {
+export function hasUnsaved(entries: WizardEntries, saved: boolean): boolean {
   if (saved) return false;
-  const { people, standard, answers } = data;
-  const hasPeople = !!people.recipient || !!people.contact || (people.signers ?? []).some((signer) => signer.side === 'theirs');
-  const hasStandard = [standard.name, standard.contractNumber, standard.startDate, standard.endDate].some((value) => value.trim() !== '');
-  return hasPeople || hasStandard || Object.values(answers).some(isAnswered);
+  const { template, people, standard, answers } = entries;
+  const preset = standardFrom({}, template, people.recipient);
+  const hasStandard = (Object.keys(standard) as (keyof ContractStandardFields)[]).some((key) => standard[key] !== preset[key]);
+  return Object.values(people).some((choice) => choice !== undefined) || hasStandard
+    || answers.some((given) => Object.values(given).some(isAnswered));
 }
 
 /** The request, without what differs between a preview and saving; undefined while something is missing. */
