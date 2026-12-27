@@ -9,10 +9,10 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { createInterface } from 'node:readline';
 
-import { TIME_ZONE, eventBody, ownAnswer, renamePatch } from './calsync-spike.logic.mjs';
+import { CALENDAR_SCOPE, TIME_ZONE, eventBody, hasCalendarScope, ownAnswer, renamePatch } from './calsync-spike.logic.mjs';
 
 const API = 'https://www.googleapis.com/calendar/v3';
-const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created openid email';
+const SCOPE = `${CALENDAR_SCOPE} openid email`;
 
 const clientId = process.env.GOOGLE_SPIKE_CLIENT_ID;
 const clientSecret = process.env.GOOGLE_SPIKE_CLIENT_SECRET;
@@ -153,6 +153,11 @@ async function cleanUp() {
 }
 
 await signIn();
+if (!hasCalendarScope(tokens.scope)) {
+  console.log('\nThe calendar permission is missing. Start again and tick the calendar box on Google’s page.');
+  await cleanUp(); // revoking makes Google ask for everything again
+  process.exit(1);
+}
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });
 rl.setPrompt('create | read | changes | rename | quit > ');

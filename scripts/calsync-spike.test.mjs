@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { eventBody, ownAnswer, renamePatch } from './calsync-spike.logic.mjs';
+import { eventBody, hasCalendarScope, ownAnswer, renamePatch } from './calsync-spike.logic.mjs';
 
 const read = { attendees: [{ email: 'a@x.ch', responseStatus: 'declined', comment: 'krank' }] };
 
@@ -23,4 +23,9 @@ test('own answer is found by address, with and without note', () => {
   assert.deepEqual(ownAnswer({ attendees: [{ email: 'a@x.ch', responseStatus: 'accepted' }] }, 'a@x.ch'),
     { status: 'accepted', comment: '' });
   assert.deepEqual(ownAnswer({}, 'a@x.ch'), { status: 'missing', comment: '' });
+});
+
+test('sign-in without the calendar permission is noticed', () => {
+  assert.equal(hasCalendarScope('openid https://www.googleapis.com/auth/userinfo.email'), false);
+  assert.equal(hasCalendarScope('openid https://www.googleapis.com/auth/calendar.app.created'), true);
 });

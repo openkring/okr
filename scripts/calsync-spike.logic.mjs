@@ -1,5 +1,11 @@
 // Pure parts of the calendar sync spike (1.244). Throwaway, deleted after the spike.
 export const TIME_ZONE = 'Europe/Zurich';
+export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
+
+/** Google lets the user untick a permission and still completes the sign-in. */
+export function hasCalendarScope(granted) {
+  return (granted ?? '').split(' ').includes(CALENDAR_SCOPE);
+}
 
 export function eventBody(email, start) {
   const at = date => ({ dateTime: date.toISOString(), timeZone: TIME_ZONE });
