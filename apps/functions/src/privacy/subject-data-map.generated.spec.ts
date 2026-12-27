@@ -60,6 +60,27 @@ describe('contract-documents — the people in a generated file', () => {
     for (const key of ['nobody', '']) expect(await found(subject(key))).toEqual([]);
   });
 
+  describe('who sent it for signature', () => {
+    const signing = { esignId: 'e1', state: 'filed', startedAt: '20261227101500', startedBy: 'u-tina' };
+    beforeEach(() => { store.seed('contract-documents/d1', { ...DOC, generated: GENERATED, signing }); });
+
+    it('is found, and their export has only the date', async () => {
+      expect(await found(subject('tina'))).toEqual(['d1']);
+      expect(await found(subject('tina', 'other'))).toEqual([]);
+      expect(await exported(subject('tina'))).toEqual([{ okey: 'd1', title: 'Mandat', version: '1', dateOfDocCreation: '20261227', signing: { startedAt: signing.startedAt, startedBy: 'u-tina' } }]);
+    });
+    it('is not in the export of somebody else', async () => {
+      const { startedBy: _uid, ...rest } = signing;
+      void _uid;
+      expect((await exported(subject('paul')))[0]).toEqual({ okey: 'd1', ...DOC, generated: GENERATED, signing: rest });
+      expect((await exported(subject('anna')))[0]).not.toHaveProperty('signing');
+    });
+    it('is erased with that person only', async () => {
+      expect((await erase(subject('anna'))).rest['signing']).toEqual(signing);
+      expect((await erase(subject('tina'))).rest).toMatchObject({ partyPersonKeys: ['paul'], signing: { ...signing, startedBy: '' } });
+    });
+  });
+
   it('is not found by an organisation with the same key, or by a text', async () => {
     for (const key of ['muster', 'beispiel', 'Pia Picked', '1000']) expect(await found(subject(key)), key).toEqual([]);
   });

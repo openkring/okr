@@ -2,7 +2,7 @@ import { FieldPath, Filter, getFirestore } from 'firebase-admin/firestore';
 import type { DocumentSnapshot, QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { ADDRESS_REGISTER_TENANT } from '@okr/shared-constants';
 import { CalendarSyncCollection, CallCollection, ContractModel, CourseFinanceSubcollection, CourseModel, ProspectFilesSubcollection, HouseholdCollection, MandateCollection, MemberFeeCollection, PROSPECT_PARENT_PREFIX, TripModel } from '@okr/shared-models';
-import type { AvatarInfo, GeneratedInfo } from '@okr/shared-models';
+import type { AvatarInfo, GeneratedInfo, SigningInfo } from '@okr/shared-models';
 import { getContractIndex } from '@okr/business-contract-util';
 import { getCourseIndex } from '@okr/calendar-course-util';
 import { getTripIndex } from '@okr/trip-util';
@@ -197,10 +197,21 @@ const isContractParty = (partyPersonKeys: unknown, personKey: string) =>
   !!personKey && Array.isArray(partyPersonKeys) && partyPersonKeys.includes(personKey);
 
 /** A party gets the whole record. Anybody else named in the file gets only what it says about them. */
-function contractDocumentExport(doc: Record<string, unknown>, { personKey }: SubjectCtx): Record<string, unknown> {
-  if (isContractParty(doc['partyPersonKeys'], personKey)) return doc;
+function contractDocumentExport(doc: Record<string, unknown>, { personKey, uid }: SubjectCtx): Record<string, unknown> {
+  const signing = doc['signing'] as SigningInfo | undefined;
+  const isOwnStart = !!uid && signing?.startedBy === uid;
+  if (isContractParty(doc['partyPersonKeys'], personKey)) {
+    if (!signing || isOwnStart) return doc;
+    // who sent it is another person
+    const { startedBy: _startedBy, ...others } = signing;
+    return { ...doc, signing: others };
+  }
   const { okey, title, version, dateOfDocCreation } = doc;
-  return { okey, title, version, dateOfDocCreation, generated: generatedAbout(doc['generated'] as GeneratedInfo | undefined, personKey) };
+  const generated = generatedAbout(doc['generated'] as GeneratedInfo | undefined, personKey);
+  return {
+    okey, title, version, dateOfDocCreation, ...(generated && { generated }),
+    ...(isOwnStart && { signing: { startedAt: signing.startedAt, startedBy: signing.startedBy } }),
+  };
 }
 
 /**
@@ -1004,7 +1015,9 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     // whether a person, an organisation or a resource was picked; the key alone identifies the person.
     find: (c: SubjectCtx) => db().collection('contract-documents').where('tenants', 'array-contains', c.tenantId),
     matches: (doc, c) => isContractParty(doc.get('partyPersonKeys'), c.personKey)
-      || generatedAbout(doc.get('generated') as GeneratedInfo | undefined, c.personKey) !== undefined,
+      || generatedAbout(doc.get('generated') as GeneratedInfo | undefined, c.personKey) !== undefined
+      // who sent it for signature
+      || (!!c.uid && doc.get('signing.startedBy') === c.uid),
     tenantScope: 'tenantsArray',
     // 'full', not 'index': a financial row is a full record (map invariant), the subject
     // is a party and may read these metadata records anyway (canReadContractData), and an
@@ -1019,7 +1032,7 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     onErasure: 'anonymize',
     anonymizeFields: [
       'partyPersonKeys', ...avatarPaths('generated.recipient'), ...avatarPaths('generated.contact'),
-      'generated.signers[].person', 'generated.answers{*Key}',
+      'generated.signers[].person', 'generated.answers{*Key}', 'signing.startedBy=uid',
     ],
     retention: RETAIN_10Y,
   },

@@ -54,6 +54,18 @@ describe('pseudonymFor', () => {
   });
 });
 
+describe('anonymizePatch — the login of whoever did something', () => {
+  const row = { collection: 'x', onErasure: 'anonymize', anonymizeFields: ['signing.startedBy=uid'] } as unknown as SubjectDataEntry;
+  const patch = (startedBy: unknown, uid?: string) =>
+    anonymizePatch(row, snap('d1', { signing: { esignId: 'e1', startedBy } }), { tenantId: 'scs', personKey: 'p1', uid } as SubjectCtx, 'x', '20260729');
+  it('is cleared when it is the one of the subject, and the rest of the group stays', () => {
+    expect(patch('u1', 'u1')).toEqual({ 'signing.startedBy': '', anonymizedAt: '20260729' });
+  });
+  it.each([['u2', 'u1'], ['p1', 'u1'], ['', ''], [undefined, undefined]])('stays otherwise (%s, %s)', (startedBy, uid) => {
+    expect(patch(startedBy, uid)).toEqual({ anonymizedAt: '20260729' });
+  });
+});
+
 describe('anonymizePatch — course rows (spec 1.132)', () => {
   const pseudo = 'Gelöschtes Mitglied #x';
   const avatar = (key: string, name1: string, name2: string) =>

@@ -170,6 +170,12 @@ function attendancePatch(field: string, value: unknown, personKey: string): Reco
  */
 const NAMED_KEY_PATH = /^([^[\]{}]+)\{\*([A-Za-z]+)\}$/;
 
+/**
+ * `'signing.startedBy=uid'` — the login (not the personKey) of somebody who did something with the record. Cleared only when
+ * it is the subject's; the group around it carries no `key` to tell.
+ */
+const UID_STAMP_PATH = /^([^[\]{}=]+)=uid$/;
+
 function pseudonymiseNamedKeys(value: unknown, suffix: string, personKey: string, pseudonym: string): Record<string, unknown> | undefined {
   const names = namesOfKey(value, suffix, personKey);
   if (names.length === 0) return undefined;
@@ -218,7 +224,8 @@ const PARENT_OWNED = new Set(['persons', 'users', 'addresses', 'avatars']);
  * (see `ELEMENT_AVATAR_PATH`); `'<map>{}'` drops the subject's entry from a map keyed by person
  * key (see `MAP_BY_PERSON_PATH`); `'<array>[].<prop>='` clears a second party's person-key stamp
  * on the elements and keeps them (see `ELEMENT_STAMP_PATH`); `'<map>{*<suffix>}'` pseudonymises the
- * names a map holds next to the subject's key (see `NAMED_KEY_PATH`).
+ * names a map holds next to the subject's key (see `NAMED_KEY_PATH`); `'<path>=uid'` clears the
+ * subject's login (see `UID_STAMP_PATH`).
  *
  * Returns `{ anonymizedAt }` alone when the subject appears in none of the row's fields;
  * the executor treats that as "nothing to do" and does not write it.
@@ -264,6 +271,12 @@ export function anonymizePatch(
       const [, mapPath, suffix] = namedKeys;
       const next = pseudonymiseNamedKeys(current(mapPath), suffix, ctx.personKey, pseudonym);
       if (next) patch[mapPath] = next;
+      continue;
+    }
+
+    const uidStamp = UID_STAMP_PATH.exec(field);
+    if (uidStamp) {
+      if (ctx.uid && doc.get(uidStamp[1]) === ctx.uid) patch[uidStamp[1]] = '';
       continue;
     }
 
