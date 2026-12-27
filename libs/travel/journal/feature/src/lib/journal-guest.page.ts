@@ -121,7 +121,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
     .site-header button:hover { text-decoration: underline; }
     .site-header .icon-button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 22px; }
     .site-header .icon-button:hover { text-decoration: none; background: var(--site-line); }
-    .site-header .icon-button:focus-visible, .flight button:focus-visible, .toggle button:focus-visible, .card:focus-visible {
+    .site-header .icon-button:focus-visible, .flight button:focus-visible, .toggle button:focus-visible, .card:focus-visible, .photo-card:focus-visible {
       outline: 3px solid var(--site-accent); outline-offset: 2px; }
     .center { text-align: center; padding: 48px 16px; color: var(--site-ink-soft); }
     .map { height: 40vh; min-height: 240px; }
@@ -173,9 +173,9 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
 
     .stage .wrap { min-height: 0; min-width: 0; max-width: none; margin: 0; overflow-y: auto; padding: 16px 20px 24px; }
     .stage .wrap > * { max-width: var(--site-max-w); margin-left: auto; margin-right: auto; }
+    .stat, .photo-card, .card { background: var(--site-surface); border: 1px solid var(--site-line); border-radius: var(--site-radius); }
     .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
-    .stat { display: flex; flex-direction: column; align-items: center; padding: 10px 4px; background: var(--site-surface);
-      border: 1px solid var(--site-line); border-radius: var(--site-radius); }
+    .stat { display: flex; flex-direction: column; align-items: center; padding: 10px 4px; }
     .stat b { font-size: 1.25rem; font-weight: 600; color: var(--site-brand); }
     .stat span { font-size: .8rem; color: var(--site-ink-soft); }
     .list-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -184,9 +184,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
     .toggle button { padding: 6px 14px; border: 0; background: var(--site-surface); color: var(--site-ink-soft); font: inherit; font-size: .9rem; cursor: pointer; }
     .toggle button[aria-checked='true'] { background: var(--site-accent); color: #fff; }
     .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin: 12px 0; }
-    .photo-card { cursor: pointer; overflow: hidden; background: var(--site-surface); border: 1px solid var(--site-line); border-radius: var(--site-radius); }
-    .photo-card:hover { border-color: var(--site-accent); }
-    .photo-card:focus-visible { outline: 3px solid var(--site-accent); outline-offset: 2px; }
+    .photo-card { cursor: pointer; overflow: hidden; }
     .photo-card .photo { position: relative; aspect-ratio: 16 / 9; background: var(--site-line); }
     .photo-card .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .photo-card .day { position: absolute; left: 10px; top: 10px; padding: 3px 10px; border-radius: 999px; background: rgba(11, 29, 51, .75);
@@ -199,9 +197,8 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
       color: var(--site-ink-soft); font-size: .95rem; }
     .wrap { max-width: var(--site-max-w); margin: 0 auto; padding: 8px 16px; }
     .hello { color: var(--site-ink-soft); font-size: 0.95rem; margin: 12px 0 4px; }
-    .card { display: flex; gap: 12px; align-items: center; cursor: pointer; margin: 10px 0; padding: 12px;
-      background: var(--site-surface); border: 1px solid var(--site-line); border-radius: var(--site-radius); }
-    .card:hover { border-color: var(--site-accent); }
+    .card { display: flex; gap: 12px; align-items: center; cursor: pointer; margin: 10px 0; padding: 12px; }
+    .card:hover, .photo-card:hover { border-color: var(--site-accent); }
     .thumb { width: 72px; height: 72px; border-radius: 8px; object-fit: cover; background: var(--site-line); flex: none; }
     .card h3 { margin: 0 0 4px; font-size: 1rem; font-weight: 600; color: var(--site-ink); }
     .card p { margin: 0; font-size: 0.85rem; color: var(--site-ink-soft); }
