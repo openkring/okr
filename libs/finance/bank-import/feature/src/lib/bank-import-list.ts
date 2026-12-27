@@ -7,6 +7,7 @@ import {
   IonHeader, IonIcon, IonItem, IonLabel, IonMenuButton, IonNote, IonPopover, IonRow, IonSelect, IonSelectOption, IonTitle, IonToolbar,
 } from '@ionic/angular';
 
+import { I18nService } from '@okr/shared-i18n';
 import { BankImportRowModel } from '@okr/shared-models';
 import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 import { SvgIconPipe } from '@okr/shared-pipes';
@@ -14,7 +15,7 @@ import { AlertService, createActionSheetButton, createActionSheetDivider, create
 import { convertDateFormatToString, DateFormat, contextMenuId } from '@okr/shared-util-core';
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
-import { BankImportSortField } from '@okr/finance-bank-import-util';
+import { BANK_IMPORT_I18N_KEYS, BankImportSortField } from '@okr/finance-bank-import-util';
 
 import { BANK_IMPORT_PROVIDERS, BankImportStatusFilter, BankImportStore } from './bank-import.store';
 import { AccountingBooks, AccountingSegments } from '@okr/finance-accounting-feature';
@@ -128,6 +129,7 @@ export class BankImportList {
   private readonly actionSheetController = inject(ActionSheetController);
   private readonly alertController = inject(AlertController);
   private readonly alertService = inject(AlertService);
+  private readonly i18nService = inject(I18nService);
   private readonly imgixBaseUrl = this.store.appStore.env.services.imgixBaseUrl;
 
   protected readonly statusFilters = STATUS_FILTERS;
@@ -198,11 +200,18 @@ export class BankImportList {
    * importFiles() synchronously (pickMultipleFiles() opens the dialog before the first await).
    */
   private async offerImport(): Promise<void> {
+    // Resolved here instead of read from store.i18n: the alert keeps the texts it is created with, and right after
+    // the navigation the signals are still '' — the alert was then an empty white box with two invisible buttons.
+    const [header, cancel, choose] = await Promise.all([
+      this.i18nService.translateOnce(BANK_IMPORT_I18N_KEYS.import_file),
+      this.i18nService.translateOnce(BANK_IMPORT_I18N_KEYS.cancel),
+      this.i18nService.translateOnce(BANK_IMPORT_I18N_KEYS.import_choose),
+    ]);
     const alert = await this.alertController.create({
-      header: this.store.i18n.import_file(),
+      header,
       buttons: [
-        { text: this.store.i18n.cancel(), role: 'cancel' },
-        { text: this.store.i18n.import_choose(), handler: () => { void this.store.importFiles(); } },
+        { text: cancel, role: 'cancel' },
+        { text: choose, handler: () => { void this.store.importFiles(); } },
       ],
     });
     await alert.present();
