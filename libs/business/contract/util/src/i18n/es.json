@@ -12,7 +12,8 @@
     "error": "No se ha podido actualizar el contrato."
   },
   "archive": {
-    "confirm": "¿Quieres archivar este contrato?"
+    "confirm": "¿Quieres archivar este contrato?",
+    "blocked": "Este contrato aún tiene una firma abierta. Primero cancela la firma o guarda el archivo firmado. Después podrás archivar el contrato."
   },
   "notice": {
     "title": "Registrar rescisión",
@@ -31,6 +32,7 @@
     "new": "Crear una nueva versión",
     "number": "Versión {version}",
     "uploaded": "Subido",
+    "sent": "Enviado para firmar",
     "templateGone": "La plantilla de este contrato ya no está disponible. Por eso no puedes crear una nueva versión.",
     "failed": "No se pudieron cargar las versiones anteriores. Comprueba tu conexión a internet e inténtalo de nuevo."
   },
@@ -52,6 +54,8 @@
     "withdrawing": "Se está cancelando la firma …",
     "filing": "Se está archivando el contrato …",
     "stillOpen": "Aún no han firmado todas las personas.",
+    "stateUnknown": "Por ahora no se sabe cómo va la firma. Comprueba el estado de nuevo más tarde.",
+    "fileGone": "El contrato firmado ya no se puede recuperar. Elige «Añadir archivo» y sube el PDF firmado: con el estado «Firmado» y, en «Sustituye el archivo», el archivo que se envió.",
     "rejected": "El contrato no se ha firmado: una persona lo ha rechazado. Puedes modificarlo y enviarlo de nuevo.",
     "withdrawn": "La firma se ha cancelado. Puedes enviar el contrato de nuevo.",
     "failed": "El contrato no se ha enviado para firmar. Puedes enviarlo de nuevo.",
@@ -76,6 +80,7 @@
       "noAnswer": "El servicio de firma no responde en este momento. Inténtalo de nuevo más tarde.",
       "notWithdrawn": "No se ha podido cancelar la firma. El contrato todavía se puede firmar. Inténtalo de nuevo más tarde.",
       "gone": "Este contrato ya no existe.",
+      "slow": "El archivo guardado aún no aparece aquí. Por eso el contrato no se ha enviado. Ábrelo de nuevo en un momento y envíalo entonces para firmar.",
       "unknown": "No ha funcionado. Inténtalo de nuevo más tarde."
     }
   },

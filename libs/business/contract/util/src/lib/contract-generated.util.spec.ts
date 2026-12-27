@@ -184,12 +184,23 @@ describe('earlierVersions', () => {
   const generated = { templateKey: 't' } as GeneratedInfo;
   const doc = (okey: string, over: Partial<ChainDoc> = {}): ChainDoc => ({ okey, priorVersionKey: '', version: '1', mimeType: 'application/pdf', ...over });
   it('lists all but the newest file, with number, date and state', () => {
-    const signing = { esignId: 'e', state: 'filed', startedAt: '', startedBy: '' } as const;
-    expect(earlierVersions([doc('d4', { version: '4' }), doc('d3', { version: '3', date: '20270103' }), doc('d2', { version: '2', generated, signing }), doc('d1', { generated })])).toEqual([
+    expect(earlierVersions([doc('d4', { version: '4' }), doc('d3', { version: '3', date: '20270103' }), doc('d2', { version: '2', generated }), doc('d1', { generated })])).toEqual([
       { docKey: 'd3', version: '3', date: '20270103', state: 'uploaded', mimeType: 'application/pdf' },
-      { docKey: 'd2', version: '2', date: '', state: 'signed', mimeType: 'application/pdf' },
+      { docKey: 'd2', version: '2', date: '', state: 'draft', mimeType: 'application/pdf' },
       { docKey: 'd1', version: '1', date: '', state: 'draft', mimeType: 'application/pdf' },
     ]);
+  });
+  describe('of a contract that was sent for signature', () => {
+    const run = (state: SigningState, esignId = 'e') => ({ generated, signing: { esignId, state, startedAt: '', startedBy: '' } });
+    const states = (chain: ChainDoc[]) => earlierVersions([doc('new'), ...chain]).map(({ state }) => state);
+    it('calls only the signed file signed', () => {
+      expect(states([doc('s', run('filed')), doc('d2', run('filed')), doc('d1', { generated })])).toEqual(['signed', 'sent', 'draft']);
+    });
+    it.each(['running', 'signed', 'filed'] as const)('says that the file was sent (%s)', (state) => {
+      expect(states([doc('d2', run(state))])).toEqual(['sent']);
+      // the file before belongs to another run
+      expect(states([doc('d2', run(state)), doc('d1', run('withdrawn', 'other'))])).toEqual(['sent', 'draft']);
+    });
   });
   it('counts a file that has no number', () => {
     expect(earlierVersions([doc('b'), doc('a', { version: '' })])[0].version).toBe('1');

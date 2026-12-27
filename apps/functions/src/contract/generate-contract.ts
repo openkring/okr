@@ -523,7 +523,10 @@ export function saveGeneratedDocument(tx: Transaction, args: SaveArgs): 'saved' 
   // a stored contract may lack newer fields
   const current: ContractModel = { ...new ContractModel(tenantId), ...saved.contract, okey: contractKey };
   const { name, contractType, contractNumber, startDate, endDate, confidentiality } = standard;
-  const ref: ContractDocumentRef = { docKey, role: 'contract', title: name, docState: signing ? 'final' : 'draft' };
+  const ref: ContractDocumentRef = { docKey, role: 'contract', title: name, docState: signing ? 'final' : 'draft',
+    // the file for the signature names the addresses of the signers, so it is shared with the members only by hand
+    ...(signing && { sharedWithMembers: false }),
+  };
   const { okey: _okey, ...next } = applyDerivedFields(withoutForeignTerms({
     ...current, name, contractType, contractNumber, startDate, endDate, confidentiality,
     parties: replaceParties(current.parties, lastGenerated(saved.chain)?.generated, generated),

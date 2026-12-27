@@ -5,18 +5,20 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { createHash } from 'crypto';
 
 import { isContractChanged, signatureBlock } from '@okr/business-contract-util';
-import { ContractCollection, ContractDocumentCollection, ContractDocumentRef, ContractModel, SigningInfo } from '@okr/shared-models';
+import { ContractCollection, ContractDocumentCollection, ContractDocumentRef, ContractModel, EsignCollection, EsignRecord, SigningInfo } from '@okr/shared-models';
 import { getTodayStr } from '@okr/shared-util-core';
 
 import { emitEvent } from '../workflow/emit';
 import { IMGIX_PRIVATE_HOST, signImgixUrl, imgixPrivateToken } from '../_storage/imgix-sign';
 import { privateBucket } from '../_storage/private-bucket';
+import { CONTRACT_RUN_PREFIX } from '../esign/shared';
 import { planContractScan, scanEventTarget } from './contract-scan';
 import {
   ALLOWED_CONTRACT_MIME_TYPES, buildContractDocument, canReadContractData, canShareContractDocument, contractDocumentPath,
   DocData, MAX_CONTRACT_FILE_BYTES, needsRestamp, nextVersionOf, restampContractDocument, sharedDocumentRefs, upsertDocumentRef,
 } from './contract-document.util';
 import { loadViewer, loadWritableContract } from './caller';
+import { activated, lastSignatureDay } from './contract-signing';
 
 import { onSecureCall } from '../_shared/secure-call';
 const REGION = 'europe-west6';
@@ -81,7 +83,11 @@ export const onContractWritten = onDocumentWritten({ document: `${ContractCollec
   if (!needsRestamp(before, after) || !after) return;
   const db = getFirestore();
   const contractRef = db.collection(ContractCollection).doc(event.params.id);
-  const refs = (await db.collection(ContractDocumentCollection).where('contractKey', '==', event.params.id).get()).docs.map((d) => d.ref);
+  const { docs } = await db.collection(ContractDocumentCollection).where('contractKey', '==', event.params.id).get();
+  const refs = docs.map((d) => d.ref);
+  // signed after a newer version had taken the place of the sent file: both name it as their prior version
+  const wasReplaced = (id: string, stored: DocData): boolean => (stored['signing'] as SigningInfo | undefined)?.state === 'filed' && !!stored['priorVersionKey']
+    && docs.some((d) => d.id !== id && d.get('priorVersionKey') === stored['priorVersionKey']);
   let count = 0;
   for (let i = 0; i < refs.length; i += RESTAMP_CHUNK) {
     // Events can arrive late and in any order: the contract of now counts, not the one of the event.
@@ -90,7 +96,10 @@ export const onContractWritten = onDocumentWritten({ document: `${ContractCollec
       const current = contract.data();
       if (!current) return 0;
       const stored = files.filter((file) => file.exists);
-      stored.forEach((file) => tx.update(file.ref, { ...restampContractDocument(file.id, file.data() ?? {}, current) }));
+      stored.forEach((file) => {
+        const data = file.data() ?? {};
+        tx.update(file.ref, { ...restampContractDocument(file.id, data, current, wasReplaced(file.id, data)) });
+      });
       return stored.length;
     });
   }
@@ -146,12 +155,17 @@ export const registerContractDocument = onSecureCall('registerContractDocument',
     if (stored['contractKey'] !== contractKey) throw new HttpsError('not-found', `${cf}: document not found`);
     return ((contract['documents'] as ContractDocumentRef[] | undefined) ?? []).find((ref) => ref.docKey === docKey) ?? newRef;
   };
-  /** The version number of the new file. A signed scan that was uploaded by hand can be replaced. */
+  /** The prior version is signed, but could not be filed: it takes the signed file, and nothing else. */
+  const openSignature = (priorData: DocData | undefined): SigningInfo | undefined => {
+    const signing = priorData?.['signing'] as SigningInfo | undefined;
+    return signing?.state === 'signed' && d.docState === 'signed' ? signing : undefined;
+  };
+  /** The version number of the new file. A signed scan that was uploaded by hand can be replaced, unless it belongs to a run. */
   const versionAfter = (priorData: DocData | undefined): string => {
     if (!prior) return '1';
     if (priorData?.['contractKey'] !== contractKey) throw new HttpsError('invalid-argument', `${cf}: prior version not in this contract`);
     const reason = signatureBlock(priorData['signing'] as SigningInfo | undefined);
-    if (reason) throw new HttpsError('failed-precondition', `${cf}: the prior version takes no new version`, { reason });
+    if (reason && !openSignature(priorData)) throw new HttpsError('failed-precondition', `${cf}: the prior version takes no new version`, { reason });
     return nextVersionOf(priorData);
   };
   /** Refuses a prior version that the dossier no longer lists: another file took its place, and there would be two newest ones. */
@@ -185,14 +199,24 @@ export const registerContractDocument = onSecureCall('registerContractDocument',
     const registered = registeredRef((await tx.get(docRef)).data(), fresh);
     if (registered) return registered;
     checkPriorListed(fresh);
-    const version = versionAfter(priorRef && (await tx.get(priorRef)).data());
+    const priorData = priorRef && (await tx.get(priorRef)).data();
+    const version = versionAfter(priorData);
+    const open = openSignature(priorData);
+    const signing: SigningInfo | undefined = open && { ...open, state: 'filed' };
+    const run = open && (await tx.get(db.collection(EsignCollection).doc(open.esignId))).data() as EsignRecord | undefined;
     // Access fields come from the strict-safe stamp of the contract as read INSIDE the transaction
     // (exactly as onContractWritten restamps them): a party removed or a confidentiality raised
     // since the pre-check read must not leak into the new file's access fields.
     const docData = buildContractDocument(
       { contractKey, title, path, mimeType, size, hash, authorKey: viewer.personKey, priorVersionKey: prior, version }, fresh, today);
-    tx.create(docRef, docData);
-    tx.update(contractRef, { documents: upsertDocumentRef((fresh['documents'] as ContractDocumentRef[]) ?? [], newRef, prior) });
+    tx.create(docRef, { ...docData, ...(signing && { signing }) });
+    if (priorRef && signing) tx.update(priorRef, { signing });
+    // a run of another file says nothing about the day
+    const ownRun = run?.sourceRef === `${CONTRACT_RUN_PREFIX}${prior}` ? run : {} as EsignRecord;
+    tx.update(contractRef, {
+      documents: upsertDocumentRef((fresh['documents'] as ContractDocumentRef[]) ?? [], { ...newRef, ...(signing && { sharedWithMembers: false }) }, prior),
+      ...(open && activated(fresh, viewer.tenantId, lastSignatureDay({ ...ownRun, esignId: open.esignId }), today)),
+    });
     return newRef;
   }).catch(async (error: unknown) => {
     // the prior version does not come back, so nobody can register this file any more; an equal request may have done so before

@@ -6,7 +6,9 @@ import { I18nService } from '@okr/shared-i18n';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
 
-import { CONTRACT_I18N_KEYS, ContractDocumentUploadData, ContractI18n, newContractDocumentUploadData } from '@okr/business-contract-util';
+import {
+  ChainDoc, CONTRACT_I18N_KEYS, ContractDocumentUploadData, ContractI18n, keepReplaceable, newContractDocumentUploadData, replaceableDocuments,
+} from '@okr/business-contract-util';
 
 import { ContractDocumentUploadForm } from './contract-document-upload.form';
 
@@ -33,8 +35,8 @@ export interface ContractDocumentUploadResult {
       <okr-change-confirmation [i18n]="changeConfirmationI18n()" (saveClicked)="save()" (cancelClicked)="cancel()" />
     }
     <ion-content class="ion-no-padding">
-      <okr-contract-document-upload-form [formData]="formData()" (formDataChange)="formData.set($event)"
-        [i18n]="i18n" [documents]="documents()" [readOnly]="false" [showForm]="showForm()"
+      <okr-contract-document-upload-form [formData]="formData()" (formDataChange)="onFormDataChange($event)"
+        [i18n]="i18n" [documents]="replaceable()" [readOnly]="false" [showForm]="showForm()"
         (fileSelected)="file.set($event)" (dirty)="formDirty.set($event)" (valid)="formValid.set($event)" />
     </ion-content>
   `,
@@ -43,10 +45,14 @@ export class ContractDocumentUploadModal {
   private readonly modalController = inject(ModalController);
   protected readonly i18n = inject(I18nService).translateAll(CONTRACT_I18N_KEYS) as ContractI18n;
 
-  /** the dossier's current files, offered as "replaces" */
+  /** the dossier's current files */
   public readonly documents = input<ContractDocumentRef[]>([]);
+  /** the generated file with its earlier versions, newest first: it knows about the signatures */
+  public readonly chain = input<ChainDoc[]>([]);
 
   public formData = signal<ContractDocumentUploadData>(newContractDocumentUploadData());
+  /** offered as "replaces" */
+  protected readonly replaceable = computed(() => replaceableDocuments(this.documents(), this.chain(), this.formData().docState));
   protected readonly file = signal<File | undefined>(undefined);
   protected formDirty = signal(false);
   protected formValid = signal(false);
@@ -56,6 +62,10 @@ export class ContractDocumentUploadModal {
   protected readonly changeConfirmationI18n = computed(() => ({
     cancel: this.i18n.cancel(), save: this.i18n.save(),
   } as ChangeConfirmationI18n));
+
+  protected onFormDataChange(data: ContractDocumentUploadData): void {
+    this.formData.set(keepReplaceable(data, this.documents(), this.chain()));
+  }
 
   public async save(): Promise<void> {
     const file = this.file();

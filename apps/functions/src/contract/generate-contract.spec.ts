@@ -10,6 +10,7 @@ import { FakeDocRef, FakeFieldValue, FakeFirestore, FakeTransaction } from '../s
 import { createFirestoreDeps } from '../workflow/firestore-deps';
 import type { PostalAddress } from './contract-request.util';
 import { firestoreGenerateDeps, generateContractDocument, GenerateDeps, prepareContractDocument } from './generate-contract';
+import { syncContractSigning } from './contract-signing';
 import { onContractWritten, registerContractDocument } from './index';
 
 // ── Firestore and the private bucket in memory ──
@@ -857,6 +858,36 @@ describe('registerContractDocument', () => {
     expect(everything()).toEqual(before);
     expect(store.ids('contract-documents')).toEqual(['n1']);
   });
+  describe('over a file that is signed, but could not be filed', () => {
+    const SIGNED = { ...RUNNING, esignId: 'e1', state: 'signed' };
+    const at = (iso: string) => ({ toDate: () => new Date(iso) });
+    beforeEach(() => {
+      store.tamper('contract-documents/n1', { signing: SIGNED });
+      store.tamper('contracts/c1', { state: 'negotiating', documents: [{ docKey: 'n1', role: 'contract', title: 'Mandat', docState: 'final', sharedWithMembers: true }] });
+      store.seed('esignList/e1', { tenantId: 'bkg', sourceRef: 'contract-document.n1', documentStatus: 'signed', signees: [], completionTime: at('2026-12-20T10:00:00Z') });
+    });
+    it('takes the signed file and files it', async () => {
+      await expect(register({ docState: 'signed' })).resolves.toEqual({ ref: { docKey: 'n2', role: 'contract', title: 'Word', docState: 'signed' } });
+      expect(file('n2')).toMatchObject({ priorVersionKey: 'n1', signing: { ...SIGNED, state: 'filed' } });
+      expect(file('n1')).toMatchObject({ signing: { ...SIGNED, state: 'filed' } });
+      expect(contract()).toMatchObject({ state: 'active', signingDate: '20261220' });
+      expect(contract().documents).toEqual([{ docKey: 'n2', role: 'contract', title: 'Word', docState: 'signed' }]);
+      // what comes after changes nothing
+      const before = everything();
+      await syncContractSigning('n1', { askDeepSign: true });
+      expect(everything()).toEqual(before);
+      await expect(register({ docKey: 'n3', docState: 'signed', priorVersionKey: 'n2' })).rejects.toMatchObject({ details: { reason: 'signed' } });
+      expect(await register({ docState: 'signed' })).toMatchObject({ ref: { docKey: 'n2' } });
+    });
+    it.each(['draft', 'redline', 'final'])('refuses a file that is only %s', async (docState) => {
+      await expect(register({ docState })).rejects.toMatchObject({ code: 'failed-precondition', details: { reason: 'signed' } });
+      expect(store.ids('contract-documents')).toEqual(['n1']);
+    });
+    it('refuses one when the signed file was filed meanwhile', async () => {
+      state.onMetadata = () => store.tamper('contract-documents/n1', { signing: { ...SIGNED, state: 'filed' } });
+      await expect(register({ docState: 'signed' })).rejects.toMatchObject({ details: { reason: 'signed' } });
+    });
+  });
   it('replaces a signed file that was uploaded by hand, and one whose signature was withdrawn', async () => {
     store.tamper('contracts/c1', { documents: [{ docKey: 'n1', role: 'contract', title: 'Scan', docState: 'signed' }] });
     store.tamper('contract-documents/n1', { signing: { ...RUNNING, state: 'withdrawn' } });
@@ -964,6 +995,21 @@ describe('onContractWritten', () => {
     expect(partiesOf('n2')).toEqual(['c']);
     // a replaced file never gets a new party
     expect(partiesOf('n1')).toEqual([]);
+  });
+  it('gives no new party to a signed file that a newer version had already replaced', async () => {
+    store.tamper('contracts/c1', { partyPersonKeys: ['a', 'c'], documents: [{ docKey: 'n3' }, { docKey: 'n2_signed' }] });
+    file('n2', 'a');
+    file('n3', 'a');
+    store.tamper('contract-documents/n3', { priorVersionKey: 'n2' });
+    file('n2_signed', 'a');
+    store.tamper('contract-documents/n2_signed', { priorVersionKey: 'n2', signing: { ...RUNNING, state: 'filed' } });
+    await event(a, c);
+    expect([partiesOf('n3'), partiesOf('n2_signed')]).toEqual([['a', 'c'], ['a']]);
+    // a signed file in its usual place follows the contract
+    store.tamper('contracts/c1', { documents: [{ docKey: 'n2_signed' }] });
+    store.remove('contract-documents/n3');
+    await event(a, c);
+    expect(partiesOf('n2_signed')).toEqual(['a', 'c']);
   });
   it('decides again when the contract changes while it writes', async () => {
     file('n1', 'a');

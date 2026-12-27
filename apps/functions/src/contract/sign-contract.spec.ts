@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SendForSignatureResponse } from '@okr/business-contract-util';
-import { AVATAR_INFO_SHAPE, type AvatarInfo, type Field } from '@okr/shared-models';
+import { type ChainDoc, earlierVersions, type SendForSignatureResponse, signatureOffer } from '@okr/business-contract-util';
+import { AVATAR_INFO_SHAPE, type AvatarInfo, ContractModel, type Field } from '@okr/shared-models';
 
 import { signerMismatch, startSignatureRun } from '../esign/esign-send-document';
 import { renderDocument, type RenderSink } from '../pdf/render-document';
 import { FakeDocRef, FakeFirestore, FakeTransaction } from '../security/testing/firestore-fake';
+import { onContractRunChanged } from './contract-signing';
+import { registerContractDocument } from './index';
 import { sendContractForSignature } from './sign-contract';
 
 // ── Firestore, both buckets and DeepSign in memory ──
@@ -15,6 +18,7 @@ const deepSign = vi.hoisted(() => ({
   found: [] as { email?: string }[], uploads: [] as { file: string; name: string }[], started: [] as string[], withdrawn: [] as string[], deleted: [] as string[],
   logins: [] as { timeout?: number }[], configs: [] as { timeout?: number }[], removals: [] as { timeout?: number }[], onStart: undefined as (() => unknown) | undefined, onUpload: undefined as (() => unknown) | undefined, onRemove: undefined as ((what: 'withdraw' | 'delete') => unknown) | undefined,
 }));
+const { SIGNED_FILE, SIGNED_URL } = vi.hoisted(() => ({ SIGNED_FILE: '%PDF- signed by all', SIGNED_URL: 'https://deepsign.example/signed.pdf' }));
 const logged = vi.hoisted(() => [] as unknown[]);
 
 vi.mock('firebase-functions/params', async (original) => ({
@@ -44,6 +48,10 @@ vi.mock('../_storage/private-bucket', () => ({
     file: (path: string) => ({
       download: async () => { await state.onDownload?.(); return [Buffer.from(state.files.get(path) ?? '')]; },
       delete: async () => { state.files.delete(path); },
+      save: async (content: Buffer) => { state.files.set(path, content.toString()); },
+      exists: async () => [state.files.has(path)],
+      getMetadata: async () => [{ contentType: 'application/pdf', size: state.files.get(path)?.length }],
+      createReadStream: () => Readable.from([Buffer.from(state.files.get(path) ?? '')]),
       getSignedUrl: async (options: object) => [JSON.stringify({ path, ...options })],
     }),
   }),
@@ -66,6 +74,7 @@ vi.mock('axios', () => ({
       await deepSign.onUpload?.();
       return { data: { documentId: 'd1', documentStatus: 'draft', signees: deepSign.found, creationTime: '' } };
     },
+    get: async (url: string) => ({ data: url === SIGNED_URL ? Buffer.from(SIGNED_FILE) : { documentStatus: 'signed', documentUrl: SIGNED_URL } }),
     put: async (url: string, _body: unknown, config: { timeout?: number }) => {
       if (url.endsWith('/withdraw')) { deepSign.removals.push(config); await deepSign.onRemove?.('withdraw'); deepSign.withdrawn.push(url); return {}; }
       deepSign.configs.push(config);
@@ -248,6 +257,15 @@ describe('start, a generated file', () => {
     expect(second.payload).toEqual(first.payload);
     expect(first.payload?.['contract']).toMatchObject({ endDate: '30.11.2028' });
   });
+  it('is not shared with the members, whatever the draft was', async () => {
+    const shared = (docKey: string) => ({ contract: { documents: [{ docKey, role: 'contract', title: 'Mandat', docState: 'draft', sharedWithMembers: true }] } });
+    await send(shared('g1'));
+    expect(contract().documents).toEqual([{ docKey: 'n1', role: 'contract', title: 'Mandat', docState: 'final' }]);
+    store.remove('contract-documents/n1');
+    for (const id of store.ids('esignList')) store.remove(`esignList/${id}`);
+    await send({ uploaded: 'application/pdf', ...shared('up') });
+    expect(contract().documents).toEqual([{ docKey: 'up', role: 'contract', title: 'Mandat', docState: 'final' }]);
+  });
   it('can be sent again after a refusal', async () => {
     await send({ headSigning: 'rejected' });
     expect(doc('n1').signing['state']).toBe('running');
@@ -319,7 +337,8 @@ describe('refusals before anything is made', () => {
   });
   it('refuses an incomplete request', async () => {
     setup({});
-    for (const wrong of [{ docKey: '' }, { docKey: undefined }, { docKey: 'a/b' }, { baseDocKey: '' }, { contractKey: '' }, { step: 'other' }, { step: 'start' }]) {
+    for (const wrong of [{ docKey: '' }, { docKey: undefined }, { docKey: 'a/b' }, { baseDocKey: '' }, { contractKey: '' }, { step: 'other' }, { step: 'start' },
+      { docKey: 'n'.repeat(58) }, { baseDocKey: 'n'.repeat(58) }, { docKey: 'n 1' }, { contractKey: 'c'.repeat(65) }]) {
       await expect(request({ step: 'prepare', ...wrong } as Send), JSON.stringify(wrong)).rejects.toMatchObject({ code: 'invalid-argument' });
     }
     nothingHappened();
@@ -479,8 +498,49 @@ describe('a run that fails', () => {
     await expect(request({ step: 'prepare', docKey: 'n2', baseDocKey: 'n1' })).rejects.toMatchObject({ details: { reason: 'signing' } });
     expect(deepSign.uploads).toHaveLength(1);
   });
-  it.each(['withdraw', 'delete'])('has failed when only the %s was not confirmed', async (missing) => {
-    const meanwhile = () => { Object.assign(deepSign, { onStart: NO_ANSWER, onRemove: (what: string) => (what === missing ? NO_ANSWER() : undefined) }); };
+  it.each([undefined, 'application/pdf'])('is not sent when the stored file is not the one that was checked (%s)', async (uploaded) => {
+    // the file changes after the last check
+    const meanwhile = () => {
+      const run = store.runTransaction.bind(store);
+      store.runTransaction = async (fn) => {
+        const result = await run(fn);
+        if (runs().length > 0 || doc(uploaded ? 'up' : 'n1')?.signing) for (const path of state.files.keys()) state.files.set(path, 'another text');
+        return result;
+      };
+    };
+    await expect(send({ uploaded, meanwhile })).rejects.toMatchObject(CHANGED);
+    expect([deepSign.uploads, deepSign.started, deepSign.removals]).toEqual([[], [], []]);
+    expect(doc(uploaded ? 'up' : 'n1').signing['state']).toBe('failed');
+    expect(runs()).toEqual([expect.objectContaining({ documentStatus: 'error', errorMessage: 'contract-changed' })]);
+    await expect(request({ step: 'start', fingerprint: 'x' })).rejects.toMatchObject(CHANGED);
+  });
+  it('stays open when the withdrawal was not confirmed, and the document is not deleted', async () => {
+    const meanwhile = () => { Object.assign(deepSign, { onStart: NO_ANSWER, onRemove: (what: string) => (what === 'withdraw' ? NO_ANSWER() : undefined) }); };
+    await expect(send({ meanwhile })).rejects.toMatchObject(UNCLEAR);
+    expect(doc('n1').signing['state']).toBe('running');
+    expect(deepSign.deleted).toEqual([]);
+    expect(runs()).toEqual([expect.objectContaining({ documentStatus: 'in-progress', errorMessage: 'send-unclear' })]);
+  });
+  it.each([408, 429])('may have been started when the answer is %i', async (status) => {
+    const onStart = () => { throw Object.assign(new Error(String(status)), { isAxiosError: true, response: { status } }); };
+    await expect(send({ meanwhile: () => { Object.assign(deepSign, { onStart, onRemove: NO_ANSWER }); } })).rejects.toMatchObject(UNCLEAR);
+    expect(doc('n1').signing['state']).toBe('running');
+  });
+  describe('when the user cancels it while it is started', () => {
+    const cancel = () => { store.seed('contract-documents/n1', { ...doc('n1'), signing: { ...doc('n1').signing, state: 'withdrawn' } }); };
+    it('is withdrawn at DeepSign', async () => {
+      await expect(send({ meanwhile: () => { deepSign.onStart = cancel; } })).rejects.toMatchObject({ details: { reason: 'send-failed' } });
+      expect([deepSign.started.length, deepSign.withdrawn.length]).toEqual([1, 1]);
+      expect(doc('n1').signing['state']).toBe('withdrawn');
+    });
+    it('stays open when that is not confirmed', async () => {
+      await expect(send({ meanwhile: () => { Object.assign(deepSign, { onStart: cancel, onRemove: NO_ANSWER }); } })).rejects.toMatchObject(UNCLEAR);
+      expect(doc('n1').signing['state']).toBe('running');
+      expect(runs()).toEqual([expect.objectContaining({ documentStatus: 'in-progress', errorMessage: 'send-unclear' })]);
+    });
+  });
+  it('has failed when only the deletion was not confirmed', async () => {
+    const meanwhile = () => { Object.assign(deepSign, { onStart: NO_ANSWER, onRemove: (what: string) => (what === 'delete' ? NO_ANSWER() : undefined) }); };
     await expect(send({ meanwhile })).rejects.toMatchObject({ details: { reason: 'send-failed' } });
     expect(doc('n1').signing['state']).toBe('failed');
     expect(runs()).toEqual([expect.objectContaining({ documentStatus: 'error', errorMessage: 'no answer (ECONNABORTED)' })]);
@@ -493,7 +553,7 @@ describe('a run that fails', () => {
   });
   it('gives every call to DeepSign a time limit, and all of them fit into the time of the function', async () => {
     await expect(send({ meanwhile: () => { Object.assign(deepSign, { onStart: NO_ANSWER, onRemove: NO_ANSWER }); } })).rejects.toMatchObject(UNCLEAR);
-    expect([deepSign.logins.length, deepSign.configs.length, deepSign.removals.length]).toEqual([2, 2, 2]);
+    expect([deepSign.logins.length, deepSign.configs.length, deepSign.removals.length]).toEqual([2, 2, 1]);
     const limits = [...deepSign.logins, ...deepSign.configs, ...deepSign.removals].map(({ timeout }) => timeout ?? Infinity);
     // rendering: the browser, the content and the PDF have 30 s each
     const all = limits.reduce((sum, limit) => sum + limit, 3 * 30_000);
@@ -522,5 +582,48 @@ describe('runs of other kinds', () => {
     await expect(startSignatureRun({ ...MINUTES, esignId: 'second' })).rejects.toMatchObject({ message: 'DeepSign upload failed: timeout' });
     expect(store.dump('esignList/second')).toMatchObject({ documentStatus: 'error', errorMessage: 'timeout' });
     expect(deepSign.removals).toEqual([]);
+  });
+});
+
+describe('a contract from the sending to the signed file', () => {
+  const upload = (over: object) => registerContractDocument.run({
+    auth: { uid: 'u1', token: {} }, app: { appId: 'app' }, rawRequest: { headers: {} },
+    data: { contractKey: 'c1', docKey: 'up2', fileName: 'neu.pdf', role: 'contract', title: 'Neu', ...over },
+  } as never);
+  const chain = (key: string): ChainDoc[] => (key ? [{ ...doc(key), okey: key } as unknown as ChainDoc, ...chain(String(doc(key)['priorVersionKey'] ?? ''))] : []);
+
+  it('is sent, signed and filed, and the signed file takes nothing any more', async () => {
+    const { esignId } = await send();
+    expect(doc('n1').signing).toMatchObject({ esignId, state: 'running' });
+    expect(contract().documents[1]).toMatchObject({ docKey: 'n1' });
+    expect(contract().documents[1]['sharedWithMembers']).not.toBe(true);
+    state.files.set('tenant/bkg/contracts/c1/up2.pdf', 'another file');
+    for (const docState of ['final', 'signed']) {
+      await expect(upload({ docState, priorVersionKey: 'n1' }), docState).rejects.toMatchObject({ details: { reason: 'signing' } });
+    }
+
+    // DeepSign reports the last signature
+    const signedTime = { toDate: () => new Date('2027-02-03T10:00:00Z') };
+    store.seed(`esignList/${esignId}`, { ...store.dump(`esignList/${esignId}`), documentStatus: 'signed', completionTime: signedTime });
+    await onContractRunChanged(esignId ?? '', store.dump(`esignList/${esignId}`) as { documentStatus: string });
+
+    expect(doc('n1').signing['state']).toBe('filed');
+    expect(doc('n1_signed')).toMatchObject({ priorVersionKey: 'n1', signing: { esignId, state: 'filed' }, hash: sha256(SIGNED_FILE) });
+    expect(contract()).toMatchObject({ state: 'active', signingDate: '20270203' });
+    expect(contract().documents.map(({ docKey }) => docKey)).toEqual(['annex', 'n1_signed']);
+
+    const before = [contract(), doc('n1_signed')];
+    for (const docState of ['draft', 'redline', 'final', 'signed']) {
+      await expect(upload({ docState, priorVersionKey: 'n1_signed' }), docState).rejects.toMatchObject({ code: 'failed-precondition', details: { reason: 'signed' } });
+    }
+    await expect(request({ step: 'prepare', docKey: 'n2', baseDocKey: 'n1_signed' })).rejects.toMatchObject({ code: 'failed-precondition' });
+    expect([contract(), doc('n1_signed')]).toEqual(before);
+    expect(store.ids('contract-documents').sort()).toEqual(['g1', 'n1', 'n1_signed']);
+
+    const stored = Object.assign(new ContractModel('bkg'), contract());
+    expect(signatureOffer(stored, chain('n1_signed'))).toBeUndefined();
+    // a newer file beside the signed one: as in the list of earlier versions
+    expect(earlierVersions([{ okey: 'x' } as ChainDoc, ...chain('n1_signed')]).map(({ docKey, state: label }) => [docKey, label]))
+      .toEqual([['n1_signed', 'signed'], ['n1', 'sent'], ['g1', 'draft']]);
   });
 });

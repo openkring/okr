@@ -214,6 +214,8 @@ export class FakeQuery {
   public limit(n: number): FakeQuery {
     return new FakeQuery(this.db, this.path, { ...this.state, limit: n });
   }
+  /** The server returns only these fields; here all of them stay. */
+  public select(..._fields: string[]): FakeQuery { return this; }
   public async get(): Promise<FakeQuerySnapshot> {
     let rows = this.db.children(this.path)
       .filter(([, s]) => this.state.filters.every((f) => matches(fieldOf(s.data, f.field), f.op, f.value)));

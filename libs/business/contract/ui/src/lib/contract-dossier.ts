@@ -247,7 +247,7 @@ export class ContractDossier {
       const state = this.canEdit() ? sendRequestState(docKey, chain) : 'waiting';
       if (state === 'waiting') {
         // the file may be on its way, or never come: the page does not wait for ever
-        const timer = setTimeout(() => this.dropSendRequest(chain.length > 0 ? 'changed' : 'connection'), SEND_REQUEST_WAIT_MS);
+        const timer = setTimeout(() => this.dropSendRequest('slow'), SEND_REQUEST_WAIT_MS);
         onCleanup(() => clearTimeout(timer));
         return;
       }
@@ -329,7 +329,11 @@ export class ContractDossier {
   }
 
   protected versionState(version: EarlierVersion): string {
-    return version.state === 'uploaded' ? this.i18n.version_uploaded() : this.docStateLabel(version.state);
+    switch (version.state) {
+      case 'uploaded': return this.i18n.version_uploaded();
+      case 'sent': return this.i18n.version_sent();
+      default: return this.docStateLabel(version.state);
+    }
   }
 
   /** Opens an earlier version with a link of its own; in the browser the tab is opened inside the tap, as in `onOpen`. */
@@ -412,7 +416,7 @@ export class ContractDossier {
   protected async addFile(): Promise<void> {
     const modal = await this.modalController.create({
       component: ContractDocumentUploadModal,
-      componentProps: { documents: this.contract().documents ?? [] },
+      componentProps: { documents: this.contract().documents ?? [], chain: this.chain() },
     });
     await modal.present();
     const { data, role } = await modal.onWillDismiss<ContractDocumentUploadResult>();

@@ -49,12 +49,13 @@ export function upsertDocumentRef(refs: ContractDocumentRef[], ref: ContractDocu
       .filter((r, j) => j === own || (r.docKey !== ref.docKey && !(priorVersionKey && r.docKey === priorVersionKey)));
   }
   const i = priorVersionKey ? list.findIndex((r) => r.docKey === priorVersionKey) : -1;
-  return i >= 0 ? list.map((r, j) => (j === i ? withShareOf(ref, r) : r)) : [...list, ref];
+  return i >= 0 ? list.map((r, j) => (j === i ? withShareOf(ref, r) : r)) : [...list, withShareOf(ref, ref)];
 }
 
 /**
  * The member share (spec 1.97 §5.1) follows the file across versions and register retries. Written
  * only when true: the admin SDK rejects `undefined`, and a legacy ref without the field reads as false.
+ * `sharedWithMembers: false` in the new ref ends it.
  */
 function withShareOf(ref: ContractDocumentRef, previous: ContractDocumentRef): ContractDocumentRef {
   const shared = ref.sharedWithMembers ?? previous.sharedWithMembers === true;
@@ -115,12 +116,13 @@ export function buildContractDocumentStamp(after: DocData): ContractDocumentStam
 
 /**
  * The stamp of a stored file after its contract changed. A file that the contract lists follows the contract. A replaced
- * file belongs to the parties it was made for: it can lose a party, but never gets a new one.
+ * file belongs to the parties it was made for: it can lose a party, but never gets a new one. The same holds for a file
+ * that was signed after a newer version had taken its place (`wasReplaced`), although the contract lists it.
  */
-export function restampContractDocument(docKey: string, stored: DocData, after: DocData): ContractDocumentStamp {
+export function restampContractDocument(docKey: string, stored: DocData, after: DocData, wasReplaced = false): ContractDocumentStamp {
   const stamp = buildContractDocumentStamp(after);
   const listed = Array.isArray(after['documents']) ? (after['documents'] as ContractDocumentRef[]) : [];
-  if (listed.some((ref) => ref?.docKey === docKey)) return stamp;
+  if (!wasReplaced && listed.some((ref) => ref?.docKey === docKey)) return stamp;
   const own = arr(stored['partyPersonKeys']);
   return { ...stamp, partyPersonKeys: stamp.partyPersonKeys.filter((key) => own.includes(key)) };
 }

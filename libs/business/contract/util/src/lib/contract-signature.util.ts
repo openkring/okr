@@ -1,9 +1,10 @@
 // libs/business/contract/util/src/lib/contract-signature.util.ts
 // Sending a contract for signature (spec 1.246, «Signature»): what the app asks the callable `sendContractForSignature`,
 // when it offers to send, and what it makes of a refusal.
-import type { ContractModel, SigningInfo } from '@okr/shared-models';
+import type { ContractDocState, ContractDocumentRef, ContractModel, SigningInfo, SigningState } from '@okr/shared-models';
 import { codeOf, detailsOf, textsOf } from './callable-error.util';
-import { versionBlock, type ChainDoc } from './contract-generated.util';
+import type { ContractDocumentUploadData } from './contract-document.validations';
+import { signatureBlock, versionBlock, type ChainDoc } from './contract-generated.util';
 import { callWithRetry } from './contract-wizard-request.util';
 
 export interface SendForSignatureRequest {
@@ -29,8 +30,6 @@ export interface SendForSignatureResponse {
   esignId?: string;
 }
 
-export type SigningState = SigningInfo['state'];
-
 /** `check` asks how far it is, `retry` files a signed contract that could not be filed */
 export type SigningAction = 'check' | 'withdraw' | 'retry';
 
@@ -45,6 +44,11 @@ export interface ManageSigningResponse {
   state: SigningState;
   /** it is still not known whether the signers were asked to sign */
   isUnclear?: boolean;
+  /**
+   * `file-gone`: signed, but DeepSign has no file for it, so another attempt will not help.
+   * `state-unknown`: still open here, but DeepSign does not say that it can be signed.
+   */
+  hint?: 'file-gone' | 'state-unknown';
 }
 
 /** Whether the newest file can be sent; undefined when there is none, it is signed, or its run is not over. */
@@ -60,9 +64,39 @@ export function openSignature(chain: ChainDoc[]): SigningInfo | undefined {
   return signing?.state === 'running' ? signing : undefined;
 }
 
+/** While one of these files is out for signature, or signed but not filed, the contract is not to be archived. */
+export function hasOpenSignature(docs: Iterable<ChainDoc>): boolean {
+  return [...docs].some(({ signing }) => signing?.state === 'running' || signing?.state === 'signed');
+}
+
+/** The key of the signed file, from the key of the file that was sent. */
+export function signedDocKeyOf(docKey: string): string {
+  return `${docKey}_signed`;
+}
+
+/**
+ * The files that an upload in this state can replace; the server refuses all others. Not a file that is out for signature,
+ * and not the signed one. A file that is signed but could not be filed makes room for the signed file only.
+ */
+export function replaceableDocuments(refs: ContractDocumentRef[] | undefined, chain: ChainDoc[], docState: ContractDocState): ContractDocumentRef[] {
+  // a signed file can stand beside a newer version of the contract
+  const signedKeys = new Set(chain.filter(({ signing }) => signing?.state === 'filed').map(({ okey }) => signedDocKeyOf(okey)));
+  return (refs ?? []).filter(({ docKey }) => {
+    if (signedKeys.has(docKey)) return false;
+    const signing = chain.find(({ okey }) => okey === docKey)?.signing;
+    return !signatureBlock(signing) || (signing?.state === 'signed' && docState === 'signed');
+  });
+}
+
+/** Drops the file to be replaced when it is not offered any more, for example after another state was chosen. */
+export function keepReplaceable(data: ContractDocumentUploadData, refs: ContractDocumentRef[] | undefined, chain: ChainDoc[]): ContractDocumentUploadData {
+  const isOffered = data.priorVersionKey === '' || replaceableDocuments(refs, chain, data.docState).some(({ docKey }) => docKey === data.priorVersionKey);
+  return isOffered ? data : { ...data, priorVersionKey: '' };
+}
+
 export const SIGNATURE_PROBLEMS = [
   'connection', 'busy', 'signIn', 'notAllowed', 'sameEmail', 'missingEmail', 'fieldsMissing', 'notPdf', 'signing', 'signed', 'changed',
-  'partiesChanged', 'record', 'template', 'entries', 'sendFailed', 'unclear', 'noAnswer', 'notWithdrawn', 'gone', 'unknown',
+  'partiesChanged', 'record', 'template', 'entries', 'sendFailed', 'unclear', 'noAnswer', 'notWithdrawn', 'gone', 'slow', 'unknown',
 ] as const;
 export type SignatureProblemKind = (typeof SIGNATURE_PROBLEMS)[number];
 
@@ -118,9 +152,18 @@ export function manageProblem(error: unknown): SignatureProblemKind {
 }
 
 /** What the user is told after an action, besides the new state itself. */
-export type SigningNote = SignatureProblemKind | 'stillOpen';
+export type SigningNote = SignatureProblemKind | NeutralNote;
+const NEUTRAL_NOTES = ['stillOpen', 'stateUnknown', 'fileGone'] as const;
+type NeutralNote = (typeof NEUTRAL_NOTES)[number];
 
-export function signingNote({ state, isUnclear }: ManageSigningResponse): SigningNote | undefined {
+/** Nothing went wrong: the note only says how far it is. */
+export function isNeutralNote(note: SigningNote | undefined): note is NeutralNote {
+  return (NEUTRAL_NOTES as readonly (string | undefined)[]).includes(note);
+}
+
+export function signingNote({ state, isUnclear, hint }: ManageSigningResponse): SigningNote | undefined {
+  if (hint === 'file-gone') return 'fileGone';
+  if (hint === 'state-unknown') return 'stateUnknown';
   // still not filed after another attempt
   if (state === 'signed') return 'unknown';
   return state === 'running' && !isUnclear ? 'stillOpen' : undefined;

@@ -12,7 +12,8 @@
     "error": "The contract could not be updated."
   },
   "archive": {
-    "confirm": "Do you want to archive this contract?"
+    "confirm": "Do you want to archive this contract?",
+    "blocked": "A signature is still open for this contract. First cancel the signature or file the signed contract. Then you can archive it."
   },
   "notice": {
     "title": "Record notice",
@@ -31,6 +32,7 @@
     "new": "Create new version",
     "number": "Version {version}",
     "uploaded": "Uploaded",
+    "sent": "Sent for signature",
     "templateGone": "The template of this contract is no longer available, so you cannot create a new version.",
     "failed": "Earlier versions could not be loaded. Check your internet connection and try again."
   },
@@ -52,6 +54,8 @@
     "withdrawing": "Cancelling the signature …",
     "filing": "Filing the contract …",
     "stillOpen": "Not everyone has signed yet.",
+    "stateUnknown": "It is not known at the moment how far the signature has got. Check the status again later.",
+    "fileGone": "The signed contract can no longer be fetched. Choose «Add file» and upload the signed PDF yourself: with the status «Signed», and with the file that was sent under «Replaces the file».",
     "rejected": "The contract was not signed: one person declined. You can change it and send it again.",
     "withdrawn": "The signature was cancelled. You can send the contract again.",
     "failed": "The contract was not sent for signature. You can send it again.",
@@ -76,6 +80,7 @@
       "noAnswer": "The signature service is not answering at the moment. Please try again later.",
       "notWithdrawn": "The signature could not be cancelled. The contract can still be signed. Please try again later.",
       "gone": "This contract no longer exists.",
+      "slow": "The saved file does not appear here yet, so the contract was not sent. Open it again in a moment and then send it for signature.",
       "unknown": "That did not work. Please try again later."
     }
   },

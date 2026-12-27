@@ -12,7 +12,8 @@
     "error": "Non è stato possibile aggiornare il contratto."
   },
   "archive": {
-    "confirm": "Vuoi archiviare questo contratto?"
+    "confirm": "Vuoi archiviare questo contratto?",
+    "blocked": "Per questo contratto una firma è ancora aperta. Prima annulla la firma o archivia il file firmato. Poi potrai archiviare il contratto."
   },
   "notice": {
     "title": "Registra disdetta",
@@ -31,6 +32,7 @@
     "new": "Crea una nuova versione",
     "number": "Versione {version}",
     "uploaded": "Caricato",
+    "sent": "Inviato per la firma",
     "templateGone": "Il modello di questo contratto non è più disponibile. Per questo non puoi creare una nuova versione.",
     "failed": "Non è stato possibile caricare le versioni precedenti. Controlla la connessione internet e riprova."
   },
@@ -52,6 +54,8 @@
     "withdrawing": "La firma viene annullata …",
     "filing": "Il contratto viene archiviato …",
     "stillOpen": "Non tutti hanno ancora firmato.",
+    "stateUnknown": "Al momento non si sa a che punto è la firma. Controlla di nuovo lo stato più tardi.",
+    "fileGone": "Il contratto firmato non si può più recuperare. Scegli «Aggiungi file» e carica tu il PDF firmato: con lo stato «Firmato» e, in «Sostituisce il file», il file che è stato inviato.",
     "rejected": "Il contratto non è stato firmato: una persona ha rifiutato. Puoi modificarlo e inviarlo di nuovo.",
     "withdrawn": "La firma è stata annullata. Puoi inviare di nuovo il contratto.",
     "failed": "Il contratto non è stato inviato per la firma. Puoi inviarlo di nuovo.",
@@ -76,6 +80,7 @@
       "noAnswer": "Il servizio per le firme al momento non risponde. Riprova più tardi.",
       "notWithdrawn": "Non è stato possibile annullare la firma. Il contratto può ancora essere firmato. Riprova più tardi.",
       "gone": "Questo contratto non esiste più.",
+      "slow": "Il file salvato non compare ancora qui. Per questo il contratto non è stato inviato. Aprilo di nuovo tra un momento e poi invialo per la firma.",
       "unknown": "Non ha funzionato. Riprova più tardi."
     }
   },

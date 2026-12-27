@@ -218,20 +218,27 @@ export interface EarlierVersion {
   version: string;
   /** StoreDate, '' when unknown */
   date: string;
-  state: 'draft' | 'signed' | 'uploaded';
+  state: 'draft' | 'sent' | 'signed' | 'uploaded';
   mimeType: string;
 }
 
 /**
  * The chain without its newest file. The state a file had in the contract is gone once it is replaced, so it is derived:
- * a generated file is a draft until it is signed, and of an uploaded one only that is known.
+ * a generated file is a draft until it is sent for signature, and of an uploaded one only that is known. The signed file
+ * is a file of its own.
  */
 export function earlierVersions(chain: ChainDoc[]): EarlierVersion[] {
+  const stateOf = (doc: ChainDoc, prior: ChainDoc | undefined): EarlierVersion['state'] => {
+    // the signed file carries the run of the file that was sent
+    if (doc.signing?.state === 'filed' && prior?.signing?.esignId === doc.signing.esignId) return 'signed';
+    if (signatureBlock(doc.signing)) return 'sent';
+    return doc.generated ? 'draft' : 'uploaded';
+  };
   return chain.map((doc, index): EarlierVersion => ({
     docKey: doc.okey,
     version: doc.version || String(chain.length - index),
     date: doc.date ?? '',
-    state: signatureBlock(doc.signing) === 'signed' ? 'signed' : doc.generated ? 'draft' : 'uploaded',
+    state: stateOf(doc, chain[index + 1]),
     mimeType: doc.mimeType,
   })).slice(1);
 }

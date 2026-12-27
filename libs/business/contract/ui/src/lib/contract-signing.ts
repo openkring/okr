@@ -6,7 +6,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { convertDateFormatToString, DateFormat, fill } from '@okr/shared-util-core';
 
-import { CONTRACT_I18N_KEYS, ContractI18n, SigningAction, SigningNote, signingView } from '@okr/business-contract-util';
+import { CONTRACT_I18N_KEYS, ContractI18n, isNeutralNote, SigningAction, SigningNote, signingView } from '@okr/business-contract-util';
 
 /** The online signature of a contract: how far it is, and what the treasurer can do about it (spec 1.246). */
 @Component({
@@ -28,7 +28,7 @@ import { CONTRACT_I18N_KEYS, ContractI18n, SigningAction, SigningNote, signingVi
           } @else {
             @if (noteText(); as message) {
               <ion-item lines="none">
-                <ion-note [color]="note() === 'stillOpen' ? undefined : 'danger'" [attr.role]="note() === 'stillOpen' ? 'status' : 'alert'">{{ message }}</ion-note>
+                <ion-note [color]="isNeutral() ? undefined : 'danger'" [attr.role]="isNeutral() ? 'status' : 'alert'">{{ message }}</ion-note>
               </ion-item>
             }
             @if (canEdit()) {
@@ -104,9 +104,10 @@ export class ContractSigning {
       default: return '';
     }
   });
+  protected readonly isNeutral = computed(() => isNeutralNote(this.note()));
   protected readonly noteText = computed(() => {
     const note = this.note();
     if (!note) return '';
-    return note === 'stillOpen' ? this.i18n.sign_stillOpen() : this.i18n[`sign_error_${note}`]();
+    return isNeutralNote(note) ? this.i18n[`sign_${note}`]() : this.i18n[`sign_error_${note}`]();
   });
 }

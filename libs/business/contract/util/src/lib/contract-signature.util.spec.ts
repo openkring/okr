@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ContractModel, type SigningInfo } from '@okr/shared-models';
+import { type ContractDocState, type ContractDocumentRef, ContractModel, type SigningInfo } from '@okr/shared-models';
+import { newContractDocumentUploadData } from './contract-document.validations';
 import type { ChainDoc } from './contract-generated.util';
 import {
-  manageProblem, openSignature, requestSignature, sendRequestState, type SignatureSteps, signatureOffer, signatureProblem, signingNote, signingView,
+  hasOpenSignature, isNeutralNote, keepReplaceable, manageProblem, openSignature, replaceableDocuments, requestSignature, sendRequestState,
+  type SignatureSteps, signatureOffer, signatureProblem, signedDocKeyOf, type SigningNote, signingNote, signingView,
 } from './contract-signature.util';
 
 const signing = (state: SigningInfo['state']): SigningInfo => ({ esignId: 'e1', state, startedAt: '20261227101500', startedBy: 'u1' });
@@ -105,7 +107,49 @@ describe('signingView', () => {
   });
 });
 
+describe('the files that an upload can replace', () => {
+  const ref = (docKey: string, docState = 'final') => ({ docKey, role: 'contract', title: docKey, docState }) as ContractDocumentRef;
+  const keys = (refs: ContractDocumentRef[], chain: ChainDoc[], docState: ContractDocState = 'final') => replaceableDocuments(refs, chain, docState).map(({ docKey }) => docKey);
+  it.each(['running', 'filed'] as const)('leaves out a file that is %s', (state) => {
+    for (const docState of ['final', 'signed'] as const) expect(keys([ref('d2'), ref('annex')], [head({ signing: signing(state) })], docState)).toEqual(['annex']);
+  });
+  it('offers one that could not be filed to a signed file only', () => {
+    const chain = [head({ signing: signing('signed') })];
+    expect(keys([ref('d2')], chain, 'signed')).toEqual(['d2']);
+    for (const docState of ['draft', 'redline', 'final'] as const) expect(keys([ref('d2')], chain, docState)).toEqual([]);
+  });
+  it.each(['rejected', 'withdrawn', 'failed'] as const)('offers one whose signature is over (%s)', (state) => {
+    expect(keys([ref('d2')], [head({ signing: signing(state) })])).toEqual(['d2']);
+  });
+  it('leaves out the signed file, also when it stands beside a newer version', () => {
+    expect(signedDocKeyOf('d2')).toBe('d2_signed');
+    const chain = [head({ okey: 'd3' }), head({ signing: signing('filed') })];
+    expect(keys([ref('d3'), ref('d2_signed', 'signed'), ref('scan', 'signed')], chain)).toEqual(['d3', 'scan']);
+  });
+  it('drops the choice when it is not offered any more', () => {
+    const chain = [head({ signing: signing('signed') })];
+    const data = { ...newContractDocumentUploadData(), docState: 'signed' as const, priorVersionKey: 'd2' };
+    expect(keepReplaceable(data, [ref('d2')], chain)).toBe(data);
+    expect(keepReplaceable({ ...data, docState: 'final' }, [ref('d2')], chain).priorVersionKey).toBe('');
+    const none = newContractDocumentUploadData();
+    expect(keepReplaceable(none, [], [])).toBe(none);
+  });
+});
+
+describe('hasOpenSignature', () => {
+  it.each([['running', true], ['signed', true], ['filed', false], ['rejected', false], ['withdrawn', false], ['failed', false]] as const)('%s: %s', (state, expected) => {
+    expect(hasOpenSignature([head(), head({ signing: signing(state) })])).toBe(expected);
+  });
+  it('is false without a run', () => { expect(hasOpenSignature([head()])).toBe(false); });
+});
+
 describe('signingNote', () => {
+  it('says that the state is not known, without calling it an error', () => {
+    expect(signingNote({ state: 'running', hint: 'state-unknown' })).toBe('stateUnknown');
+    expect(signingNote({ state: 'signed', hint: 'file-gone' })).toBe('fileGone');
+    expect(['stateUnknown', 'fileGone', 'stillOpen'].every((note) => isNeutralNote(note as SigningNote))).toBe(true);
+    expect([isNeutralNote('unknown'), isNeutralNote(undefined)]).toEqual([false, false]);
+  });
   it('explains why nothing has changed', () => {
     expect(signingNote({ state: 'running' })).toBe('stillOpen');
     expect(signingNote({ state: 'signed' })).toBe('unknown');

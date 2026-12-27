@@ -3,7 +3,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import axios from 'axios';
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import {
   ALL_ESIGN_SECRETS, REGION,
   getDeepSignAccessToken, getEsignApiBase, downloadFromStorage, newDocumentWebhookToken, getCallerTenants,
@@ -48,7 +48,9 @@ export interface StartSignatureRunOptions {
    * fails is removed from DeepSign, and neither its record nor the logs name an address in the error.
    */
   expectedSigners?: string[];
-  /** asked right before the start; false = nobody wants the run any more */
+  /** SHA-256 of the file that was checked. Another content is not sent. */
+  expectedHash?: string;
+  /** asked right before and right after the start; false = nobody wants the run any more */
   mayStart?: () => Promise<boolean>;
 }
 
@@ -57,9 +59,11 @@ export interface StartSignatureRunOptions {
  * the login too. At worst: login, upload, start, then login, withdraw and delete, 105 seconds in all.
  */
 const UPLOAD_TIMEOUT_MS = 30_000;
-export const CALL_TIMEOUT_MS = 15_000;
+const CALL_TIMEOUT_MS = 15_000;
 
 export const SIGNATURE_FIELDS_MISSING = 'signature-fields-missing';
+/** The stored file is not the one that was checked. */
+export const CONTENT_CHANGED = 'contract-changed';
 /** The run may have been started. Its record stays `in-progress` and carries this as `errorMessage`. */
 export const SEND_UNCLEAR = 'send-unclear';
 
@@ -76,9 +80,14 @@ export function errorTextWithoutNames(err: unknown): string {
   return err instanceof Error ? err.name : 'unknown';
 }
 
-/** DeepSign itself refused the request. A gateway in front of it does not know what became of the request. */
+/** DeepSign itself refused the request. A gateway in front of it, a timeout or a limit does not tell what became of the request. */
 function isRefusal(err: unknown): boolean {
-  return axios.isAxiosError(err) && !!err.response && err.response.status < 500;
+  return axios.isAxiosError(err) && !!err.response && err.response.status < 500 && ![408, 429].includes(err.response.status);
+}
+
+/** The same request will be refused every time. A login that failed can work again later. */
+export function isLastingRefusal(err: unknown): boolean {
+  return isRefusal(err) && axios.isAxiosError(err) && ![401, 403].includes(err.response?.status ?? 0);
 }
 
 interface CallConfig { headers: { Authorization: string }; timeout: number }
@@ -104,7 +113,8 @@ export async function deleteFromDeepSign(documentId: string, config?: CallConfig
 
 /**
  * Takes a document back at DeepSign, so that nobody signs it. Never throws: the error before it is the one that counts.
- * @returns whether DeepSign confirmed that nobody can sign it any more; one of the two steps is enough
+ * One that may have been started is deleted only after DeepSign has confirmed that it is withdrawn: it could be signed.
+ * @returns whether DeepSign confirmed that nobody can sign it any more
  */
 async function removeFromDeepSign(esignId: string, documentId: string, mayBeStarted: boolean): Promise<boolean> {
   const attempt = async <T>(what: string, request: () => Promise<T>): Promise<T | undefined> => {
@@ -117,9 +127,9 @@ async function removeFromDeepSign(esignId: string, documentId: string, mayBeStar
   };
   const config = await attempt('login', deepSignConfig);
   if (!config) return false;
-  const isWithdrawn = mayBeStarted && !!await attempt('withdraw', () => withdrawFromDeepSign(documentId, config));
+  if (mayBeStarted && !await attempt('withdraw', () => withdrawFromDeepSign(documentId, config))) return false;
   const isDeleted = !!await attempt('delete', () => deleteFromDeepSign(documentId, config));
-  return isWithdrawn || isDeleted;
+  return mayBeStarted || isDeleted;
 }
 
 /** Alias shown to signees when the workflow engine, not a person, starts the run. */
@@ -190,6 +200,9 @@ export async function startSignatureRun(
       opts.fromPrivateBucket ? downloadFromStorage(storagePath, privateBucket()) : downloadFromStorage(storagePath),
       getDeepSignAccessToken(expectedSigners && CALL_TIMEOUT_MS),
     ]);
+    if (opts.expectedHash && createHash('sha256').update(buffer).digest('hex') !== opts.expectedHash) {
+      throw new HttpsError('aborted', `run refused: ${CONTENT_CHANGED}`, { reason: CONTENT_CHANGED });
+    }
     const apiBase = getEsignApiBase();
 
     const webhookToken = newDocumentWebhookToken(esignId);
@@ -258,6 +271,7 @@ export async function startSignatureRun(
       {},
       { headers: { Authorization: `Bearer ${token}` }, ...timeout(CALL_TIMEOUT_MS) },
     );
+    if (opts.mayStart && !await opts.mayStart()) throw new HttpsError('aborted', 'run withdrawn during its start');
 
     const startedAt = Timestamp.now();
     await docRef.update({
@@ -296,7 +310,8 @@ export async function startSignatureRun(
         await record(recordError);
       } else {
         await record(recordError);
-        if (uploadedId) await removeFromDeepSign(esignId, uploadedId, mayBeStarted);
+        // not started, or refused by DeepSign
+        if (uploadedId) await removeFromDeepSign(esignId, uploadedId, false);
       }
     } else {
       await recordError();

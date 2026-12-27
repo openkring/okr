@@ -85,7 +85,7 @@ export class ContractDocumentUploadForm {
 
   public readonly i18n = input.required<ContractI18n>();
   public formData = model.required<ContractDocumentUploadData>();
-  /** the dossier's current files: the candidates for "replaces" */
+  /** the files that can be replaced: the candidates for "replaces" */
   public readonly documents = input<ContractDocumentRef[]>([]);
   public readonly readOnly = input(false);
   public readonly showForm = input(true);

@@ -12,7 +12,8 @@
     "error": "Der Vertrag konnte nicht aktualisiert werden."
   },
   "archive": {
-    "confirm": "Möchtest du diesen Vertrag archivieren?"
+    "confirm": "Möchtest du diesen Vertrag archivieren?",
+    "blocked": "Für diesen Vertrag ist noch eine Unterschrift offen. Brich zuerst die Unterschrift ab oder lege den unterschriebenen Vertrag ab. Danach kannst du ihn archivieren."
   },
   "notice": {
     "title": "Kündigung erfassen",
@@ -31,6 +32,7 @@
     "new": "Neue Version erstellen",
     "number": "Version {version}",
     "uploaded": "Hochgeladen",
+    "sent": "Zur Unterschrift gesendet",
     "templateGone": "Die Vorlage dieses Vertrags ist nicht mehr verfügbar. Eine neue Version kannst du darum nicht erstellen.",
     "failed": "Frühere Versionen konnten nicht geladen werden. Prüfe deine Internetverbindung und versuche es nochmals."
   },
@@ -52,6 +54,8 @@
     "withdrawing": "Die Unterschrift wird abgebrochen …",
     "filing": "Der Vertrag wird abgelegt …",
     "stillOpen": "Es haben noch nicht alle unterschrieben.",
+    "stateUnknown": "Im Moment ist nicht bekannt, wie weit die Unterschrift ist. Prüfe den Stand später noch einmal.",
+    "fileGone": "Der unterschriebene Vertrag lässt sich nicht mehr abholen. Wähle «Datei hinzufügen» und lade das unterschriebene PDF selbst hoch: mit dem Stand «Unterschrieben» und mit der gesendeten Datei bei «Ersetzt die Datei».",
     "rejected": "Der Vertrag wurde nicht unterschrieben: Eine Person hat abgelehnt. Du kannst ihn anpassen und nochmals senden.",
     "withdrawn": "Die Unterschrift wurde abgebrochen. Du kannst den Vertrag nochmals senden.",
     "failed": "Der Vertrag wurde nicht zur Unterschrift gesendet. Du kannst ihn nochmals senden.",
@@ -76,6 +80,7 @@
       "noAnswer": "Der Dienst für die Unterschriften antwortet gerade nicht. Bitte versuche es später nochmals.",
       "notWithdrawn": "Die Unterschrift konnte nicht abgebrochen werden. Der Vertrag kann weiterhin unterschrieben werden. Bitte versuche es später nochmals.",
       "gone": "Diesen Vertrag gibt es nicht mehr.",
+      "slow": "Die gespeicherte Datei erscheint hier noch nicht. Der Vertrag wurde darum nicht gesendet. Öffne ihn in einem Moment nochmals und sende ihn dann zur Unterschrift.",
       "unknown": "Das hat nicht geklappt. Bitte versuche es später nochmals."
     }
   },

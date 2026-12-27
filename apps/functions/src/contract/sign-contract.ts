@@ -17,7 +17,7 @@ import { DateFormat, getAvatarName, getTodayStr } from '@okr/shared-util-core';
 
 import { onSecureCall } from '../_shared/secure-call';
 import { privateBucket } from '../_storage/private-bucket';
-import { SEND_UNCLEAR, SIGNATURE_FIELDS_MISSING, startSignatureRun } from '../esign/esign-send-document';
+import { CONTENT_CHANGED, SEND_UNCLEAR, SIGNATURE_FIELDS_MISSING, startSignatureRun } from '../esign/esign-send-document';
 import { ALL_ESIGN_SECRETS, CONTRACT_RUN_PREFIX } from '../esign/shared';
 import { resolvePayee } from '../pdf/qr-slip';
 import { checkRateLimit } from '../pdf/rate-limiter';
@@ -40,9 +40,12 @@ interface Outgoing {
   /** shown to the signers as the one who asks */
   senderName: string;
   /** a generated file still has to be rendered */
-  source: { input: GenerateInput; payload: Record<string, unknown>; generated: GeneratedInfo; slip: RenderOverrides } | { path: string };
+  source: { input: GenerateInput; payload: Record<string, unknown>; generated: GeneratedInfo; slip: RenderOverrides } | { path: string; hash: string };
   today: string;
 }
+
+/** The signed file gets the key of the sent one with `_signed` behind it, 64 characters at most. */
+const isSendableKey = (key: unknown): key is string => typeof key === 'string' && /^[A-Za-z0-9_-]{1,57}$/.test(key);
 
 /** Shows who would sign what (`prepare`), then sends exactly that (`start`). */
 export const sendContractForSignature = onSecureCall<SendForSignatureRequest, SendForSignatureResponse>(CF, {
@@ -59,8 +62,9 @@ export const sendContractForSignature = onSecureCall<SendForSignatureRequest, Se
   const viewer = await loadViewer(request, CF);
   const uid = request.auth?.uid ?? '';
   const { contractKey, baseDocKey, docKey, step, fingerprint } = request.data ?? {};
+  if (typeof contractKey === 'string' && contractKey.length > 64) throw new HttpsError('invalid-argument', `${CF}: contractKey`);
   await loadWritableContract(viewer, contractKey, CF);
-  if (!isRecordKey(baseDocKey) || !isRecordKey(docKey)) throw new HttpsError('invalid-argument', `${CF}: baseDocKey or docKey`);
+  if (!isSendableKey(baseDocKey) || !isSendableKey(docKey)) throw new HttpsError('invalid-argument', `${CF}: baseDocKey or docKey`);
   if (step !== 'prepare' && (step !== 'start' || typeof fingerprint !== 'string' || !fingerprint)) {
     throw new HttpsError('invalid-argument', `${CF}: step or fingerprint`);
   }
@@ -101,6 +105,7 @@ async function answerRepeated({ esignId, state }: SigningInfo): Promise<SendForS
 
 function failureOf(reason: unknown): HttpsError {
   if (reason === SEND_UNCLEAR) return refusal('internal', SEND_UNCLEAR);
+  if (reason === CONTENT_CHANGED) return refusal('aborted', CONTENT_CHANGED);
   return reason === SIGNATURE_FIELDS_MISSING ? refusal('failed-precondition', SIGNATURE_FIELDS_MISSING) : refusal('internal', 'send-failed');
 }
 
@@ -129,7 +134,7 @@ async function collect({ contract = {}, chain }: SavedState, tenantId: string): 
     const { hash } = await readStoredFile(path);
     // the content is not the one that was registered; an old record has no hash to compare
     if (file?.['hash'] && file['hash'] !== hash) throw refusal('aborted', 'contract-changed');
-    return { signers, senderName, today, source: { path }, fingerprint: hashOf([head.okey, hash, signers]) };
+    return { signers, senderName, today, source: { path, hash }, fingerprint: hashOf([head.okey, hash, signers]) };
   }
   const { templateKey, templateVersion, answers, recipient, contact, sender, signers: people } = generated;
   const input: GenerateInput = {
@@ -186,8 +191,8 @@ async function startRun(outgoing: Outgoing, target: SaveTarget, { esignId, path:
   const path = isUpload ? source.path : newPath;
 
   let existing: SigningInfo | undefined;
+  let file: { size: number; hash: string } | undefined;
   try {
-    let file: { size: number; hash: string } | undefined;
     if (!isUpload) {
       await render(source.input, source.payload, 'pdf', path, uid, tenantId, source.slip);
       file = await readStoredFile(path);
@@ -206,7 +211,9 @@ async function startRun(outgoing: Outgoing, target: SaveTarget, { esignId, path:
         });
       } else {
         tx.update(documentRefOf(baseDocKey), { signing });
-        const documents = documentsOf(saved.contract).map((ref) => (ref.docKey === baseDocKey ? { ...ref, docState: 'final' } : ref));
+        // it names the addresses of the signers, so it is shared with the members only by hand
+        const documents = documentsOf(saved.contract).map(({ sharedWithMembers, ...ref }) => (
+          ref.docKey === baseDocKey ? { ...ref, docState: 'final' } : { ...ref, ...(sharedWithMembers !== undefined && { sharedWithMembers }) }));
         tx.update(contractRefOf(contractKey), { documents });
       }
       return undefined;
@@ -224,13 +231,15 @@ async function startRun(outgoing: Outgoing, target: SaveTarget, { esignId, path:
     await startSignatureRun({
       tenantId, ownerUserId: uid, storagePath: path, fromPrivateBucket: true, documentName: base?.standard.name, initiatorAliasName: senderName,
       sourceRef: `${CONTRACT_RUN_PREFIX}${sentKey}`, esignId, expectedSigners: signers.map(({ email }) => email),
+      expectedHash: isUpload ? source.hash : file?.hash,
       // the user may have cancelled it on the contract page
       mayStart: async () => isRunning(await readSigning(sentKey), esignId),
     });
   } catch (error) {
     const reason = ((error as HttpsError)?.details as { reason?: string } | undefined)?.reason;
     // the signers may have been asked: the run stays open, so that nobody sends the contract a second time
-    if (reason !== SEND_UNCLEAR) await markFailed(sentKey, esignId);
+    if (reason === SEND_UNCLEAR) await reopen(sentKey, esignId);
+    else await markFailed(sentKey, esignId);
     throw failureOf(reason);
   }
   logger.info(`${CF}: sent ${sentKey} of contract ${contractKey} (tenant ${tenantId})`);
@@ -249,6 +258,18 @@ async function markFailed(docKey: string, esignId: string): Promise<void> {
     });
   } catch {
     logger.error(`${CF}: could not mark the run of ${docKey} as failed`);
+  }
+}
+
+/** The user cancelled the run while it was started, and DeepSign has not confirmed it: it can still be signed. Never throws. */
+async function reopen(docKey: string, esignId: string): Promise<void> {
+  try {
+    await getFirestore().runTransaction(async (tx) => {
+      const signing = (await tx.get(documentRefOf(docKey))).get('signing') as SigningInfo | undefined;
+      if (signing?.esignId === esignId && signing.state === 'withdrawn') tx.update(documentRefOf(docKey), { signing: { ...signing, state: 'running' } });
+    });
+  } catch {
+    logger.error(`${CF}: could not reopen the run of ${docKey}`);
   }
 }
 
@@ -275,6 +296,6 @@ export const manageContractSigning = onSecureCall<ManageSigningRequest, ManageSi
   if (!isRecordKey(docKey) || !['check', 'withdraw', 'retry'].includes(action)) throw new HttpsError('invalid-argument', `${MANAGE}: docKey or action`);
   const document = await documentRefOf(docKey).get();
   if (document.get('contractKey') !== contractKey || !document.get('signing')) throw new HttpsError('not-found', `${MANAGE}: no run for this file`);
-  const { state, isUnclear } = await manageRun(docKey, action);
-  return { state, ...(isUnclear && { isUnclear }) };
+  const { state, isUnclear, hint } = await manageRun(docKey, action);
+  return { state, ...(isUnclear && { isUnclear }), ...(hint && { hint }) };
 });
