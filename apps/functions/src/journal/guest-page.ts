@@ -8,7 +8,9 @@ import { GUEST_PAGES_MAX, guestPageKey, guestPagePaths } from '@okr/travel-journ
 import { safeErrorCode } from '../_shared/error-code';
 import { tenantLinks } from '../calendar/deliver';
 import { renderFooter } from '../email/render-footer';
-import { GuestHtmlCleaner, guestImageUrl, guestLink, GuestPageSection, guestPageSections, hasGuestSection, isGuestPage, sectionKeysOf } from './guest-page.logic';
+import {
+  albumPageKeys, GuestHtmlCleaner, guestImageUrl, guestLink, guestPageImage, GuestPageSection, guestPageSections, guestSectionOutline, isGuestPage, sectionKeysOf,
+} from './guest-page.logic';
 
 /*
  * Spec 1.243 — footer, internal pages and album setting of a travel journal for its guests, who have no account. The
@@ -18,6 +20,8 @@ import { GuestHtmlCleaner, guestImageUrl, guestLink, GuestPageSection, guestPage
 type Data = Record<string, unknown>;
 
 export interface GuestPageView { key: string; title: string; subTitle: string; sections: GuestPageSection[] }
+/** A page in the list of the guest view; without `image` it has no picture. */
+export interface GuestPageCard { key: string; title: string; image?: string }
 
 /** A stored key that may become a document id: no slash, not dots only, not reserved, not too long. */
 const isDocId = (key: unknown): key is string => typeof key === 'string' && key.length <= 200 && /^(?!\.+$)(?!__.*__$)[^/]+$/.test(key);
@@ -80,21 +84,35 @@ export async function readGuestPage(db: Firestore, tenantId: string, pageKey: st
 }
 
 /**
- * Key and title of the pages that can be shown, in the order of `paths`. One visible section is enough to know that, so
+ * Key, title and picture of the pages that can be shown, in the order of `paths`. One visible section is enough to know that, so
  * two rounds read one section of each page that has none yet (mostly the first is the only one); a third reads the rest
- * of the pages that are still open, all at once.
+ * of the pages that are still open, all at once. The picture is the page's banner or comes from the sections read here.
  */
-export async function readGuestPageTitles(db: Firestore, tenantId: string, paths: string[]): Promise<{ key: string; title: string }[]> {
+export async function readGuestPageTitles(db: Firestore, tenantId: string, paths: string[]): Promise<GuestPageCard[]> {
   const pages = await readPages(db, tenantId, guestPagePaths(paths).flatMap((path) => guestPageKey(path) ?? []));
-  const visible = new Map<string, boolean>(); // section key → a guest sees it
+  const visible = new Map<string, GuestPageSection | undefined>(); // section key → what a guest sees of it
   const isShown = (page: { sectionKeys: string[] }) => page.sectionKeys.some((key) => visible.get(key));
   for (const perPage of [1, 1, Infinity]) {
     const open = pages.filter((page) => !isShown(page));
     const next = [...new Set(open.flatMap((page) => page.sectionKeys.filter((key) => !visible.has(key)).slice(0, perPage)))];
     if (next.length === 0) break;
-    for (const snap of await read(db, SectionCollection, next)) visible.set(snap.id, snap.exists && hasGuestSection(snap.data() as Data, tenantId));
+    for (const snap of await read(db, SectionCollection, next)) visible.set(snap.id, snap.exists ? guestSectionOutline(snap.data() as Data, tenantId) : undefined);
   }
-  return pages.filter(isShown).map(({ key, data }) => ({ key, title: titleOf(key, data) }));
+  return pages.filter(isShown).map(({ key, data, sectionKeys }) => {
+    const image = guestPageImage(data, sectionKeys.flatMap((k) => visible.get(k) ?? []));
+    return { key, title: titleOf(key, data), ...(image ? { image } : {}) };
+  });
+}
+
+/**
+ * The pages behind the pictures of the albums on the listed pages: whoever lists an album also opens the pages it leads to. One step
+ * only: an album on such a page opens nothing more. Whether they can be shown is not checked.
+ */
+async function readAlbumPageKeys(db: Firestore, tenantId: string, paths: string[], appUrl: string): Promise<string[]> {
+  const pages = await readPages(db, tenantId, paths.flatMap((path) => guestPageKey(path) ?? []));
+  const keys = [...new Set(pages.flatMap((page) => page.sectionKeys))];
+  if (keys.length === 0) return [];
+  return albumPageKeys((await read(db, SectionCollection, keys)).flatMap((snap) => (snap.exists ? guestSectionOutline(snap.data() as Data, tenantId, appUrl) ?? [] : [])));
 }
 
 /** A failed read: not a refusal, and only the code of the error is logged. */
@@ -103,24 +121,32 @@ function notRead(message: string, journalKey: string, error: unknown): HttpsErro
   return new HttpsError('unavailable', 'page');
 }
 
-/** The answer to `page`: a page of the journal's list. Every reason to refuse gives the same answer. */
-export async function listedGuestPage(db: Firestore, journalKey: string, journal: Data, tenantId: string, pageKey: string): Promise<GuestPageView> {
-  const listed = guestPagePaths(journal['guestPageUrls']).some((path) => guestPageKey(path) === pageKey);
-  if (!listed) throw new HttpsError('permission-denied', 'page');
+/**
+ * The answer to `page`: a page of the journal's list, or one that an album on a listed page leads to. Every reason to refuse
+ * gives the same answer. `pageKeys` = the pages of the second kind, for the links of the page.
+ */
+export async function openGuestPage(db: Firestore, journalKey: string, journal: Data, tenantId: string, pageKey: string): Promise<GuestPageView & { pageKeys: string[] }> {
+  const paths = guestPagePaths(journal['guestPageUrls']);
+  if (paths.length === 0) throw new HttpsError('permission-denied', 'page');
   // without it the page still opens; full addresses into the app then stay as they are stored
   const appUrl = await tenantLinks(tenantId).then((links) => links.appUrl).catch((error: unknown) => {
     logger.error('journalGuest: app address not read', { journalKey, error: safeErrorCode(error) });
     return '';
   });
-  const page = await readGuestPage(db, tenantId, pageKey, appUrl).catch((error: unknown) => {
+  try {
+    const listed = paths.some((path) => guestPageKey(path) === pageKey);
+    const [pageKeys, own] = await Promise.all([readAlbumPageKeys(db, tenantId, paths, appUrl), listed ? readGuestPage(db, tenantId, pageKey, appUrl) : undefined]);
+    // a page that is not open to guests is not read
+    const page = own ?? (!listed && pageKeys.includes(pageKey) ? await readGuestPage(db, tenantId, pageKey, appUrl) : undefined);
+    if (page) return { ...page, pageKeys };
+  } catch (error: unknown) {
     throw notRead('journalGuest: page not read', journalKey, error);
-  });
-  if (!page) throw new HttpsError('permission-denied', 'page');
-  return page;
+  }
+  throw new HttpsError('permission-denied', 'page');
 }
 
 /** What the journal's settings add to `view`. Never rejects; what is not set or cannot be shown is left out. */
-export async function guestExtras(db: Firestore, journalKey: string, journal: Data, tenantId: string): Promise<{ footer?: string; pages?: { key: string; title: string }[]; album?: true }> {
+export async function guestExtras(db: Firestore, journalKey: string, journal: Data, tenantId: string): Promise<{ footer?: string; pages?: GuestPageCard[]; album?: true }> {
   const footerKey = journal['footerKey'];
   if (footerKey !== undefined && footerKey !== null && footerKey !== '' && !isDocId(footerKey)) logger.error('journalGuest: footer key not valid', { journalKey });
   const [footer, pages] = await Promise.all([

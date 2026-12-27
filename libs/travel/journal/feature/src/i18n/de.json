@@ -32,7 +32,7 @@
     "footer_unknown": "Gewählte Fusszeile (gerade nicht abrufbar)",
     "pages_label": "Seiten für Gäste",
     "pages_add": "Adresse einer Seite einfügen",
-    "pages_helper": "Wer einen Gästelink hat, kann diese Seiten lesen, auch ohne Konto.",
+    "pages_helper": "Wer einen Gästelink hat, kann diese Seiten lesen, auch ohne Konto. Das gilt auch für Seiten, zu denen die Bilder eines Albums auf diesen Seiten führen.",
     "pages_invalid": "Das ist keine Seite dieser App. Kopiere die Adresse aus der Adresszeile.",
     "pages_max": "Du kannst höchstens 20 Seiten angeben.",
     "pages_hidden": "Gäste sehen diese Seite nicht. Prüfe, ob sie veröffentlicht ist.",

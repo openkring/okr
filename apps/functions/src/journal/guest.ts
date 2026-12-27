@@ -27,7 +27,7 @@ import { INVITES_PER_AUTHOR_PER_DAY, inviteName, isLivePerson, isReleasedGuest, 
 import { mayReuseByEmail } from '../calendar/invite-guest.logic';
 import { checkRateLimit } from '../publicApi/rateLimit';
 import { clientIpOf } from '../security/geo';
-import { checkGuestPages, guestExtras, listedGuestPage } from './guest-page';
+import { checkGuestPages, guestExtras, openGuestPage } from './guest-page';
 import { contentMark } from './guest-mark.logic';
 import { deleteGuestHistory, reportVisit } from './guest-visit';
 import { requireJournalAuthor } from './journal-auth';
@@ -300,7 +300,7 @@ export const journalGuest = onSecureCall('journalGuest',
         return { ...view, ...extras };
       }
       case 'page':
-        return { page: await listedGuestPage(db, req.journalKey, ctx.journal, ctx.tenants[0] ?? '', req.pageKey as string) };
+        return { page: await openGuestPage(db, req.journalKey, ctx.journal, ctx.tenants[0] ?? '', req.pageKey as string) };
       case 'icebergs':
         // the «Eisberge» layer of the guest map: the icebergs of the journal's tenant (spec 2.122)
         return icebergsOfTenant(db, ctx.tenants[0] ?? '') as unknown as Data;

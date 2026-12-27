@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { guestImageUrl, guestLink, guestPageSections, hasGuestSection, isGuestPage } from './guest-page.logic';
+import { albumPageKeys, guestImageUrl, guestLink, guestPageImage, guestPageSections, guestSectionOutline, isGuestPage } from './guest-page.logic';
 
 type Data = Record<string, unknown>;
 const page = (extra: Data = {}): Data => ({ state: 'published', tenants: ['t1'], type: 'content', sections: ['s1'], isPrivate: false, isArchived: false, ...extra });
@@ -57,12 +57,12 @@ describe('guestPageSections: which sections', () => {
   });
 });
 
-describe('hasGuestSection', () => {
+describe('guestSectionOutline', () => {
   it.each<[string, Data, boolean]>([
     ['an article', {}, true], ['a draft', { state: 'draft' }, false], ['people', { type: 'people' }, false], ['role admin', { roleNeeded: 'admin' }, false],
     ['an album without images', { type: 'album' }, false], ['a map without a position', { type: 'map' }, false], ['an article without text', { content: {} }, true],
   ])('%s: the same answer as guestPageSections', (_name, extra, expected) => {
-    expect(hasGuestSection(section(extra), 't1')).toBe(expected);
+    expect(guestSectionOutline(section(extra), 't1') !== undefined).toBe(expected);
     expect(one(extra) !== undefined).toBe(expected);
   });
 });
@@ -268,5 +268,70 @@ describe('guestLink', () => {
 
   it.each(['', 'nonsense', 'https://'])('an unusable app address %j changes nothing', (appUrl) => {
     expect(guestLink('https://example.org/x', appUrl)).toBe('https://example.org/x');
+  });
+});
+
+describe('guestPageSections: an embedded website', () => {
+  it('sends the address and the height only', () => {
+    const result = one({ type: 'iframe', title: 'Webcam', properties: { url: 'https://hlkf.panomax.com/x?y=1', height: 'L', style: 'width:1px', secret: 's' } });
+    expect(result).toMatchObject({ type: 'iframe', title: 'Webcam' });
+    expect(result?.properties).toEqual({ url: 'https://hlkf.panomax.com/x?y=1', height: 'L' });
+  });
+
+  it.each(['https://example.org/', 'http://hlkf.panomax.com/', 'javascript:alert(1)', '', undefined, 5])('holds back %j', (url) => {
+    expect(one({ type: 'iframe', properties: { url } })).toBeUndefined();
+  });
+});
+
+describe('guestPageSections: an image map', () => {
+  const area = (extra: Data = {}) => ({ id: 'd9', label: 'Deck <9>', caption: 'Sonne\nDach', action: { type: 1, url: '/person/p1' }, image: { type: 0, url: 'tenant/t1/d9.png', credit: 'X' }, ...extra });
+  const map = (properties: Data) => one({ type: 'imagemap', title: 'Deckplan', properties });
+
+  it('becomes an article with name, text and picture of each area', () => {
+    const result = map({ panel: 'detail', areas: [area(), area({ image: undefined }), 'x'] });
+    expect(result).toMatchObject({ type: 'article', title: 'Deckplan' });
+    expect(result?.properties['blocks']).toEqual([
+      { type: 'text', html: expect.stringContaining('<h3>Deck &lt;9&gt;</h3><p>Sonne<br />Dach</p>') },
+      { type: 'image', image: expect.objectContaining({ url: expect.stringContaining('tenant/t1/d9.png'), actionUrl: '' }) },
+    ]);
+    expect(JSON.stringify(result)).not.toMatch(/person|credit/);
+  });
+
+  it('shows a text only where the map shows it too', () => {
+    expect(JSON.stringify(map({ panel: 'image', areas: [area()] }))).not.toContain('Sonne');
+  });
+
+  it.each<[string, Data]>([['no panel', { panel: 'none', areas: [area()] }], ['a table', { panel: 'table', areas: [area()] }], ['no areas', { panel: 'detail' }]])('is held back with %s', (_name, properties) => {
+    expect(map(properties)).toBeUndefined();
+  });
+});
+
+describe('guestPageImage', () => {
+  const picture = (url: string) => ({ type: 0, url, label: '' });
+  const outline = (extra: Data) => [guestSectionOutline(section(extra), 't1')].flatMap((s) => s ?? []);
+  const album = outline({ type: 'album', properties: { images: [picture('tenant/t2/no.jpg'), picture('tenant/t1/a.jpg'), picture('tenant/t1/b.jpg')] } });
+
+  it('takes the banner, else the first picture that a guest may see, in the size of a card', () => {
+    expect(guestPageImage(page({ bannerUrl: 'tenant/t1/banner.jpg' }), album)).toBe('https://bkaiser.imgix.net/tenant/t1/banner.jpg?auto=format&fit=max&w=800');
+    expect(guestPageImage(page({ bannerUrl: 'tenant/t2/banner.jpg' }), album)).toBe('https://bkaiser.imgix.net/tenant/t1/a.jpg?auto=format&fit=max&w=800');
+  });
+
+  it('finds the picture in a block, and prefers the big one of a hero to its logo', () => {
+    expect(guestPageImage(page(), outline({ properties: { blocks: [{ type: 'text', html: 'x' }, { type: 'image', image: picture('tenant/t1/c.jpg') }] } }))).toContain('/c.jpg');
+    expect(guestPageImage(page(), outline({ type: 'hero', properties: { logo: picture('tenant/t1/logo.png'), hero: picture('tenant/t1/hero.jpg') } }))).toContain('/hero.jpg');
+  });
+
+  it('gives none without a picture and for an embedded one', () => {
+    expect(guestPageImage(page(), outline({}))).toBeUndefined();
+    expect(guestPageImage(page({ bannerUrl: 'data:image/png;base64,AAAA' }), [])).toBeUndefined();
+  });
+});
+
+describe('albumPageKeys', () => {
+  it('takes the pages behind the pictures of an album, each once, and nothing from an article', () => {
+    const images = ['/private/p1/m', '/private/p1/m', '/public/p2/m', '/person/x', 'https://example.org/private/p3/m', 'https://t1.example/private/p4/m', ''].map((actionUrl) => ({ type: 0, url: 'tenant/t1/a.jpg', actionUrl }));
+    const album = guestSectionOutline(section({ type: 'album', properties: { images } }), 't1', 'https://t1.example');
+    const article = guestSectionOutline(section({ properties: { images: [{ type: 0, url: 'tenant/t1/a.jpg', actionUrl: '/private/p5/m' }] } }), 't1');
+    expect(albumPageKeys([album, article].flatMap((s) => s ?? []))).toEqual(['p1', 'p2', 'p4']);
   });
 });

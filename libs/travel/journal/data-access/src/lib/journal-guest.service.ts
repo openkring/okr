@@ -79,7 +79,7 @@ export type GuestPlannedStopView = PlannedStop & { state: PlannedStopState };
  * plain text.
  */
 export interface GuestPageSection {
-  key: string; type: 'article' | 'hero' | 'album' | 'map'; title: string; subTitle: string; intro: string; introPosition: string;
+  key: string; type: 'article' | 'hero' | 'album' | 'map' | 'iframe'; title: string; subTitle: string; intro: string; introPosition: string;
   /** a ColorIonic index, '' = none stored */
   color: string | number;
   colSize: string;
@@ -87,8 +87,13 @@ export interface GuestPageSection {
   content: { htmlContent: string; colSize?: number; position?: number };
   properties: Record<string, unknown>;
 }
-/** An internal page that the journal lists for its guests; it has at least one section. */
-export interface GuestPageView { key: string; title: string; subTitle: string; sections: GuestPageSection[] }
+/**
+ * An internal page that a guest may open: listed by the journal, or behind a picture of an album on a listed page. It has at least
+ * one section. `pageKeys` = the pages of the second kind; absent from an older server.
+ */
+export interface GuestPageView { key: string; title: string; subTitle: string; sections: GuestPageSection[]; pageKeys?: string[] }
+/** A page in the overview; `image` is a full public address, absent without a picture or from an older server. */
+export interface GuestPageCard { key: string; title: string; image?: string }
 
 export interface GuestJournalView {
   /** startDate: StoreDate or '' (absent from an older server) — the first day of the trip for «Tag N» */
@@ -105,7 +110,7 @@ export interface GuestJournalView {
   /** The footer under each footprint page (1.243): html cleaned by the server, with inline styles. Absent without a usable one. */
   footer?: string;
   /** The listed pages that can be shown, in the authors' order (1.243); absent when there is none. */
-  pages?: { key: string; title: string }[];
+  pages?: GuestPageCard[];
   /** Whether there is an album of all photos (1.243). */
   album?: true;
 }

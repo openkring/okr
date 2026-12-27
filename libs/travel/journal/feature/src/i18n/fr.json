@@ -32,7 +32,7 @@
     "footer_unknown": "Pied de page choisi (indisponible pour le moment)",
     "pages_label": "Pages pour les invités",
     "pages_add": "Colle l’adresse d’une page",
-    "pages_helper": "Toute personne avec un lien d’invité peut lire ces pages, même sans compte.",
+    "pages_helper": "Toute personne avec un lien d’invité peut lire ces pages, même sans compte. Cela vaut aussi pour les pages auxquelles mènent les images d’un album sur ces pages.",
     "pages_invalid": "Ce n’est pas une page de cette application. Copie l’adresse depuis la barre d’adresse.",
     "pages_max": "Tu peux indiquer 20 pages au maximum.",
     "pages_hidden": "Les invités ne voient pas cette page. Vérifie qu’elle est publiée.",

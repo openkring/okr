@@ -7,6 +7,12 @@ import { getImgixUrl, isDirectImageUrl, toAbsoluteImageUrl } from '@okr/shared-u
 /** a 4:3 crop, sharp on a phone's half-width tile and on a quarter of a large screen */
 const TILE_PARAMS = 'auto=format,compress&fit=crop&crop=entropy&w=600&h=450';
 
+/** The tile-sized version, also of a full imgix address with a size of its own (the travel journal's guests get those). */
+export function tileImageUrl(url: string, imgixBaseUrl: string): string {
+  if (imgixBaseUrl && url.startsWith(`${imgixBaseUrl}/`)) return `${url.split('?')[0]}?${TILE_PARAMS}`;
+  return isDirectImageUrl(url) ? url : toAbsoluteImageUrl(getImgixUrl(url, TILE_PARAMS), imgixBaseUrl);
+}
+
 /**
  * Thumbnails with the name of the picture written over them: `label` in bold, `overlay` below it.
  * Presentation only, like `okr-image-grid`: it emits the picked image, the host decides what happens.
@@ -59,7 +65,6 @@ export class NamedImageGrid {
   public imageClicked = output<ImageConfig>();
 
   protected tileUrl(image: ImageConfig): string {
-    const url = displayImageUrl(this.imageRefResolver, image.url);
-    return isDirectImageUrl(url) ? url : toAbsoluteImageUrl(getImgixUrl(url, TILE_PARAMS), this.imgixBaseUrl());
+    return tileImageUrl(displayImageUrl(this.imageRefResolver, image.url), this.imgixBaseUrl());
   }
 }

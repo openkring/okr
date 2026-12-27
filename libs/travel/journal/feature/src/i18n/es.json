@@ -32,7 +32,7 @@
     "footer_unknown": "Pie de página elegido (no disponible en este momento)",
     "pages_label": "Páginas para invitados",
     "pages_add": "Pega la dirección de una página",
-    "pages_helper": "Quien tenga un enlace de invitado puede leer estas páginas, incluso sin cuenta.",
+    "pages_helper": "Quien tenga un enlace de invitado puede leer estas páginas, incluso sin cuenta. Esto vale también para las páginas a las que llevan las imágenes de un álbum en estas páginas.",
     "pages_invalid": "Esta no es una página de esta aplicación. Copia la dirección desde la barra de direcciones.",
     "pages_max": "Puedes indicar 20 páginas como máximo.",
     "pages_hidden": "Los invitados no ven esta página. Comprueba que esté publicada.",

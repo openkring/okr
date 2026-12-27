@@ -1,10 +1,10 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
 
-import { AlbumSectionComponent, ArticleSectionComponent, HeroSectionComponent } from '@okr/cms-section-feature';
+import { AlbumSectionComponent, ArticleSectionComponent, HeroSectionComponent, IframeSectionComponent } from '@okr/cms-section-feature';
 import { I18nService } from '@okr/shared-i18n';
 import {
-  ALBUM_SECTION_SHAPE, AlbumSection, ARTICLE_SECTION_SHAPE, ArticleSection, HERO_SECTION_SHAPE, HeroSection, ImageConfig, MAP_SECTION_SHAPE, MapConfig, SectionModel,
+  ALBUM_SECTION_SHAPE, AlbumSection, ARTICLE_SECTION_SHAPE, ArticleSection, HERO_SECTION_SHAPE, HeroSection, IFRAME_SECTION_SHAPE, IframeSection, MAP_SECTION_SHAPE, MapConfig, SectionModel,
 } from '@okr/shared-models';
 import { IMAGE_LINK_HANDLER, ImageLinkHandler, RouteBaseLayer, RouteMap } from '@okr/shared-ui';
 import { GuestPageSection, GuestPageView } from '@okr/travel-journal-data-access';
@@ -14,6 +14,7 @@ import { routeBaseLayers } from './journal-base-layers';
 
 const SHAPES: Record<GuestPageSection['type'], SectionModel> = {
   hero: HERO_SECTION_SHAPE, article: ARTICLE_SECTION_SHAPE, album: ALBUM_SECTION_SHAPE, map: MAP_SECTION_SHAPE,
+  iframe: IFRAME_SECTION_SHAPE,
 };
 
 /** The section of the server's answer as the CMS components draw it: the defaults of its type below what was sent. */
@@ -45,7 +46,7 @@ interface GuestMap { center: [number, number]; zoom: number; baseLayers: RouteBa
  */
 @Component({
   selector: 'okr-journal-guest-content',
-  imports: [HeroSectionComponent, ArticleSectionComponent, AlbumSectionComponent, RouteMap],
+  imports: [HeroSectionComponent, ArticleSectionComponent, AlbumSectionComponent, IframeSectionComponent, RouteMap],
   providers: [{ provide: IMAGE_LINK_HANDLER, useFactory: guestImageLinks }],
   host: { '(click)': 'followLink($event)' },
   styles: [`
@@ -65,6 +66,7 @@ interface GuestMap { center: [number, number]; zoom: number; baseLayers: RouteBa
         @switch (item.type) {
           @case ('hero') { <okr-hero-section [section]="item.hero" /> }
           @case ('article') { <okr-article-section [section]="item.article" /> }
+          @case ('iframe') { <okr-iframe-section [section]="item.iframe" /> }
           @default {
             @if (item.intro && item.introAbove) { <p class="intro">{{ item.intro }}</p> }
             @if (item.model.title) { <h3>{{ item.model.title }}</h3> }
@@ -76,7 +78,8 @@ interface GuestMap { center: [number, number]; zoom: number; baseLayers: RouteBa
                   [layerSwitchLabel]="i18n.layer_switch()" />
               </div>
             } @else if (item.type === 'album') {
-              <okr-album-section [section]="item.album" [explicitImages]="item.images" [showStyleSelect]="false" />
+              <!-- draws the images stored in the section; [explicitImages] would hide their names and the way to their pages -->
+              <okr-album-section [section]="item.album" [showStyleSelect]="false" />
             }
           }
         }
@@ -94,9 +97,8 @@ export class JournalGuestContent {
   protected readonly sections = computed(() => this.page().sections.map((section) => {
     const model = sectionModel(guestSectionLinks(section, this.links()));
     return {
-      type: section.type, model, hero: model as HeroSection, article: model as ArticleSection, album: model as AlbumSection,
+      type: section.type, model, hero: model as HeroSection, article: model as ArticleSection, album: model as AlbumSection, iframe: model as IframeSection,
       intro: section.intro, introAbove: section.introPosition === 'above',
-      images: section.type === 'album' ? ((model as AlbumSection).properties.images ?? []) as ImageConfig[] : [],
       map: section.type === 'map' ? this.mapOf(model.properties as unknown as MapConfig) : undefined,
     };
   }));

@@ -1,4 +1,5 @@
-import { guestPagePath } from '@okr/travel-journal-util';
+import { escapeHtml, getSafeEmbedUrl } from '@okr/shared-util-core';
+import { guestPageKey, guestPagePath } from '@okr/travel-journal-util';
 
 /*
  * Spec 1.243 — what a guest of a travel journal receives of an internal page. The answer is readable by anybody who
@@ -10,7 +11,7 @@ type Data = Record<string, unknown>;
 /** Reads one stored value; undefined = the field is left out. */
 type Reader = (value: unknown) => unknown;
 
-export const GUEST_PAGE_SECTION_TYPES = ['article', 'hero', 'album', 'map'] as const;
+export const GUEST_PAGE_SECTION_TYPES = ['article', 'hero', 'album', 'map', 'iframe'] as const;
 export type GuestPageSectionType = (typeof GUEST_PAGE_SECTION_TYPES)[number];
 
 export interface GuestPageSection {
@@ -30,6 +31,7 @@ export type GuestHtmlCleaner = (html: string, imageTenants: string[]) => string;
 const GUEST_ROLES: readonly unknown[] = [undefined, null, 'none', 'public', 'registered'];
 
 const isObject = (value: unknown): value is Data => typeof value === 'object' && value !== null && !Array.isArray(value);
+const word = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
 
 /** Published, not archived, and of this tenant. */
@@ -282,27 +284,53 @@ function mapProperties(properties: Data): Data | undefined {
   return { ...fields(properties, { ...TEXTS, centerLatitude: num, centerLongitude: num, zoom: num, layer: text }), useCurrentLocationAsCenter: false };
 }
 
+/** Only a website that the app itself embeds; the host is checked, the address is sent in its normalised form. */
+function iframeProperties(properties: Data): Data | undefined {
+  const url = getSafeEmbedUrl(text(properties['url']) as string | undefined);
+  return url ? { ...fields(properties, { ...TEXTS, height: text }), url } : undefined;
+}
+
+/**
+ * An image map with pictures in its panel as an article: each area with its name, text and picture, one below the other. A guest
+ * gets no map to click on (its component needs an account); a map without such pictures has nothing to show here.
+ */
+function withoutImageMap(data: Data): Data {
+  if (data['type'] !== 'imagemap') return data;
+  const properties = isObject(data['properties']) ? data['properties'] : {};
+  const isDetail = properties['panel'] === 'detail';
+  const areas = isDetail || properties['panel'] === 'image' ? (Array.isArray(properties['areas']) ? properties['areas'] : []).filter(isObject) : [];
+  const blocks = areas.flatMap((area) => {
+    if (!isObject(area['image']) || !area['image']['url']) return [];
+    const caption = isDetail ? word(area['caption']) : '';
+    const html = `<h3>${escapeHtml(word(area['label']))}</h3>${caption ? `<p>${escapeHtml(caption).replace(/\n/g, '<br />')}</p>` : ''}`;
+    return [{ type: 'text', html }, { type: 'image', image: area['image'] }];
+  });
+  return blocks.length > 0 ? { ...data, type: 'article', properties: { blocks } } : data;
+}
+
 function propertiesOf(type: GuestPageSectionType, properties: Data, ctx: Context): Data | undefined {
   switch (type) {
     case 'article': return articleProperties(properties, ctx);
     case 'hero': return heroProperties(properties, ctx);
     case 'album': return albumProperties(properties, ctx);
     case 'map': return mapProperties(properties);
+    case 'iframe': return iframeProperties(properties);
   }
 }
 
-function guestSection(key: string, data: Data, tenantId: string, clean: GuestHtmlCleaner, appUrl: string): GuestPageSection | undefined {
+function guestSection(key: string, stored: Data, tenantId: string, clean: GuestHtmlCleaner, appUrl: string): GuestPageSection | undefined {
+  const data = withoutImageMap(stored);
   const type = GUEST_PAGE_SECTION_TYPES.find((t) => t === data['type']);
   // a section of a travel journal has its own gate, the publishing of its footprint
   if (!type || !isLive(data, tenantId) || !GUEST_ROLES.includes(data['roleNeeded']) || data['journalKey']) return undefined;
   const tenants = strings(data['tenants']);
   const ctx: Context = { tenants, html: (v) => (typeof v === 'string' ? clean(v, tenants) : undefined), link: (v) => guestLink(v, appUrl) };
-  const stored = isObject(data['properties']) ? data['properties'] : {};
-  const properties = propertiesOf(type, stored, ctx);
+  const raw = isObject(data['properties']) ? data['properties'] : {};
+  const properties = propertiesOf(type, raw, ctx);
   if (!properties) return undefined;
   const content = isObject(data['content']) ? data['content'] : {};
   // drawn for an article without blocks only
-  const htmlContent = type === 'article' && !Array.isArray(stored['blocks']) && content['htmlContent'] ? String(ctx.html(content['htmlContent']) ?? '') : '';
+  const htmlContent = type === 'article' && !Array.isArray(raw['blocks']) && content['htmlContent'] ? String(ctx.html(content['htmlContent']) ?? '') : '';
   return {
     key, type,
     title: String(text(data['title']) ?? ''), subTitle: String(text(data['subTitle']) ?? ''), intro: String(text(data['intro']) ?? ''),
@@ -312,8 +340,31 @@ function guestSection(key: string, data: Data, tenantId: string, clean: GuestHtm
   };
 }
 
-/** Whether `guestPageSections` would send this section; no html is cleaned for the answer. */
-export const hasGuestSection = (data: Data, tenantId: string): boolean => guestSection('', data, tenantId, () => '', '') !== undefined;
+/** The section as `guestPageSections` would send it, but without its html (none is cleaned) and so without the blocks of text. */
+export const guestSectionOutline = (data: Data, tenantId: string, appUrl = ''): GuestPageSection | undefined => guestSection('', data, tenantId, () => '', appUrl);
+
+/** The first picture of a value that the readers have built; an embedded one (`data:`) is too big for a list. */
+function firstPicture(value: unknown): string | undefined {
+  if (Array.isArray(value)) return value.reduce<string | undefined>((found, item) => found ?? firstPicture(item), undefined);
+  if (!isObject(value)) return undefined;
+  const url = value['url'];
+  if (value['type'] === 0 && typeof url === 'string') return /^data:/i.test(url) ? undefined : url;
+  return firstPicture(Object.values(value));
+}
+
+/** The picture of a page's card: its banner, else the first one in `sections`; undefined = none. */
+export function guestPageImage(page: Data, sections: GuestPageSection[]): string | undefined {
+  const banner = word(page['bannerUrl']) ? guestImageUrl(page['bannerUrl'], strings(page['tenants'])) : undefined;
+  const url = banner && !/^data:/i.test(banner) ? banner : sections.reduce<string | undefined>((found, { properties }) => found ?? firstPicture(properties['hero']) ?? firstPicture(properties), undefined);
+  // a card is smaller than a page
+  return url?.startsWith(`https://${IMGIX_HOST}/`) ? url.replace(/([?&]w=)1600$/, '$1800') : url;
+}
+
+/** The keys of the pages that the pictures of the albums lead to, each once. */
+export function albumPageKeys(sections: GuestPageSection[]): string[] {
+  const images = sections.filter((s) => s.type === 'album').flatMap((s) => s.properties['images'] as Data[]);
+  return [...new Set(images.flatMap((i) => guestPageKey(String(i['actionUrl'])) ?? []))];
+}
 
 /** The keys of a page's sections, in order, each once. */
 export const sectionKeysOf = (page: Data): string[] => [...new Set(strings(page['sections']))];

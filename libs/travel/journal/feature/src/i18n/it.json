@@ -32,7 +32,7 @@
     "footer_unknown": "Piè di pagina scelto (al momento non disponibile)",
     "pages_label": "Pagine per gli ospiti",
     "pages_add": "Incolla l’indirizzo di una pagina",
-    "pages_helper": "Chi ha un link per ospiti può leggere queste pagine, anche senza account.",
+    "pages_helper": "Chi ha un link per ospiti può leggere queste pagine, anche senza account. Questo vale anche per le pagine a cui portano le immagini di un album in queste pagine.",
     "pages_invalid": "Questa non è una pagina di questa app. Copia l’indirizzo dalla barra degli indirizzi.",
     "pages_max": "Puoi indicare al massimo 20 pagine.",
     "pages_hidden": "Gli ospiti non vedono questa pagina. Controlla che sia pubblicata.",

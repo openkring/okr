@@ -546,7 +546,7 @@ export class JournalGuestPage {
   protected readonly pageView = signal<GuestPageView | undefined>(undefined);
   protected readonly pageTitle = computed(() => this.pageView()?.title ?? this.view()?.pages?.find((p) => p.key === this.page())?.title ?? '');
   protected readonly pageLinks = computed<GuestLinkContext>(() => ({
-    guestPath: this.guestPath(), pageKeys: (this.view()?.pages ?? []).map((p) => p.key), appOrigins: this.appStore.appLinkOrigins(),
+    guestPath: this.guestPath(), pageKeys: [...(this.view()?.pages ?? []).map((p) => p.key), ...(this.pageView()?.pageKeys ?? [])], appOrigins: this.appStore.appLinkOrigins(),
   }), { equal: sameGuestLinks }); // by value: a reload of the view must not draw the open page again
   protected readonly history = new JournalGuestHistory();
   /** Counts the pages asked for: only the answer to the last request counts. */

@@ -171,6 +171,11 @@ describe('readGuestPageTitles', () => {
     ]);
   });
 
+  it('adds the picture for the card', async () => {
+    putSection('abc-s', { properties: { images: [{ type: 0, url: 'tenant/t1/a.jpg' }] } });
+    expect(await readGuestPageTitles(db, 't1', ['/private/abc/m'])).toEqual([{ key: 'abc', title: 'Titel abc', image: 'https://bkaiser.imgix.net/tenant/t1/a.jpg?auto=format&fit=max&w=800' }]);
+  });
+
   it('reads nothing without a page', async () => {
     expect(await readGuestPageTitles(db, 't1', [])).toEqual([]);
     expect(h.reads).toEqual([]);
@@ -211,8 +216,43 @@ describe('journalGuest page', () => {
   });
 
   it('does not read a page that is not listed', async () => {
+    putPage('other');
+    putSection('other-s');
     await expect(guest({ action: 'page', pageKey: 'other' })).rejects.toMatchObject({ code: 'permission-denied', message: 'page' });
-    expect(pageReads()).toEqual([]);
+    expect(pageReads()).toEqual(['pages/abc', 'sections/abc-s']); // the listed page, for its albums
+  });
+
+  describe('behind an album', () => {
+    const albumTo = (...keys: string[]) => ({ type: 'album', properties: { images: keys.map((key) => ({ type: 0, url: 'tenant/t1/a.jpg', actionUrl: `/private/${key}/m` })) } });
+    beforeEach(() => {
+      putPage('album');
+      putSection('album-s', albumTo('abc'));
+      journal({ guestPageUrls: ['/private/album/m'] });
+    });
+
+    it('opens the page that a picture leads to, and names it to the album', async () => {
+      expect(await guest({ action: 'page', pageKey: 'abc' })).toMatchObject({ page: { key: 'abc', pageKeys: ['abc'] } });
+      expect(await guest({ action: 'page', pageKey: 'album' })).toMatchObject({ page: { key: 'album', pageKeys: ['abc'] } });
+    });
+
+    it('opens nothing behind an album on such a page', async () => {
+      putSection('abc-s', albumTo('far'));
+      putPage('far');
+      putSection('far-s');
+      await expect(guest({ action: 'page', pageKey: 'far' })).rejects.toMatchObject({ code: 'permission-denied', message: 'page' });
+    });
+
+    it.each<[string, () => void]>([
+      ['the album is for higher roles', () => putSection('album-s', { ...albumTo('abc'), roleNeeded: 'admin' })],
+      ['the album page is a draft', () => putPage('album', { state: 'draft' })],
+      ['the album page is no longer listed', () => journal({ guestPageUrls: ['/private/gone/m'] })],
+      ['the page itself is a draft', () => putPage('abc', { state: 'draft' })],
+      ['the page itself has nothing for guests', () => putSection('abc-s', { roleNeeded: 'admin' })],
+      ['only a text links to it', () => putSection('album-s', { content: { htmlContent: '<a href="/private/abc/m">x</a>' } })],
+    ])('refuses it when %s', async (_name, change) => {
+      change();
+      await expect(guest({ action: 'page', pageKey: 'abc' })).rejects.toMatchObject({ code: 'permission-denied', message: 'page' });
+    });
   });
 
   it('refuses a revoked link before any page is read', async () => {

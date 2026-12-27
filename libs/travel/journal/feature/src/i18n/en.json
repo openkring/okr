@@ -32,7 +32,7 @@
     "footer_unknown": "Selected footer (not available right now)",
     "pages_label": "Pages for guests",
     "pages_add": "Paste the address of a page",
-    "pages_helper": "Anyone with a guest link can read these pages, even without an account.",
+    "pages_helper": "Anyone with a guest link can read these pages, even without an account. This also applies to pages that the pictures of an album on these pages lead to.",
     "pages_invalid": "This is not a page of this app. Copy the address from the address bar.",
     "pages_max": "You can list 20 pages at most.",
     "pages_hidden": "Guests do not see this page. Check that it is published.",
