@@ -25,7 +25,7 @@ function folder(patch: Partial<FolderModel> = {}): FolderModel {
   return f;
 }
 
-function setup(opts: Parameters<typeof fakeDeps>[0] & { folders?: FolderModel[]; appDomain?: string; emulator?: boolean } = {}) {
+function setup(opts: Parameters<typeof fakeDeps>[0] & { folders?: FolderModel[]; appDomain?: string; emulator?: boolean; sharedGrant?: boolean } = {}) {
   const base = fakeDeps({
     connections: [makeConnection('conn1', { ownerUid: 'uid1' })],
     refs: [],
@@ -34,6 +34,7 @@ function setup(opts: Parameters<typeof fakeDeps>[0] & { folders?: FolderModel[];
   const folders = new Map((opts.folders ?? [folder()]).map((f) => [f.okey, f]));
   const deletedTokens: string[] = [];
   const revoked: string[] = [];
+  const grantChecks: string[] = [];
   const pending = new Map<string, PendingGrantDoc>();
   const savedConnections: { conn: ProviderConnectionModel; sealed: string }[] = [];
   const deps: CallableDeps = {
@@ -51,6 +52,7 @@ function setup(opts: Parameters<typeof fakeDeps>[0] & { folders?: FolderModel[];
       return 'created';
     },
     listRefsOfConnection: async (k) => [...base.refs.values()].filter((r) => r.connectionKey === k && !r.isArchived),
+    otherGrantInUse: async (email, ownPath) => { grantChecks.push(`${email} ${ownPath}`); return opts.sharedGrant ?? false; },
     deleteSealedToken: async (k) => { deletedTokens.push(k); },
     revokeToken: async (t) => { revoked.push(t); },
     takePendingGrant: async (id) => {
@@ -63,7 +65,7 @@ function setup(opts: Parameters<typeof fakeDeps>[0] & { folders?: FolderModel[];
       base.connections.set(conn.okey, conn);
     },
   };
-  return { ...base, deps, deletedTokens, revoked, pending, savedConnections };
+  return { ...base, deps, deletedTokens, revoked, grantChecks, pending, savedConnections };
 }
 
 async function rejection(p: Promise<unknown>): Promise<{ code?: string; message?: string }> {
@@ -342,6 +344,14 @@ describe('disconnect', () => {
     const s = setup({ refs: [makeRef('ref1')] });
     s.drive.refreshAccess.mockRejectedValueOnce(new TokenRevokedError());
     await disconnect(caller, { connectionKey: 'conn1' }, s.deps);
+    expect(s.deletedTokens).toEqual(['conn1']);
+    expect(s.connections.get('conn1')?.status).toBe('revoked');
+  });
+  it('does not revoke a grant another connection or calendar sync uses', async () => {
+    const s = setup({ sharedGrant: true, connections: [makeConnection('conn1', { ownerUid: 'uid1', accountEmail: 'anna@example.com' })] });
+    await disconnect(caller, { connectionKey: 'conn1' }, s.deps);
+    expect(s.grantChecks).toEqual(['anna@example.com provider-connections/conn1']);
+    expect(s.revoked).toEqual([]);
     expect(s.deletedTokens).toEqual(['conn1']);
     expect(s.connections.get('conn1')?.status).toBe('revoked');
   });

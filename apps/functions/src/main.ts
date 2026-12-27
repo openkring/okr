@@ -229,6 +229,8 @@ export const notifyCaleventOrganiser = Calendar.notifyCaleventOrganiser;
 export const subscribeExternalCalendar = Calendar.subscribeExternalCalendar;     // spec 1.240
 export const refreshExternalCalendar = Calendar.refreshExternalCalendar;
 export const unsubscribeExternalCalendar = Calendar.unsubscribeExternalCalendar;
+export { calendarSync } from './calendar/google-sync';        // spec 1.244: router: connectStart, connectFinish, syncNow, disconnect (own sync only)
+export { calendarSyncOauth } from './calendar/google-sync';   // Google OAuth redirect URI: parks the sealed grant as pending, 302 back to /calevent/my/c-calevents
 
 // badge
 export { onBadgeCountsWritten } from './badge/on-badge-counts-written';

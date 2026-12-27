@@ -31,6 +31,16 @@ export async function readSync(syncId: string): Promise<CalendarSyncModel | unde
   return snap.exists ? ({ ...snap.data(), okey: snap.id }) as CalendarSyncModel : undefined;
 }
 
+/** Connects, or reconnects, a member: overwrites whatever the doc held. */
+export async function writeSync(sync: CalendarSyncModel): Promise<void> {
+  const { okey, ...data } = sync;
+  await syncRef(okey).set({ ...data });
+}
+
+export async function deleteSync(syncId: string): Promise<void> {
+  await syncRef(syncId).delete();
+}
+
 /**
  * Updates the sync doc, unless it was deleted or revoked in the meantime (a running sync must not
  * bring a disconnected member back). true = written.
@@ -46,6 +56,11 @@ export async function updateSync(syncId: string, patch: Partial<CalendarSyncMode
 
 export async function readSealedToken(syncId: string): Promise<string | undefined> {
   return ((await tokenRef(syncId).get()).data() as ProviderTokenDoc | undefined)?.sealed;
+}
+
+export async function writeSealedToken(syncId: string, sealed: string): Promise<void> {
+  const doc: ProviderTokenDoc = { sealed };
+  await tokenRef(syncId).set(doc);
 }
 
 export async function deleteSealedToken(syncId: string): Promise<void> {

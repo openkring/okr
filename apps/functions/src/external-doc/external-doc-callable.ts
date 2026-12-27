@@ -15,12 +15,13 @@ import { publicAppOrigin, zurichStoreDateTime } from '@okr/shared-util-core';
 import { checkAppCheckToken } from '@okr/shared-util-functions';
 import { makeOpRouter, type OpHandler } from '../_router';
 import { isImpersonated } from '../_shared/impersonation';
+import { otherGrantInUse, revokeUnlessShared } from '../calendar/google-sync/grant-use';
 import * as gdrive from './gdrive-client';
 import { ExportTooLargeError, TokenRevokedError, UpstreamGoneError } from './gdrive-client';
 import { exportPlan, FolderNotAllowedError, mayLinkInto, returnOrigin, UnsupportedFileError } from './external-doc.decide';
 import { openWatch, realSyncDeps, type SyncDeps } from './external-doc-sync';
 import { oauthRedirectUri } from './external-doc-oauth';
-import { isGrantCode, pendingGrantId, type PendingGrantDoc } from './pending-grant';
+import { isGrantCode, pendingGrantId, takePendingGrant, type PendingGrantDoc } from './pending-grant';
 import { accessTokenFor, EXTDOC_ERROR, importSnapshot, importWithToken, recordRefFailure, type ImportResult } from './import-snapshot';
 import { EXTDOC_SECRETS } from './secrets';
 import { signState } from './signing';
@@ -61,6 +62,8 @@ export interface CallableDeps extends SyncDeps {
   listRefsOfConnection(connectionKey: string): Promise<ExternalDocModel[]>;
   deleteSealedToken(connectionKey: string): Promise<void>;
   revokeToken(token: string): Promise<void>;
+  /** Is the Google account used by another connection or calendar sync? A revoke would cut that one off too. */
+  otherGrantInUse(email: string, ownPath: string): Promise<boolean>;
   /** Reads AND deletes a pending grant in one transaction (one-time use); undefined when there is none. */
   takePendingGrant(id: string): Promise<PendingGrantDoc | undefined>;
   /** Writes the sealed token first, then the connection: an active connection always has its token. */
@@ -309,7 +312,10 @@ export async function unlink(caller: Caller, data: Data, deps: CallableDeps): Pr
   return { ok: true };
 }
 
-/** Stops every channel of the connection, revokes the grant at Google, deletes the token, status `revoked`. */
+/**
+ * Stops every channel of the connection, revokes the grant at Google (unless the account is used elsewhere),
+ * deletes the token, status `revoked`.
+ */
 export async function disconnect(caller: Caller, data: Data, deps: CallableDeps): Promise<{ ok: true }> {
   const conn = await ownConnection(caller, data['connectionKey'], deps);
   const { clientId, clientSecret, tokenKey } = deps.secrets();
@@ -328,13 +334,7 @@ export async function disconnect(caller: Caller, data: Data, deps: CallableDeps)
     await stopRefChannel(ref, accessToken, deps);
     if (ref.watchChannelId) await deps.updateRef(ref.okey, NO_CHANNEL);
   }
-  if (refreshToken) {
-    try {
-      await deps.revokeToken(refreshToken);
-    } catch (err) {
-      logger.warn(`${CF_NAME}: revoke failed`, { connectionKey: conn.okey, error: errName(err) });
-    }
-  }
+  if (refreshToken) await revokeUnlessShared(refreshToken, conn.accountEmail, `${ProviderConnectionCollection}/${conn.okey}`, deps);
   await deps.deleteSealedToken(conn.okey);
   await deps.updateConnection(conn.okey, { status: 'revoked', lastError: '' });
   return { ok: true };
@@ -395,16 +395,8 @@ export const realCallableDeps: CallableDeps = {
   },
   deleteSealedToken: async (key) => { await getFirestore().collection(ProviderTokenCollection).doc(key).delete(); },
   revokeToken: (token) => gdrive.revokeToken(token),
-  takePendingGrant: (id) => {
-    const db = getFirestore();
-    const doc = db.collection(ProviderTokenCollection).doc(id);
-    return db.runTransaction(async (tx) => {
-      const snap = await tx.get(doc);
-      if (!snap.exists) return undefined;
-      tx.delete(doc);
-      return snap.data() as PendingGrantDoc;
-    });
-  },
+  takePendingGrant,
+  otherGrantInUse,
   saveConnection: async (conn, sealed) => {
     const db = getFirestore();
     const tokenDoc: ProviderTokenDoc = { sealed };

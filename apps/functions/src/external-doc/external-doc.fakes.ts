@@ -35,7 +35,7 @@ export function makeRef(okey: string, patch: Partial<ExternalDocModel> = {}): Ex
 
 export function makeConnection(okey = 'conn1', patch: Partial<ProviderConnectionModel> = {}): ProviderConnectionModel {
   const conn = new ProviderConnectionModel('scs');
-  Object.assign(conn, { okey, ownerPersonKey: 'person1', ownerUid: 'uid1', status: 'active', ...patch });
+  Object.assign(conn, { okey, ownerPersonKey: 'person1', ownerUid: 'uid1', status: 'active', accountEmail: 'anna@example.com', ...patch });
   return conn;
 }
 
