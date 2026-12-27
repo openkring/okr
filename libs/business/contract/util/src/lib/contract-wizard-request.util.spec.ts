@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Field } from '@okr/shared-models';
 import type { GenerateInput } from './contract-generated.util';
-import { attemptFor, callWithRetry, needsContract, problemFieldLabels, requestDownload, wizardProblem } from './contract-wizard-request.util';
+import { attemptFor, callWithRetry, isContractChanged, needsContract, problemFieldLabels, requestDownload, wizardProblem } from './contract-wizard-request.util';
 
 const error = (code: string, details?: object) => Object.assign(new Error('x'), { code: 'functions/' + code, details });
 const busy = error('resource-exhausted', { retryAfterSeconds: 2 });
@@ -16,6 +16,12 @@ describe('wizardProblem', () => {
     ['invalid-argument', { reason: 'invalid-people', keys: ['contact'] }, 'people', 'parties'],
     ['invalid-argument', { reason: 'invalid-answers', keys: ['contract.endDate'] }, 'answers', 'details'],
     ['not-found', { reason: 'foreign-key' }, 'record', 'parties'],
+    ['failed-precondition', { reason: 'no-payee-iban' }, 'noAccount', 'template'],
+    ['failed-precondition', { reason: 'qr-iban-needs-reference' }, 'noAccount', 'template'],
+    ['failed-precondition', { reason: 'template-archived' }, 'template', 'template'],
+    ['failed-precondition', { reason: 'template-unpublished' }, 'template', 'template'],
+    // a new contract has nothing else that could be gone
+    ['not-found', undefined, 'template', 'template'],
     ['permission-denied', undefined, 'notAllowed', undefined],
     ['unauthenticated', undefined, 'signIn', undefined],
     ['resource-exhausted', undefined, 'busy', undefined],
@@ -117,10 +123,28 @@ describe('a refused new version', () => {
     expect(wizardProblem(refused, false)).toMatchObject({ kind: 'template', step: undefined });
     expect(wizardProblem(refused, true)).toMatchObject({ kind: 'template', step: 'template' });
   });
+  it('says that the contract or its template is gone, unless it is one of the people', () => {
+    expect(wizardProblem(error('not-found'), false)).toMatchObject({ kind: 'gone', step: undefined });
+    expect(wizardProblem(error('not-found', { reason: 'foreign-key' }), false)).toMatchObject({ kind: 'record', step: 'parties' });
+  });
+  it('cannot use its template without an account for the payment slip', () => {
+    expect(wizardProblem(error('failed-precondition', { reason: 'no-payee-iban' }), false)).toMatchObject({ kind: 'noAccount', step: undefined });
+  });
   it('sends the user to the contract when saving again would be refused too', () => {
     expect((['alreadySaved', 'changed', 'signed', 'signing', 'template'] as const).map((kind) => needsContract(kind, true))).toEqual([true, true, true, true, true]);
+    expect(needsContract('gone', true)).toBe(true);
+    expect(needsContract('noAccount', true)).toBe(false);
     expect(needsContract('template', false)).toBe(false);
     expect(needsContract('connection', true)).toBe(false);
     expect(needsContract(undefined, true)).toBe(false);
+  });
+});
+
+describe('isContractChanged', () => {
+  it('knows the refusal by its reason', () => {
+    expect(isContractChanged(error('aborted', { reason: 'contract-changed' }))).toBe(true);
+    expect(isContractChanged(error('aborted'))).toBe(false);
+    expect(isContractChanged(new Error('upload failed: 403'))).toBe(false);
+    expect(isContractChanged(undefined)).toBe(false);
   });
 });

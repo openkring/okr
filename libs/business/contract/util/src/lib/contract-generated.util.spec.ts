@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AVATAR_INFO_SHAPE, AvatarInfo, ContractDocumentRef, ContractParty, GeneratedInfo, SigningState } from '@okr/shared-models';
+import { AVATAR_INFO_SHAPE, AvatarInfo, ContractDocumentRef, ContractModel, ContractParty, GeneratedInfo, SigningState } from '@okr/shared-models';
 import {
-  ChainDoc, collectChainDocs, ContractPeople, ContractStandardFields, defaultConfidentiality, earlierVersions, findGeneratedChain, invalidPeople, invalidStandardFields, lastGenerated,
+  ChainDoc, collectChainDocs, contractBaseOf, ContractPeople, ContractStandardFields, defaultConfidentiality, earlierVersions, findGeneratedChain, invalidPeople, invalidStandardFields, isContractBase, isSameBase, lastGenerated,
   MAX_SIGNERS_PER_SIDE, replaceParties, versionBlock,
 } from './contract-generated.util';
 
@@ -197,5 +197,47 @@ describe('earlierVersions', () => {
   it('is empty for a single file or none', () => {
     expect(earlierVersions([doc('a')])).toEqual([]);
     expect(earlierVersions([])).toEqual([]);
+  });
+});
+
+describe('what a new version started with', () => {
+  const parties = [{ role: 'internal', avatar: sender }, { role: 'guarantor', avatar: bruno }, { role: 'counterparty', avatar: muster }] as ContractParty[];
+  const contract = { ...new ContractModel('bkg'), ...standard(), parties, notes: 'x' } as ContractModel;
+  const base = contractBaseOf(contract);
+
+  it('is the standard fields and the parties of the document', () => {
+    expect(base).toEqual({
+      standard: standard(),
+      parties: [{ role: 'internal', modelType: 'org', key: 'beispiel' }, { role: 'counterparty', modelType: 'org', key: 'muster' }],
+    });
+    expect(isContractBase(base)).toBe(true);
+  });
+  it('gives an old contract the defaults of the model', () => {
+    const old = contractBaseOf({ name: 'Alt', startDate: null } as unknown as Partial<ContractModel>);
+    expect(old).toEqual({ standard: { name: 'Alt', contractType: 'other', contractNumber: '', startDate: '', endDate: '', confidentiality: 'internal' }, parties: [] });
+    expect(isSameBase(old, { name: 'Alt', contractType: 'other', parties: [] })).toBe(true);
+  });
+  it.each<[string, Partial<ContractModel>]>([
+    ['name', { name: 'Neu' }], ['type', { contractType: 'loan' }], ['number', { contractNumber: '7' }], ['start', { startDate: '20270102' }],
+    ['end', { endDate: '20271231' }], ['confidentiality', { confidentiality: 'strictlyConfidential' }],
+    ['another recipient', { parties: [parties[0], parties[1], { role: 'counterparty', avatar: anna }] }],
+    ['a person with the key of the organisation', { parties: [parties[0], { role: 'counterparty', avatar: avatar('muster') }] }],
+    ['one more sender', { parties: [...parties, { role: 'internal', avatar: muster }] }],
+    ['no recipient', { parties: [parties[0]] }],
+  ])('differs from a contract with another %s', (_what, change) => {
+    expect(isSameBase(base, { ...contract, ...change })).toBe(false);
+  });
+  it('does not mind the order, the names or anything else of the contract', () => {
+    const renamed = { role: 'counterparty', avatar: { ...muster, name2: 'Muster Holding' } } as ContractParty;
+    expect(isSameBase(base, { ...contract, notes: 'y', state: 'active', parties: [renamed, parties[0]] })).toBe(true);
+  });
+  it('refuses anything of another form', () => {
+    const party = { role: 'internal', modelType: 'org', key: 'x' };
+    for (const value of [undefined, null, 'x', {}, { standard: base.standard }, { parties: [] }, { standard: { ...base.standard, endDate: 5 }, parties: [] },
+      { standard: { name: 'x' }, parties: [] }, { standard: base.standard, parties: {} }, ...[null, 'x', { ...party, role: 'guarantor' }, { ...party, key: 5 }, { role: 'internal', key: 'x' }]
+        .map((wrong) => ({ standard: base.standard, parties: [wrong] }))]) {
+      expect(isContractBase(value)).toBe(false);
+    }
+    expect(isContractBase({ standard: base.standard, parties: [party] })).toBe(true);
   });
 });

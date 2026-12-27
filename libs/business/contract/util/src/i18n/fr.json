@@ -239,6 +239,7 @@
     "signError": "Les fichiers ne peuvent pas être affichés pour le moment. Réessaie plus tard.",
     "uploading": "Le fichier est en cours de téléversement …",
     "uploadError": "Le fichier n’a pas pu être téléversé. Réessaie.",
+    "priorReplaced": "Le fichier que tu voulais remplacer a été remplacé entre-temps par un autre. Téléverse à nouveau ton fichier et choisis le fichier le plus récent à remplacer.",
     "open": "Ouvrir le fichier",
     "role": {
       "label": "Type"
@@ -418,6 +419,8 @@
       "templateChanged": "Le modèle a changé depuis la dernière version. Vérifie toutes les indications.",
       "templateOutdated": "Le modèle a été modifié entre-temps ou n'est plus disponible. Ouvre le contrat et recommence.",
       "mismatch": "Dans le modèle de ce contrat, le texte et les champs ne correspondent pas. Demande à un admin de le corriger.",
+      "noAccount": "Le modèle de ce contrat ne peut pas être utilisé, car il manque un compte bancaire adapté pour le bulletin de versement. Demande à un admin de vérifier cela.",
+      "partiesChanged": "Les parties de ce contrat ont changé depuis la dernière version : choisis qui participe maintenant.",
       "noFile": "Ce contrat n'a pas été créé à partir d'un modèle. Tu ne peux donc pas créer de nouvelle version ici.",
       "notFound": "Ce contrat n'existe pas, ou tu n'as pas le droit de l'ouvrir.",
       "failed": "Le contrat n'a pas pu être chargé. Vérifie ta connexion internet et réessaie.",
@@ -478,11 +481,13 @@
       "record": "Une personne ou une organisation choisie n'existe plus. Choisis-la à nouveau.",
       "template": "Ce modèle n'est plus disponible. Choisis un modèle dans la liste.",
       "mismatch": "Le texte et les champs de ce modèle ne correspondent pas. Choisis un autre modèle ou demande à un admin de le corriger.",
+      "noAccount": "Ce modèle ne peut pas être utilisé, car il manque un compte bancaire adapté pour le bulletin de versement. Choisis un autre modèle ou demande à un admin de vérifier cela.",
       "missingEmail": "Aucune adresse e-mail trouvée pour : {names}. Ajoute-la ou choisis une autre personne.",
       "signed": "Ce contrat est déjà signé et ne peut plus être modifié.",
       "signing": "Ce contrat est en cours de signature. Tu ne pourras le modifier qu'ensuite.",
       "alreadySaved": "Le contrat a déjà été enregistré. Ce que tu as modifié ensuite n'y figure pas. Ouvre-le pour le vérifier.",
-      "changed": "Une autre version de ce contrat a été enregistrée entre-temps. Ouvre le contrat et recommence.",
+      "changed": "Le contrat a été modifié entre-temps. Ouvre-le et recommence.",
+      "gone": "Ce contrat ou son modèle n'existe plus. Regarde dans la liste des contrats.",
       "unknown": "Cela n'a pas fonctionné. Réessaie plus tard."
     },
     "download": {

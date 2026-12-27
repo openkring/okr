@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AVATAR_INFO_SHAPE, ContractModel } from '@okr/shared-models';
 import {
-  applyContractTypeChange, applyDerivedFields, coalesceContract, newSubscriptionTerms, clearedContractFields, derivePartyPersonKeys, formatLeadDays, getContractIndex, isLoanType, newContractModel, newLoanTerms,
+  applyContractTypeChange, applyDerivedFields, coalesceContract, withoutForeignTerms, newSubscriptionTerms, clearedContractFields, derivePartyPersonKeys, formatLeadDays, getContractIndex, isLoanType, newContractModel, newLoanTerms,
   parseLeadDays, sumLoans, toContractCreatePayload, toContractUpdatePayload, yearlyOrOncePrice, sortContracts,
 } from './contract.util';
 
@@ -149,6 +149,21 @@ describe('applyContractTypeChange', () => {
     const loan = { ...newLoanTerms(), interestRate: 2 };
     const c = Object.assign(new ContractModel('t1'), { contractType: 'loan', loan }) as ContractModel;
     expect(applyContractTypeChange(c, 'mortgage').loan).toBe(loan);
+  });
+});
+
+describe('withoutForeignTerms', () => {
+  const loan = newLoanTerms();
+  const subscription = newSubscriptionTerms();
+  const contract = (contractType: string) => ({ ...new ContractModel('t1'), contractType, loan, subscription }) as ContractModel;
+  it('keeps only the terms of the type', () => {
+    expect(withoutForeignTerms(contract('lease'))).toMatchObject({ loan: undefined, subscription: undefined });
+    expect(withoutForeignTerms(contract('mortgage'))).toMatchObject({ loan, subscription: undefined });
+    expect(withoutForeignTerms(contract('subscription'))).toMatchObject({ loan: undefined, subscription });
+  });
+  it('makes no terms where there are none', () => {
+    const none = { ...contract('loan'), loan: undefined };
+    expect(withoutForeignTerms(none).loan).toBeUndefined();
   });
 });
 

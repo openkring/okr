@@ -17,7 +17,8 @@ import { ContractWizardStore } from './contract-wizard.store';
 
 /**
  * `/contract/new` (spec 1.246): template, parties, details, preview; then the contract is saved as a draft.
- * `/contract/new-version/:contractKey` is the same page for a new version; it starts at the details.
+ * `/contract/new-version/:contractKey` is the same page for a new version; it starts at the details, or at the parties when
+ * one of them was replaced in the contract.
  */
 @Component({
   selector: 'okr-contract-wizard-page',
@@ -60,7 +61,9 @@ import { ContractWizardStore } from './contract-wizard.store';
         @if (store.problemText(); as problem) {
           <ion-note class="note" color="danger" role="alert">{{ problem }}</ion-note>
           @if (store.needsContract()) {
-            <ion-button class="ion-margin-start" size="small" (click)="goOnInContract()">{{ i18n.wizard_openContract() }}</ion-button>
+            <ion-button class="ion-margin-start" size="small" (click)="goOn()">
+              {{ store.problem()?.kind === 'gone' ? i18n.wizard_newVersion_contracts() : i18n.wizard_openContract() }}
+            </ion-button>
           }
         }
 
@@ -94,6 +97,7 @@ import { ContractWizardStore } from './contract-wizard.store';
             }
           }
           @case ('parties') {
+            @if (store.haveChangedParties()) { <ion-note class="note">{{ i18n.wizard_newVersion_partiesChanged() }}</ion-note> }
             <okr-contract-wizard-parties-form [i18n]="i18n" [people]="store.people()"
               (selectClicked)="select($event)" (removeClicked)="store.removeSigner($event.side, $event.person)" />
           }
@@ -267,11 +271,12 @@ export class ContractWizardPage implements OnInit {
     if (!this.hasLeft) await this.openContract();
   }
 
-  /** After a refusal that only the contract can solve. What was saved already is not asked for. */
-  protected async goOnInContract(): Promise<void> {
-    if (this.store.problem()?.kind !== 'alreadySaved' && !await this.canLeave()) return;
+  /** After a refusal that only the contract can solve, or the list when it is gone. What was saved already is not asked for. */
+  protected async goOn(): Promise<void> {
+    const kind = this.store.problem()?.kind;
+    if (kind !== 'alreadySaved' && !await this.canLeave()) return;
     this.store.giveUp();
-    await this.openContract();
+    await (kind === 'gone' ? this.openContracts() : this.openContract());
   }
 
   protected async openContracts(): Promise<void> {

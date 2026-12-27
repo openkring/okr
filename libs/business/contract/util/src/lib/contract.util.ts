@@ -70,15 +70,23 @@ export function isLoanType(type: ContractType | undefined): boolean {
  */
 export function applyContractTypeChange(c: ContractModel, contractType: ContractType): ContractModel {
   // subscription terms follow the type: seeded on the way in, dropped (deleted on update) on the way out
-  const subscription = contractType === 'subscription' ? c.subscription ?? newSubscriptionTerms() : undefined;
-  if (!isLoanType(contractType)) return { ...c, contractType, loan: undefined, subscription };
+  const changed = withoutForeignTerms({ ...c, contractType });
+  if (contractType === 'subscription') return { ...changed, subscription: changed.subscription ?? newSubscriptionTerms() };
+  if (!isLoanType(contractType)) return changed;
   const isNew = !c.okey;
   return {
-    ...c,
-    contractType,
-    loan: c.loan ?? newLoanTerms(),
-    subscription,
+    ...changed,
+    loan: changed.loan ?? newLoanTerms(),
     confidentiality: isNew && (c.confidentiality ?? 'internal') === 'internal' ? 'confidential' : c.confidentiality,
+  };
+}
+
+/** The model without the loan and subscription terms that its type does not have (undefined → to delete on update). */
+export function withoutForeignTerms(c: ContractModel): ContractModel {
+  return {
+    ...c,
+    loan: isLoanType(c.contractType) ? c.loan : undefined,
+    subscription: c.contractType === 'subscription' ? c.subscription : undefined,
   };
 }
 

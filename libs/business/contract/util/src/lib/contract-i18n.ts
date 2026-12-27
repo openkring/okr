@@ -76,7 +76,7 @@ export const CONTRACT_I18N_KEYS = {
 
   // dossier (file list + upload modal)
   file_empty: PFX + 'file.empty', file_signError: PFX + 'file.signError', file_uploading: PFX + 'file.uploading',
-  file_uploadError: PFX + 'file.uploadError', file_open: PFX + 'file.open',
+  file_uploadError: PFX + 'file.uploadError', file_priorReplaced: PFX + 'file.priorReplaced', file_open: PFX + 'file.open',
   file_role_label: PFX + 'file.role.label', file_docState_label: PFX + 'file.docState.label',
   file_title_label: PFX + 'file.title.label', file_title_placeholder: PFX + 'file.title.placeholder',
   file_title_helper: PFX + 'file.title.helper', file_prior_label: PFX + 'file.prior.label',
@@ -119,6 +119,7 @@ export const CONTRACT_WIZARD_I18N_KEYS = {
   wizard_newVersion_saved: PFX + 'wizard.newVersion.saved', wizard_newVersion_leaveSaving: PFX + 'wizard.newVersion.leaveSaving',
   wizard_newVersion_uploadedNewer: PFX + 'wizard.newVersion.uploadedNewer', wizard_newVersion_templateChanged: PFX + 'wizard.newVersion.templateChanged',
   wizard_newVersion_templateOutdated: PFX + 'wizard.newVersion.templateOutdated', wizard_newVersion_mismatch: PFX + 'wizard.newVersion.mismatch',
+  wizard_newVersion_noAccount: PFX + 'wizard.newVersion.noAccount', wizard_newVersion_partiesChanged: PFX + 'wizard.newVersion.partiesChanged',
   wizard_newVersion_noFile: PFX + 'wizard.newVersion.noFile', wizard_newVersion_notFound: PFX + 'wizard.newVersion.notFound',
   wizard_newVersion_failed: PFX + 'wizard.newVersion.failed', wizard_newVersion_contracts: PFX + 'wizard.newVersion.contracts',
   wizard_download_pdf: PFX + 'wizard.download.pdf', wizard_download_docx: PFX + 'wizard.download.docx',

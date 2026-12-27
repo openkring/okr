@@ -14,7 +14,7 @@ import { convertDateFormatToString, DateFormat, fill } from '@okr/shared-util-co
 import { ContractDocumentService, SignedContractDocument } from '@okr/business-contract-data-access';
 import {
   ChainDoc, CONTRACT_I18N_KEYS, contractFileIconName, contractFileMimeType, ContractI18n, documentKeysSignature, EarlierVersion, earlierVersions,
-  groupDocumentsByRole, pickFreshUrl, versionBlock,
+  groupDocumentsByRole, isContractChanged, pickFreshUrl, versionBlock,
 } from '@okr/business-contract-util';
 
 import { ContractDocumentUploadModal, ContractDocumentUploadResult } from './contract-document-upload.modal';
@@ -62,8 +62,8 @@ const SIGNED_URL_FRESH_MS = 8 * 60 * 1000;
         @if (uploading()) {
           <ion-item lines="none"><ion-note>{{ i18n.file_uploading() }}</ion-note></ion-item>
         }
-        @if (uploadFailed()) {
-          <ion-item lines="none"><ion-note color="danger">{{ i18n.file_uploadError() }}</ion-note></ion-item>
+        @if (uploadProblem(); as problem) {
+          <ion-item lines="none"><ion-note color="danger">{{ problem === 'priorReplaced' ? i18n.file_priorReplaced() : i18n.file_uploadError() }}</ion-note></ion-item>
         }
         @if (shareFailed()) {
           <ion-item lines="none"><ion-note color="danger">{{ i18n.file_shared_error() }}</ion-note></ion-item>
@@ -182,7 +182,7 @@ export class ContractDossier {
   protected readonly signedByKey = signal(new Map<string, SignedContractDocument>());
   protected readonly signFailed = signal(false);
   protected readonly uploading = signal(false);
-  protected readonly uploadFailed = signal(false);
+  protected readonly uploadProblem = signal<'failed' | 'priorReplaced' | undefined>(undefined);
   /** docKey whose member share is being changed, '' = none */
   protected readonly sharing = signal('');
   protected readonly shareFailed = signal(false);
@@ -318,7 +318,7 @@ export class ContractDossier {
     if (role !== 'confirm' || !data) return;
 
     this.uploading.set(true);
-    this.uploadFailed.set(false);
+    this.uploadProblem.set(undefined);
     try {
       // the server checks the declared type: name it even when the browser could not (HEIC on Chrome)
       const type = contractFileMimeType(data.file.name, data.file.type);
@@ -330,7 +330,10 @@ export class ContractDossier {
       this.changed.emit();
     } catch (error) {
       console.error('ContractDossier.addFile: upload failed', error);
-      this.uploadFailed.set(true);
+      const isPriorReplaced = isContractChanged(error);
+      this.uploadProblem.set(isPriorReplaced ? 'priorReplaced' : 'failed');
+      // so that the newest file is there to be chosen
+      if (isPriorReplaced) this.changed.emit();
     } finally {
       this.uploading.set(false);
     }

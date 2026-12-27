@@ -36,6 +36,8 @@ interface ContractWizardState {
   /** what the new version started with */
   loaded: WizardData | undefined;
   isTemplateChanged: boolean;
+  /** a party was replaced in the contract, so that somebody has to be chosen */
+  haveChangedParties: boolean;
   chosen: TemplateEntry | undefined;
   peopleChoices: PeopleChoices;
   standardChoices: StandardChoices;
@@ -65,6 +67,7 @@ const initialState: ContractWizardState = {
   newVersionBlock: undefined,
   loaded: undefined,
   isTemplateChanged: false,
+  haveChangedParties: false,
   chosen: undefined,
   peopleChoices: {},
   standardChoices: {},
@@ -141,15 +144,19 @@ export const ContractWizardStore = signalStore(
   })),
 
   withComputed((state) => ({
+    isNewVersion: computed(() => state.baseContractKey() !== ''),
+  })),
+
+  withComputed((state) => ({
     templateList: computed<TemplateList>(() => {
       const answer = state.templateAnswer();
       return offeredTemplates(answer?.read, state.isWaitingForTemplates(), !!answer && answer.retries !== state.templateRetries());
     }),
-    isNewVersion: computed(() => state.baseContractKey() !== ''),
     canManageTemplates: computed(() => hasRole('contentAdmin', state.appStore.currentUser())),
     people: computed(() => {
-      const ownOrg = state.appStore.getOrg(state.appStore.appConfig().ownerOrgId) ?? state.appStore.defaultOrg();
-      return peopleFrom(state.peopleChoices(), getAvatarInfo(state.appStore.currentPerson(), 'person'), getAvatarInfo(ownOrg, 'org'));
+      // a new version does not propose a sender: the former one may have been replaced by hand
+      const ownOrg = state.isNewVersion() ? undefined : state.appStore.getOrg(state.appStore.appConfig().ownerOrgId) ?? state.appStore.defaultOrg();
+      return peopleFrom(state.peopleChoices(), getAvatarInfo(state.appStore.currentPerson(), 'person'), ownOrg && getAvatarInfo(ownOrg, 'org'));
     }),
     standard: computed(() => standardFrom(state.standardChoices(), state.chosen()?.template, state.peopleChoices().recipient)),
     fields: computed<Field[]>(() => state.chosen()?.version.fields ?? []),
@@ -169,6 +176,7 @@ export const ContractWizardStore = signalStore(
       standard: state.standard(),
       answers: state.answers().answers,
       baseDocKey: state.loaded()?.baseDocKey,
+      base: state.loaded()?.base,
     })),
     /** the form of the template */
     definition: computed(() => {
@@ -221,7 +229,7 @@ export const ContractWizardStore = signalStore(
       }, state.isSaved());
     }),
     canGoOn: computed(() => canLeaveStep(state.step(), state.data(), state.answers().isValid)),
-    /** the user can only go on in the contract */
+    /** the user can only go on in the contract, or in the list when it is gone */
     needsContract: computed(() => needsContract(state.problem()?.kind, state.isNewVersion())),
     /** nothing else is going on, and everything is filled in: the file can be made */
     canMakeFile: computed(() => state.step() === 'preview' && !needsContract(state.problem()?.kind, state.isNewVersion())
@@ -250,6 +258,7 @@ export const ContractWizardStore = signalStore(
       // the texts for a new contract tell the user to choose another template
       if (state.isNewVersion() && problem.kind === 'template') return state.i18n.wizard_newVersion_templateOutdated();
       if (state.isNewVersion() && problem.kind === 'mismatch') return state.i18n.wizard_newVersion_mismatch();
+      if (state.isNewVersion() && problem.kind === 'noAccount') return state.i18n.wizard_newVersion_noAccount();
       const fields = problemFieldLabels(problem.keys, state.fields(), state.problemLabels()).join(', ');
       if ((problem.kind === 'people' || problem.kind === 'answers') && fields === '') return state.i18n.wizard_error_check();
       return fill(state.i18n[`wizard_error_${problem.kind}`](), { fields, names: problem.names.join(', ') });
@@ -333,7 +342,7 @@ export const ContractWizardStore = signalStore(
       if (block) return { block };
       const entry = await store.templateService.readPublished(generated.templateKey);
       if (!entry || !isOffered(entry.template, entry.version)) return { block: 'template' };
-      return { loaded: newVersionData(contract, chain, entry.template, entry.version, carryOverAnswers), hints: newVersionHints(chain, entry.version.version) };
+      return { loaded: newVersionData(contract, chain, entry.template, entry.version, carryOverAnswers), hints: newVersionHints(contract, chain, entry.version.version) };
     };
 
     const goTo = (step: WizardStep) => {
@@ -382,10 +391,12 @@ export const ContractWizardStore = signalStore(
             return;
           }
           const { loaded, hints } = read;
+          const haveChangedParties = hints.includes('partiesChanged');
           patchState(store, {
             loaded,
             hasStarted: true,
-            step: firstStep(1, true),
+            haveChangedParties,
+            step: firstStep(1, true, haveChangedParties),
             chosen: loaded.template && loaded.version && { template: loaded.template, version: loaded.version },
             peopleChoices: peopleChoicesOf(loaded.people),
             standardChoices: loaded.standard,
@@ -497,13 +508,13 @@ export const ContractWizardStore = signalStore(
         const input = generateInput(store.data());
         if (!store.canMakeFile() || !input) return false;
         const contractKey = store.contractKey();
-        const { baseDocKey } = store.data();
+        const { baseDocKey, base } = store.data();
         const opened = newestWizard;
         const isSameWizard = () => opened === newestWizard;
         const attempt = attemptFor(store.attempt(), input, () => newKey(ContractDocumentCollection));
         patchState(store, { isSaving: true, problem: undefined, attempt });
         try {
-          const answer = await callWithRetry(() => store.generatorService.save(input, contractKey, attempt.docKey, baseDocKey), isSameWizard, wait);
+          const answer = await callWithRetry(() => store.generatorService.save(input, contractKey, attempt.docKey, baseDocKey && base ? { baseDocKey, base } : undefined), isSameWizard, wait);
           if (!answer) return false;
           patchState(store, { isSaving: false, isSaved: true });
           return true;

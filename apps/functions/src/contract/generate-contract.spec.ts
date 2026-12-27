@@ -2,15 +2,15 @@ import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import Handlebars from 'handlebars';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ContractPeople, ContractStandardFields, GenerateContractResponse } from '@okr/business-contract-util';
+import { contractBaseOf, type ContractPeople, type ContractStandardFields, type GenerateContractResponse } from '@okr/business-contract-util';
 import { previewPayload } from '@okr/content-pdf-template-util';
 import { AVATAR_INFO_SHAPE, AvatarInfo, CategoryListModel, Field, TemplateModel, TemplateVersionModel } from '@okr/shared-models';
 import { renderDocument, type RenderSink } from '../pdf/render-document';
-import { FakeDocRef, FakeFirestore, FakeTransaction } from '../security/testing/firestore-fake';
+import { FakeDocRef, FakeFieldValue, FakeFirestore, FakeTransaction } from '../security/testing/firestore-fake';
 import { createFirestoreDeps } from '../workflow/firestore-deps';
 import type { PostalAddress } from './contract-request.util';
 import { firestoreGenerateDeps, generateContractDocument, GenerateDeps, prepareContractDocument } from './generate-contract';
-import { registerContractDocument } from './index';
+import { onContractWritten, registerContractDocument } from './index';
 
 // ── Firestore and the private bucket in memory ──
 const state = vi.hoisted(() => ({
@@ -19,7 +19,8 @@ const state = vi.hoisted(() => ({
   onMetadata: undefined as (() => unknown) | undefined,
 }));
 vi.mock('firebase-admin/firestore', async (original) =>
-  ({ ...(await original<typeof import('firebase-admin/firestore')>()), getFirestore: () => state.db }));
+  ({ ...(await original<typeof import('firebase-admin/firestore')>()), getFirestore: () => state.db,
+    FieldValue: (await import('../security/testing/firestore-fake')).FakeFieldValue }));
 vi.mock('../security/denials', () => ({ recordDenial: async () => undefined }));
 vi.mock('../_storage/private-bucket', () => ({
   privateBucket: () => ({
@@ -409,10 +410,12 @@ interface Call { uid?: string; roles?: Record<string, boolean>; callerTenant?: s
 /** Calls as a treasurer of bkg, unless told otherwise. The pause between two calls is over, unless `isTooSoon`. */
 async function call({ uid = 'u1', roles = { treasurer: true }, callerTenant = 'bkg', isTooSoon, ...data }: Call): Promise<GenerateContractResponse> {
   store.seed(`users/${uid}`, { tenants: [callerTenant], roles, personKey: 'bruno' });
+  // as the wizard does it; a test can start with something else
+  const base = typeof data['baseDocKey'] === 'string' && !('base' in data) ? { base: contractBaseOf(store.dump('contracts/c1') ?? {}) } : {};
   if (!isTooSoon) for (const id of store.ids('_rateLimits')) store.remove(`_rateLimits/${id}`);
   return await generateContractDocument.run({
     auth: { uid, token: {} }, app: { appId: 'app' }, rawRequest: { headers: {} },
-    data: { templateKey: 't1', templateVersion: 1, standard: STANDARD, people: PEOPLE, answers: { honorar: 1000 }, purpose: 'save', contractKey: 'c1', ...data },
+    data: { templateKey: 't1', templateVersion: 1, standard: STANDARD, people: PEOPLE, answers: { honorar: 1000 }, purpose: 'save', contractKey: 'c1', ...base, ...data },
   } as never) as GenerateContractResponse;
 }
 const save = (over: Call = {}) => call({ docKey: 'n1', ...over });
@@ -504,7 +507,7 @@ describe('generateContractDocument', () => {
       const { url, ...rest } = await preview();
       expect(rest).toEqual({ missingAddress: ['Muster AG', 'Beispiel GmbH'], missingEmail: [] });
       const link = JSON.parse(url ?? '');
-      expect(link).toMatchObject({ path: 'tenant/bkg/contract-previews/u1.pdf', action: 'read', responseDisposition: 'inline; filename="Mandat.pdf"' });
+      expect(link).toMatchObject({ path: 'tenant/bkg/contract-previews/u1.pdf', action: 'read', responseDisposition: 'inline; filename="contract.pdf"' });
       expect(Math.abs(link.expires - Date.now() - 600_000)).toBeLessThan(5000);
       expect([...state.files.keys()]).toEqual(['tenant/bkg/contract-previews/u1.pdf']);
       expect(written()).toEqual([0, 0, 0]);
@@ -525,9 +528,9 @@ describe('generateContractDocument', () => {
       expect(rendered()?.payload?.['document']).toMatchObject({ version: '2' });
       expect(written()).toEqual([1, 1, 0]);
     });
-    it('has a file name that is safe in the link', async () => {
-      const { url } = await preview({ standard: { ...STANDARD, name: 'Müller "x"\\\r\n; a/b' } });
-      expect(JSON.parse(url ?? '').responseDisposition).toBe('inline; filename="M_ller _x____; a_b.pdf"');
+    it('does not name the contract in the link', async () => {
+      const { url } = await preview({ format: 'docx', standard: { ...STANDARD, name: 'Mandat – Müller' } });
+      expect(JSON.parse(url ?? '').responseDisposition).toBe('inline; filename="contract.docx"');
     });
   });
 
@@ -715,6 +718,105 @@ describe('generateContractDocument', () => {
       await expect(save({ docKey: 'n2', baseDocKey: 'n1' })).rejects.toMatchObject(refused);
       expectFilesToMatch('n1');
     });
+
+    describe('when the contract was changed meanwhile', () => {
+      const isChanged = { code: 'aborted', details: { reason: 'contract-changed' } };
+      const bruno = { role: 'counterparty', avatar: RECORDS['person.bruno'] };
+      const next = (over: Call = {}) => save({ docKey: 'n2', baseDocKey: 'n1', ...over });
+
+      it.each<[string, () => Record<string, unknown>]>([
+        ['the end date', () => ({ endDate: '20271231' })],
+        ['the confidentiality', () => ({ confidentiality: 'strictlyConfidential', isStrictlyConfidential: true })],
+        ['a party', () => ({ parties: [contract().parties[0], bruno] })],
+        ['one more party in the role of the recipient', () => ({ parties: [...contract().parties, bruno] })],
+        ['the archive', () => ({ isArchived: true })],
+      ])('refuses and changes nothing: %s', async (_what, change) => {
+        await save();
+        const base = contractBaseOf(contract() as never);
+        const [original, patch] = [contract(), change()];
+        store.tamper('contracts/c1', patch);
+        await expect(next({ base })).rejects.toMatchObject(isChanged);
+        expect(renderDocument).toHaveBeenCalledTimes(1);
+        // also while the document is made
+        store.seed('contracts/c1', original);
+        state.onRender = () => store.tamper('contracts/c1', patch);
+        await expect(next({ base })).rejects.toMatchObject(isChanged);
+        expect(renderDocument).toHaveBeenCalledTimes(2);
+        expect(contract()).toEqual({ ...original, ...patch });
+        expectFilesToMatch('n1');
+      });
+      it('saves when nothing it writes was changed', async () => {
+        await save();
+        const base = contractBaseOf(contract() as never);
+        const guarantor = { role: 'guarantor', avatar: RECORDS['person.bruno'] };
+        store.tamper('contracts/c1', { notes: 'neu', state: 'active', parties: [guarantor, ...[...contract().parties].reverse()] });
+        await expect(next({ base, standard: { ...STANDARD, endDate: '20280101' } })).resolves.toMatchObject({ docKey: 'n2' });
+        expect(contract()).toMatchObject({ endDate: '20280101', notes: 'neu', state: 'active' });
+      });
+      it('takes an old contract without the fields', async () => {
+        await save();
+        const { contractNumber, endDate, confidentiality, ...old } = contract();
+        void [contractNumber, endDate, confidentiality];
+        store.seed('contracts/c1', old);
+        const base = contractBaseOf({ ...old, contractNumber: '', endDate: '', confidentiality: 'internal' } as never);
+        await expect(next({ base })).resolves.toMatchObject({ docKey: 'n2' });
+      });
+      it('answers a repeated request, also when the contract was changed or archived after it was saved', async () => {
+        await save();
+        const base = contractBaseOf(contract() as never);
+        await next({ base, standard: { ...STANDARD, name: 'Neu' } });
+        store.tamper('contracts/c1', { isArchived: true, endDate: '20271231' });
+        await expect(next({ base, standard: { ...STANDARD, name: 'Neu' } })).resolves.toMatchObject({ docKey: 'n2' });
+        expect(contract()['endDate']).toBe('20271231');
+      });
+      it('needs to know what the new version started with', async () => {
+        await save();
+        for (const base of [undefined, null, {}, { standard: STANDARD }, { standard: { ...STANDARD, name: 5 }, parties: [] }, { standard: STANDARD, parties: [{ role: 'x' }] }]) {
+          await expect(next({ base })).rejects.toMatchObject({ code: 'invalid-argument' });
+        }
+        expect(store.count('contract-documents')).toBe(1);
+        // a preview saves nothing
+        await expect(call({ purpose: 'preview', format: 'pdf', baseDocKey: 'n1', base: undefined })).resolves.toHaveProperty('url');
+      });
+      it('does not bring back a recipient who was replaced by hand', async () => {
+        await save();
+        store.tamper('contracts/c1', { parties: [contract().parties[0], { role: 'counterparty', avatar: RECORDS['person.anna'] }], partyPersonKeys: ['anna'] });
+        await next({ people: { ...PEOPLE, recipient: sent('anna', 'person'), contact: undefined } });
+        expect(contract().parties.map(({ role, avatar }) => [role, avatar.key])).toEqual([['internal', 'beispiel'], ['counterparty', 'anna']]);
+        expect(contract()['partyPersonKeys']).toEqual(['anna']);
+      });
+    });
+
+    describe('with another type', () => {
+      const loan = { principal: { amount: 100000 }, interestRate: 2, rateFixedUntil: '20270601' };
+      const subscription = { plan: 'Pro' };
+      const nextOfType = async (from: string, to: string) => {
+        await saveVersion({ contract: { contractType: from, loan, subscription }, standard: { ...STANDARD, contractType: to } });
+        return contract();
+      };
+      it('deletes the terms of the former type', async () => {
+        const changed = await nextOfType('loan', 'mandate');
+        expect(changed).not.toHaveProperty('loan');
+        expect(changed).not.toHaveProperty('subscription');
+      });
+      it('keeps the terms that the type has', async () => {
+        const changed = await nextOfType('loan', 'mortgage');
+        expect(changed['loan']).toEqual(loan);
+        expect(changed).not.toHaveProperty('subscription');
+      });
+      it('keeps those of a subscription', async () => {
+        const changed = await nextOfType('subscription', 'subscription');
+        expect(changed['subscription']).toEqual(subscription);
+        expect(changed).not.toHaveProperty('loan');
+      });
+      it('makes no empty terms for a loan', async () => {
+        await save({ standard: { ...STANDARD, contractType: 'loan' } });
+        expect(contract()).not.toHaveProperty('loan');
+        await save({ docKey: 'n2', baseDocKey: 'n1', standard: { ...STANDARD, contractType: 'mandate' } });
+        await save({ docKey: 'n3', baseDocKey: 'n2', standard: { ...STANDARD, contractType: 'loan' } });
+        expect(contract()).not.toHaveProperty('loan');
+      });
+    });
   });
 });
 
@@ -783,5 +885,118 @@ describe('registerContractDocument', () => {
     expect(file('n2')).toEqual({ contractKey: 'c9', version: '1' });
     expect(contract().documents.map((d) => d['docKey'])).toEqual(['n1']);
     expect(state.files.has(PATH)).toBe(true);
+  });
+  describe('when the former version is already replaced', () => {
+    const isChanged = { code: 'aborted', details: { reason: 'contract-changed' } };
+    const replaceByAnother = () => {
+      store.seed('contract-documents/up', { contractKey: 'c1', version: '2', priorVersionKey: 'n1' });
+      store.tamper('contracts/c1', { documents: [{ docKey: 'up', role: 'contract', title: 'Andere', docState: 'draft' }] });
+    };
+    it('refuses, changes nothing and removes the uploaded file', async () => {
+      replaceByAnother();
+      const before = everything();
+      await expect(register()).rejects.toMatchObject(isChanged);
+      expect(everything()).toEqual(before);
+      expect(state.files.has(PATH)).toBe(false);
+    });
+    it('also when that happens while the upload is checked', async () => {
+      state.onMetadata = replaceByAnother;
+      await expect(register()).rejects.toMatchObject(isChanged);
+      expect(contract().documents.map((d) => d['docKey'])).toEqual(['up']);
+      expect(state.files.has(PATH)).toBe(false);
+    });
+    it('answers a repeated request first, and keeps its file', async () => {
+      const { ref } = await register() as { ref: object };
+      await expect(register()).resolves.toEqual({ ref });
+      expect(state.files.has(PATH)).toBe(true);
+    });
+    it('keeps the file when an equal request has registered it meanwhile', async () => {
+      replaceByAnother();
+      const run = store.runTransaction.bind(store);
+      store.runTransaction = async (fn) => {
+        try { return await run(fn); } finally { store.seed('contract-documents/n2', { contractKey: 'c1', fullPath: PATH }); }
+      };
+      await expect(register()).rejects.toMatchObject(isChanged);
+      expect(state.files.has(PATH)).toBe(true);
+    });
+    it('still adds a file that replaces none', async () => {
+      replaceByAnother();
+      await register({ priorVersionKey: '' });
+      expect(contract().documents.map((d) => d['docKey'])).toEqual(['up', 'n2']);
+    });
+  });
+});
+
+describe('onContractWritten', () => {
+  type Parties = { partyPersonKeys: string[]; documents?: object[]; [field: string]: unknown };
+  const stateOf = (over: Parties) => ({ tenants: ['bkg'], isStrictlyConfidential: false, confidentiality: 'internal', documents: [{ docKey: 'n1' }], ...over });
+  const event = (before: Parties, after: Parties) => onContractWritten.run({
+    params: { id: 'c1' }, data: { before: { data: () => stateOf(before) }, after: { data: () => stateOf(after) } },
+  } as never);
+  const file = (key: string, ...parties: string[]) => store.seed(`contract-documents/${key}`, { contractKey: 'c1', partyPersonKeys: parties });
+  const partiesOf = (key: string) => store.dump(`contract-documents/${key}`)?.['partyPersonKeys'];
+  const [a, b, c] = ['a', 'b', 'c'].map((key) => ({ partyPersonKeys: [key] }));
+
+  beforeEach(() => seed({ 'contracts/c1': stateOf(c) }));
+
+  it('writes the stamp of the contract on its files, in one transaction', async () => {
+    file('n1', 'b');
+    store.seed('contract-documents/foreign', { contractKey: 'c2', partyPersonKeys: ['x'] });
+    await event(b, c);
+    expect(store.dump('contract-documents/n1')).toMatchObject({ partyPersonKeys: ['c'], isStrictlyConfidential: false, confidentiality: 'internal', tenants: ['bkg'] });
+    expect(partiesOf('foreign')).toEqual(['x']);
+    expect(store.commits).toBe(1);
+  });
+  it('uses the contract of today when the events come in the wrong order', async () => {
+    file('n1', 'a');
+    await event(b, c);
+    await event(a, b);
+    expect(partiesOf('n1')).toEqual(['c']);
+  });
+  it('keeps the party of the newest file after two changes and an upload', async () => {
+    // A→B, B→C, then n2 replaced n1; the event of the first change comes last
+    const documents = [{ docKey: 'n2' }];
+    store.tamper('contracts/c1', { documents });
+    file('n1', 'a');
+    file('n2', 'c');
+    await event(b, c);
+    await event(a, b);
+    expect(partiesOf('n2')).toEqual(['c']);
+    // a replaced file never gets a new party
+    expect(partiesOf('n1')).toEqual([]);
+  });
+  it('decides again when the contract changes while it writes', async () => {
+    file('n1', 'a');
+    store.tamper('contracts/c1', b);
+    const read = store.read.bind(store);
+    let isChanged = false;
+    const run = store.runTransaction.bind(store);
+    store.runTransaction = (fn) => run(async (tx) => {
+      const result = await fn(tx);
+      if (!isChanged) { isChanged = true; store.seed('contracts/c1', { ...read('contracts/c1')?.data, ...c }); }
+      return result;
+    });
+    await event(a, b);
+    expect(store.retries).toBe(1);
+    expect(partiesOf('n1')).toEqual(['c']);
+  });
+  it('does nothing for a contract that no longer exists', async () => {
+    file('n1', 'a');
+    store.remove('contracts/c1');
+    await expect(event(a, b)).resolves.toBeUndefined();
+    expect(partiesOf('n1')).toEqual(['a']);
+  });
+  it('does nothing when no access field was changed', async () => {
+    file('n1', 'a');
+    await event(c, { ...c, notes: 'x' });
+    expect(partiesOf('n1')).toEqual(['a']);
+  });
+  it('writes many files in several transactions', async () => {
+    const keys = Array.from({ length: 401 }, (_, i) => `d${i}`);
+    store.tamper('contracts/c1', { documents: keys.map((docKey) => ({ docKey })) });
+    keys.forEach((key) => file(key, 'a'));
+    await event(a, c);
+    expect(keys.every((key) => String(partiesOf(key)) === 'c')).toBe(true);
+    expect(store.commits).toBe(2);
   });
 });

@@ -34,6 +34,7 @@ describe('firstStep', () => {
     expect(firstStep(1, false)).toBe('parties');
     expect(firstStep(3, false)).toBe('template');
     expect(firstStep(3, true)).toBe('details');
+    expect(firstStep(3, true, true)).toBe('parties');
     expect(firstStep(0, false)).toBe('template');
   });
 
@@ -368,6 +369,7 @@ describe('a new version', () => {
   const chain = [uploaded, generatedWithV2];
   const contract = {
     okey: 'c1', name: 'Mandat', contractType: 'mandate', contractNumber: 'M-1', startDate: '20270101', endDate: '20271231', confidentiality: 'confidential',
+    parties: [{ role: 'internal', avatar: own }, { role: 'counterparty', avatar: org }],
   } as unknown as ContractModel;
   const tpl = { ...template, currentVersion: 3 } as TemplateModel;
   const v3 = { version: 3, status: 'published', fields: [field('honorar', 'number'), field('neu'), field('isNew', 'checkbox')] } as unknown as TemplateVersionModel;
@@ -387,15 +389,51 @@ describe('a new version', () => {
   it('takes the people of the newest generated file, also when they are chosen again', () => {
     expect(data.people).toEqual({ recipient: org, contact: anna, sender: own, signers: [{ side: 'theirs', person: anna }, { side: 'ours', person: me }] });
     expect(peopleFrom(peopleChoicesOf(data.people), bea, org)).toEqual(data.people);
-    const person = newVersionData(contract, [generatedWith(2, { recipient: bea, contact: undefined })], tpl, v3, carryOver).people;
+    const withBea = { ...contract, parties: [{ role: 'internal', avatar: own }, { role: 'counterparty', avatar: bea }] } as ContractModel;
+    const person = newVersionData(withBea, [generatedWith(2, { recipient: bea, contact: undefined })], tpl, v3, carryOver).people;
+    expect(person.recipient).toEqual(bea);
     expect('contact' in person).toBe(false);
   });
+  it('knows what the contract was like', () => {
+    expect(data.base).toEqual({ standard: data.standard, parties: [{ role: 'internal', modelType: 'org', key: own.key }, { role: 'counterparty', modelType: 'org', key: org.key }] });
+    // as stored, also where the wizard proposes something else
+    const old = newVersionData({ okey: 'c1', name: 'Alt', contractType: 'loan' } as unknown as ContractModel, chain, tpl, v3, carryOver);
+    expect(old.base?.standard.confidentiality).toBe('internal');
+  });
+  describe('when a party was replaced by hand', () => {
+    const withParties = (...parties: [string, AvatarInfo][]) => ({ ...contract, parties: parties.map(([role, avatar]) => ({ role, avatar })) }) as ContractModel;
+    const peopleOf = (changed: ContractModel) => newVersionData(changed, chain, tpl, v3, carryOver).people;
+    const ours = [{ side: 'ours', person: me }];
+    const theirs = [{ side: 'theirs', person: anna }];
+    it('leaves out the former recipient with the contact and the signers', () => {
+      expect(peopleOf(withParties(['internal', own], ['counterparty', bea]))).toEqual({ sender: own, signers: ours });
+    });
+    it('leaves out the former sender with the signers, and does not propose another one', () => {
+      const people = peopleOf(withParties(['internal', { ...org, key: 'other' }], ['counterparty', org]));
+      expect(people).toEqual({ recipient: org, contact: anna, signers: theirs });
+      const shown = peopleFrom(peopleChoicesOf(people), me, undefined);
+      expect(shown.sender).toBeUndefined();
+      expect(shown.signers).toEqual(theirs);
+    });
+    it('looks at the role and at the kind of record', () => {
+      expect(peopleOf(withParties(['internal', own], ['guarantor', org])).recipient).toBeUndefined();
+      expect(peopleOf(withParties(['internal', own], ['counterparty', { ...org, modelType: 'person' }])).recipient).toBeUndefined();
+      expect(peopleOf({ ...contract, parties: undefined } as unknown as ContractModel)).toEqual({ signers: [] });
+    });
+    it('keeps a recipient who got company', () => {
+      expect(peopleOf(withParties(['internal', own], ['counterparty', bea], ['counterparty', org]))).toEqual(data.people);
+    });
+    it('says so', () => {
+      expect(newVersionHints(withParties(['internal', own], ['counterparty', bea]), [generatedWithV3], 3)).toEqual(['partiesChanged']);
+      expect(newVersionHints(withParties(['counterparty', org]), [uploaded, generatedWithV2], 3)).toEqual(['uploadedNewer', 'partiesChanged', 'templateChanged']);
+    });
+  });
   it('says what differs from the last version', () => {
-    expect(newVersionHints([generatedWithV2], 3)).toEqual(['templateChanged']);
-    expect(newVersionHints([uploaded, generatedWithV3], 3)).toEqual(['uploadedNewer']);
-    expect(newVersionHints([uploaded, generatedWithV2], 3)).toEqual(['uploadedNewer', 'templateChanged']);
-    expect(newVersionHints([generatedWithV3], 3)).toEqual([]);
-    expect(newVersionHints([], 3)).toEqual([]);
+    expect(newVersionHints(contract, [generatedWithV2], 3)).toEqual(['templateChanged']);
+    expect(newVersionHints(contract, [uploaded, generatedWithV3], 3)).toEqual(['uploadedNewer']);
+    expect(newVersionHints(contract, [uploaded, generatedWithV2], 3)).toEqual(['uploadedNewer', 'templateChanged']);
+    expect(newVersionHints(contract, [generatedWithV3], 3)).toEqual([]);
+    expect(newVersionHints(contract, [], 3)).toEqual([]);
   });
   it('has nothing to lose until something differs from what was loaded', () => {
     expect(hasChanged(data, { ...data, answers: { ...data.answers } })).toBe(false);

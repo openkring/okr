@@ -6,8 +6,8 @@ import type { GenerateInput } from './contract-generated.util';
 import type { WizardStep } from './contract-wizard.util';
 
 export const WIZARD_PROBLEMS = [
-  'connection', 'busy', 'signIn', 'notAllowed', 'people', 'answers', 'record', 'template', 'mismatch', 'missingEmail', 'signed', 'signing',
-  'alreadySaved', 'changed', 'unknown',
+  'connection', 'busy', 'signIn', 'notAllowed', 'people', 'answers', 'record', 'template', 'mismatch', 'noAccount', 'missingEmail', 'signed',
+  'signing', 'alreadySaved', 'changed', 'gone', 'unknown',
 ] as const;
 export type WizardProblemKind = (typeof WIZARD_PROBLEMS)[number];
 
@@ -23,6 +23,12 @@ export interface WizardProblem {
 
 const BY_REASON: Partial<Record<string, { kind: WizardProblemKind; step?: WizardStep }>> = {
   'template-not-available': { kind: 'template', step: 'template' },
+  // withdrawn while the document was made
+  'template-archived': { kind: 'template', step: 'template' },
+  'template-unpublished': { kind: 'template', step: 'template' },
+  // the payment slip of the template needs an account
+  'no-payee-iban': { kind: 'noAccount', step: 'template' },
+  'qr-iban-needs-reference': { kind: 'noAccount', step: 'template' },
   'template-mismatch': { kind: 'mismatch', step: 'template' },
   'missing-email': { kind: 'missingEmail', step: 'parties' },
   'invalid-people': { kind: 'people', step: 'parties' },
@@ -36,6 +42,7 @@ const BY_CODE: Partial<Record<string, WizardProblemKind>> = {
   unavailable: 'connection', 'deadline-exceeded': 'connection',
   'resource-exhausted': 'busy',
   'permission-denied': 'notAllowed',
+  'not-found': 'gone',
   // no login, or the app itself was not recognised: the role of the user says nothing here
   unauthenticated: 'signIn',
 };
@@ -44,17 +51,24 @@ const BY_CODE: Partial<Record<string, WizardProblemKind>> = {
 export function wizardProblem(error: unknown, isNewContract: boolean): WizardProblem {
   const code = codeOf(error);
   const details = detailsOf(error);
-  const byReason = typeof details['reason'] === 'string' ? BY_REASON[details['reason']] : undefined;
+  const reason = typeof details['reason'] === 'string' ? details['reason'] : '';
+  // of a new contract, only the template can be gone
+  const byReason = BY_REASON[reason] ?? (code === 'not-found' && isNewContract ? BY_REASON['template-not-available'] : undefined);
   const kind = byReason?.kind ?? (code === 'aborted' ? (isNewContract ? 'alreadySaved' : 'changed') : BY_CODE[code] ?? 'unknown');
   // a new version keeps its template: there is no other one to choose
   const step = !isNewContract && byReason?.step === 'template' ? undefined : byReason?.step;
   return { kind, step, keys: textsOf(details['keys']), names: textsOf(details['names']) };
 }
 
-/** Saving again would be refused too: the user has to go on from the contract. */
+/** Saving again would be refused too: the user has to go on from the contract, or from the list when it is gone. */
 export function needsContract(kind: WizardProblemKind | undefined, isNewVersion: boolean): boolean {
   if (kind === 'template') return isNewVersion;
-  return kind === 'alreadySaved' || kind === 'changed' || kind === 'signed' || kind === 'signing';
+  return kind === 'alreadySaved' || kind === 'changed' || kind === 'signed' || kind === 'signing' || kind === 'gone';
+}
+
+/** Somebody else changed the contract meanwhile. Also the answer to an upload whose former version is already replaced. */
+export function isContractChanged(error: unknown): boolean {
+  return codeOf(error) === 'aborted' && detailsOf(error)['reason'] === 'contract-changed';
 }
 
 /**

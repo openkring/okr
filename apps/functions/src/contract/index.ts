@@ -4,7 +4,7 @@ import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { createHash } from 'crypto';
 
-import { signatureBlock } from '@okr/business-contract-util';
+import { isContractChanged, signatureBlock } from '@okr/business-contract-util';
 import { ContractCollection, ContractDocumentCollection, ContractDocumentRef, ContractModel, SigningInfo } from '@okr/shared-models';
 import { getTodayStr } from '@okr/shared-util-core';
 
@@ -23,6 +23,8 @@ const REGION = 'europe-west6';
 const CALLABLE = { region: REGION, enforceAppCheck: true, cors: true } as const;
 const URL_TTL_MS = 10 * 60 * 1000;
 const UPLOAD_TTL_MS = 15 * 60 * 1000;
+/** files per transaction; Firestore takes 500 writes */
+const RESTAMP_CHUNK = 400;
 const DOC_ROLES = ['contract', 'annex', 'amendment', 'correspondence', 'other'];
 const DOC_STATES = ['draft', 'redline', 'final', 'signed'];
 
@@ -78,13 +80,21 @@ export const onContractWritten = onDocumentWritten({ document: `${ContractCollec
   const after = event.data?.after.data();
   if (!needsRestamp(before, after) || !after) return;
   const db = getFirestore();
-  const docs = await db.collection(ContractDocumentCollection).where('contractKey', '==', event.params.id).get();
-  for (let i = 0; i < docs.docs.length; i += 400) {
-    const batch = db.batch();
-    docs.docs.slice(i, i + 400).forEach((d) => batch.update(d.ref, { ...restampContractDocument(d.id, d.data(), after) }));
-    await batch.commit();
+  const contractRef = db.collection(ContractCollection).doc(event.params.id);
+  const refs = (await db.collection(ContractDocumentCollection).where('contractKey', '==', event.params.id).get()).docs.map((d) => d.ref);
+  let count = 0;
+  for (let i = 0; i < refs.length; i += RESTAMP_CHUNK) {
+    // Events can arrive late and in any order: the contract of now counts, not the one of the event.
+    count += await db.runTransaction(async (tx) => {
+      const [contract, ...files] = await tx.getAll(contractRef, ...refs.slice(i, i + RESTAMP_CHUNK));
+      const current = contract.data();
+      if (!current) return 0;
+      const stored = files.filter((file) => file.exists);
+      stored.forEach((file) => tx.update(file.ref, { ...restampContractDocument(file.id, file.data() ?? {}, current) }));
+      return stored.length;
+    });
   }
-  logger.info(`onContractWritten: restamped ${docs.size} file(s) of contract ${event.params.id}`);
+  logger.info(`onContractWritten: restamped ${count} file(s) of contract ${event.params.id}`);
 });
 
 /** Step 1 of an upload (spec 1.5 §7.1): a short-lived V4 signed PUT URL into the private bucket and a fresh docKey. */
@@ -144,6 +154,12 @@ export const registerContractDocument = onSecureCall('registerContractDocument',
     if (reason) throw new HttpsError('failed-precondition', `${cf}: the prior version takes no new version`, { reason });
     return nextVersionOf(priorData);
   };
+  /** Refuses a prior version that the dossier no longer lists: another file took its place, and there would be two newest ones. */
+  const checkPriorListed = (contract: DocData): void => {
+    const listed = (contract['documents'] as ContractDocumentRef[] | undefined) ?? [];
+    if (!prior || listed.some((ref) => ref.docKey === prior)) return;
+    throw new HttpsError('aborted', `${cf}: the file to replace was replaced meanwhile`, { reason: 'contract-changed' });
+  };
   const known = registeredRef((await docRef.get()).data(), contractData);
   if (known) return { ref: known };
   versionAfter((await priorRef?.get())?.data());
@@ -168,6 +184,7 @@ export const registerContractDocument = onSecureCall('registerContractDocument',
     if (!fresh) throw new HttpsError('not-found', `${cf}: contract not found`);
     const registered = registeredRef((await tx.get(docRef)).data(), fresh);
     if (registered) return registered;
+    checkPriorListed(fresh);
     const version = versionAfter(priorRef && (await tx.get(priorRef)).data());
     // Access fields come from the strict-safe stamp of the contract as read INSIDE the transaction
     // (exactly as onContractWritten restamps them): a party removed or a confidentiality raised
@@ -177,6 +194,13 @@ export const registerContractDocument = onSecureCall('registerContractDocument',
     tx.create(docRef, docData);
     tx.update(contractRef, { documents: upsertDocumentRef((fresh['documents'] as ContractDocumentRef[]) ?? [], newRef, prior) });
     return newRef;
+  }).catch(async (error: unknown) => {
+    // the prior version does not come back, so nobody can register this file any more; an equal request may have done so before
+    if (isContractChanged(error)) {
+      await docRef.get().then((known) => (known.exists ? undefined : file.delete({ ignoreNotFound: true })))
+        .catch(() => logger.warn(`${cf}: could not remove the refused file ${docKey}`));
+    }
+    throw error;
   });
   logger.info(`${cf}: registered ${docKey} on contract ${contractKey} (tenant ${viewer.tenantId})`);
   return { ref };

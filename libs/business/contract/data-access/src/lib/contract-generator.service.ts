@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 
 import { activeFirebaseApp } from '@okr/shared-config';
-import { GenerateContractRequest, GenerateContractResponse, GenerateInput } from '@okr/business-contract-util';
+import { ContractBase, GenerateContractRequest, GenerateContractResponse, GenerateInput } from '@okr/business-contract-util';
 
 /** the server takes up to two minutes; the client waits a little longer */
 const TIMEOUT_MS = 130_000;
@@ -17,9 +17,12 @@ export class ContractGeneratorService {
     return this.generate({ ...input, purpose: 'preview', format, ...(baseDocKey ? { baseDocKey } : {}) });
   }
 
-  /** Saves the document in the contract. A repeated call with the same `docKey` stores it once. */
-  public async save(input: GenerateInput, contractKey: string, docKey: string, baseDocKey?: string): Promise<GenerateContractResponse> {
-    return this.generate({ ...input, purpose: 'save', contractKey, docKey, ...(baseDocKey ? { baseDocKey } : {}) });
+  /**
+   * Saves the document in the contract. A repeated call with the same `docKey` stores it once. `replaced` is for a new
+   * version: the file it replaces, and the contract as the user saw it.
+   */
+  public async save(input: GenerateInput, contractKey: string, docKey: string, replaced?: { baseDocKey: string; base: ContractBase }): Promise<GenerateContractResponse> {
+    return this.generate({ ...input, purpose: 'save', contractKey, docKey, ...replaced });
   }
 
   private async generate(request: GenerateContractRequest): Promise<GenerateContractResponse> {

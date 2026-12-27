@@ -3,7 +3,7 @@
 // Cloud Functions, where the input is untrusted: nothing here relies on its declared type.
 import { LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import {
-  AvatarInfo, Confidentiality, CONTRACT_TYPES, ContractDocumentRef, ContractParty, ContractType, GeneratedInfo, SigningInfo,
+  AvatarInfo, Confidentiality, CONTRACT_TYPES, ContractDocumentRef, ContractModel, ContractParty, ContractType, GeneratedInfo, SigningInfo,
 } from '@okr/shared-models';
 import { classifyStoreDate, isRenderableStoreDate } from '@okr/shared-util-core';
 import { isLoanType } from './contract.util';
@@ -32,10 +32,20 @@ export interface GenerateInput {
   answers: Record<string, unknown>;
 }
 
-/** The request of the callable `generateContractDocument`. `baseDocKey` names the file that a new version replaces. */
+/** What a new version started with, as stored in the contract. It is not saved when somebody changed that meanwhile. */
+export interface ContractBase {
+  standard: ContractStandardFields;
+  /** the parties in the roles of the sender and the recipient */
+  parties: { role: 'internal' | 'counterparty'; modelType: string; key: string }[];
+}
+
+/**
+ * The request of the callable `generateContractDocument`. `baseDocKey` names the file that a new version replaces; to save
+ * one, `base` is needed too.
+ */
 export type GenerateContractRequest = GenerateInput & (
   | { purpose: 'preview'; format: 'pdf' | 'docx'; baseDocKey?: string }
-  | { purpose: 'save'; contractKey: string; docKey: string; baseDocKey?: string });
+  | { purpose: 'save'; contractKey: string; docKey: string; baseDocKey?: string; base?: ContractBase });
 
 export interface GenerateContractResponse {
   /** preview only: a link that is valid for ten minutes */
@@ -92,6 +102,42 @@ export function invalidPeople(p: ContractPeople): ('recipient' | 'contact' | 'se
     signersTheirs: areSigners(signers, 'theirs'),
   };
   return (Object.keys(isValid) as (keyof typeof isValid)[]).filter((key) => !isValid[key]);
+}
+
+/** The part of a contract that a new version can change. An old contract without a field gets the default of the model. */
+export function contractBaseOf(contract: Partial<ContractModel>): ContractBase {
+  const defaults = new ContractModel('');
+  const { name, contractType, contractNumber, startDate, endDate, confidentiality, parties } = contract;
+  return {
+    standard: {
+      name: name ?? defaults.name, contractType: contractType ?? defaults.contractType, contractNumber: contractNumber ?? defaults.contractNumber,
+      startDate: startDate ?? defaults.startDate, endDate: endDate ?? defaults.endDate, confidentiality: confidentiality ?? defaults.confidentiality,
+    },
+    parties: (parties ?? []).flatMap(({ role, avatar }) =>
+      (role === 'internal' || role === 'counterparty' ? [{ role, modelType: avatar?.modelType ?? '', key: avatar?.key ?? '' }] : [])),
+  };
+}
+
+/**
+ * Has the form of a `ContractBase`. Its values are not judged: they are only compared with the contract, and an old
+ * contract may hold some that would not be accepted today.
+ */
+export function isContractBase(value: unknown): value is ContractBase {
+  const { standard, parties } = (value ?? {}) as Partial<Record<keyof ContractBase, unknown>>;
+  const hasTexts = (record: unknown, keys: string[]) =>
+    typeof record === 'object' && record !== null && keys.every((key) => typeof (record as Record<string, unknown>)[key] === 'string');
+  return hasTexts(standard, ['name', 'contractType', 'contractNumber', 'startDate', 'endDate', 'confidentiality'])
+    && Array.isArray(parties)
+    && parties.every((party) => hasTexts(party, ['role', 'modelType', 'key']) && ['internal', 'counterparty'].includes(party.role));
+}
+
+/** The contract still holds what `base` says. The order of the parties and their names make no difference. */
+export function isSameBase(base: ContractBase, contract: Partial<ContractModel>): boolean {
+  const stored = contractBaseOf(contract);
+  const partiesOf = ({ parties }: ContractBase) =>
+    JSON.stringify([...new Set(parties.map(({ role, modelType, key }) => JSON.stringify([role, modelType, key])))].sort());
+  return (Object.keys(stored.standard) as (keyof ContractStandardFields)[]).every((key) => stored.standard[key] === base.standard[key])
+    && partiesOf(stored) === partiesOf(base);
 }
 
 /**

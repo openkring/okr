@@ -166,7 +166,8 @@ export class ContractPage {
     ),
   });
 
-  protected readonly isLoading = computed(() => this.contractResource.isLoading());
+  /** not while it is read again: the page stays, with what the dossier has to say */
+  protected readonly isLoading = computed(() => this.contractResource.status() === 'loading');
   /** undefined for missing, denied, archived or another tenant's contract → not-found state */
   protected readonly contract = computed(() => {
     if (this.contractResource.status() === 'error') return undefined;

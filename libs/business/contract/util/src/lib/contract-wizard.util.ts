@@ -3,11 +3,11 @@
 // everything preset is computed from it, so that a preset never overwrites an entry.
 import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import {
-  type AvatarInfo, type ContractModel, type Field, type GeneratedInfo, OTHER_OPTION_VALUE, type TemplateModel, type TemplateVersionModel,
+  type AvatarInfo, type ContractModel, type ContractParty, type Field, type GeneratedInfo, OTHER_OPTION_VALUE, type TemplateModel, type TemplateVersionModel,
 } from '@okr/shared-models';
 import { FORM_OTHER_TEXT_MAX, getAvatarName, modelSelectKeyOf } from '@okr/shared-util-core';
 import {
-  type ChainDoc, type ContractPeople, type ContractStandardFields, defaultConfidentiality, type GenerateInput, invalidPeople, invalidStandardFields,
+  type ChainDoc, type ContractBase, contractBaseOf, type ContractPeople, type ContractStandardFields, defaultConfidentiality, type GenerateInput, invalidPeople, invalidStandardFields,
   lastGenerated,
 } from './contract-generated.util';
 
@@ -26,6 +26,8 @@ export interface WizardData {
   answers: Answers;
   /** the file that a new version replaces */
   baseDocKey?: string;
+  /** the contract as the new version found it */
+  base?: ContractBase;
 }
 
 /** Who the user chose. A list that is there replaces the preset signers of its side, also an empty one. */
@@ -82,8 +84,9 @@ export interface TemplateList {
 // Steps
 // ──────────────────────────────────────────
 
-export function firstStep(templateCount: number, isNewVersion: boolean): WizardStep {
-  if (isNewVersion) return 'details';
+/** A new version starts at the details, unless a party was replaced in the contract: then somebody has to be chosen. */
+export function firstStep(templateCount: number, isNewVersion: boolean, haveChangedParties = false): WizardStep {
+  if (isNewVersion) return haveChangedParties ? 'parties' : 'details';
   return templateCount === 1 ? 'parties' : 'template';
 }
 
@@ -331,7 +334,8 @@ export function openDetails(data: WizardData, answersValid: boolean, invalidAnsw
 
 /**
  * What a new version starts with: the standard fields of the contract as it is now, and the people and the answers of its
- * newest generated file. An answer is dropped when `version` has no field for it any more.
+ * newest generated file. An answer is dropped when `version` has no field for it any more, and so are a recipient and a
+ * sender who are no longer a party in that role.
  */
 export function newVersionData(
   contract: ContractModel, chain: ChainDoc[], template: TemplateModel, version: TemplateVersionModel,
@@ -342,25 +346,42 @@ export function newVersionData(
   return {
     template,
     version,
-    people: generated ? {
-      recipient: generated.recipient, ...(generated.contact ? { contact: generated.contact } : {}), sender: generated.sender, signers: generated.signers,
-    } : {},
+    people: generated ? remainingPeople(contract, generated) : {},
     standard: {
       name: name ?? '', contractType, contractNumber: contractNumber ?? '', startDate: startDate ?? '', endDate: endDate ?? '',
       confidentiality: confidentiality ?? defaultConfidentiality(contractType),
     },
     answers: carryOver(version.fields ?? [], generated?.answers ?? {}),
     baseDocKey: chain[0]?.okey,
+    base: contractBaseOf(contract),
   };
 }
 
+/** A party that was replaced by hand must not come back with the next version: it could open the contract again. */
+function remainingPeople(contract: ContractModel, { recipient, contact, sender, signers }: GeneratedInfo): ContractPeopleDraft {
+  const isParty = arePartiesStill(contract, { recipient, sender });
+  return {
+    ...(isParty.recipient ? { recipient, ...(contact ? { contact } : {}) } : {}),
+    ...(isParty.sender ? { sender } : {}),
+    signers: signers.filter(({ side }) => (side === 'theirs' ? isParty.recipient : isParty.sender)),
+  };
+}
+
+function arePartiesStill(contract: ContractModel, { recipient, sender }: Pick<GeneratedInfo, 'recipient' | 'sender'>) {
+  const isParty = (role: ContractParty['role'], avatar: AvatarInfo) => (contract.parties ?? []).some((party) =>
+    party.role === role && party.avatar?.key === avatar.key && party.avatar.modelType === avatar.modelType);
+  return { recipient: isParty('counterparty', recipient), sender: isParty('internal', sender) };
+}
+
 /** What the user should know before a new version is made with version `version` of the template. */
-export function newVersionHints(chain: ChainDoc[], version: number): ('templateChanged' | 'uploadedNewer')[] {
+export function newVersionHints(contract: ContractModel, chain: ChainDoc[], version: number): ('uploadedNewer' | 'partiesChanged' | 'templateChanged')[] {
   const last = lastGenerated(chain);
-  if (!last) return [];
+  if (!last?.generated) return [];
+  const isParty = arePartiesStill(contract, last.generated);
   return [
     ...(last === chain[0] ? [] : ['uploadedNewer' as const]),
-    ...(last.generated?.templateVersion === version ? [] : ['templateChanged' as const]),
+    ...(isParty.recipient && isParty.sender ? [] : ['partiesChanged' as const]),
+    ...(last.generated.templateVersion === version ? [] : ['templateChanged' as const]),
   ];
 }
 

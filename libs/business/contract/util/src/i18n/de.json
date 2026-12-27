@@ -239,6 +239,7 @@
     "signError": "Die Dateien können gerade nicht angezeigt werden. Versuche es später noch einmal.",
     "uploading": "Die Datei wird hochgeladen …",
     "uploadError": "Die Datei konnte nicht hochgeladen werden. Versuche es noch einmal.",
+    "priorReplaced": "Die Datei, die du ersetzen wolltest, wurde inzwischen durch eine andere ersetzt. Lade deine Datei nochmals hoch und wähle dabei die neueste Datei aus.",
     "open": "Datei öffnen",
     "role": {
       "label": "Art"
@@ -418,6 +419,8 @@
       "templateChanged": "Die Vorlage wurde seit der letzten Version geändert. Bitte prüfe alle Angaben.",
       "templateOutdated": "Die Vorlage wurde inzwischen geändert oder ist nicht mehr verfügbar. Bitte öffne den Vertrag und beginne nochmals.",
       "mismatch": "In der Vorlage dieses Vertrags passen der Text und die Felder nicht zusammen. Bitte einen Admin, sie zu korrigieren.",
+      "noAccount": "Die Vorlage dieses Vertrags lässt sich nicht verwenden, weil für den Einzahlungsschein ein passendes Bankkonto fehlt. Bitte einen Admin, das zu prüfen.",
+      "partiesChanged": "Die Parteien dieses Vertrags wurden seit der letzten Version geändert: Bitte wähle aus, wer jetzt beteiligt ist.",
       "noFile": "Dieser Vertrag wurde nicht aus einer Vorlage erstellt. Eine neue Version kannst du hier darum nicht erstellen.",
       "notFound": "Diesen Vertrag gibt es nicht, oder du darfst ihn nicht öffnen.",
       "failed": "Der Vertrag konnte nicht geladen werden. Prüfe deine Internetverbindung und versuche es nochmals.",
@@ -478,11 +481,13 @@
       "record": "Eine gewählte Person oder Organisation gibt es nicht mehr. Bitte wähle sie neu aus.",
       "template": "Diese Vorlage ist nicht mehr verfügbar. Bitte wähle eine Vorlage aus der Liste.",
       "mismatch": "In dieser Vorlage passen der Text und die Felder nicht zusammen. Wähle eine andere Vorlage oder bitte einen Admin, sie zu korrigieren.",
+      "noAccount": "Diese Vorlage lässt sich nicht verwenden, weil für den Einzahlungsschein ein passendes Bankkonto fehlt. Wähle eine andere Vorlage oder bitte einen Admin, das zu prüfen.",
       "missingEmail": "Keine E-Mail-Adresse gefunden für: {names}. Ergänze sie oder wähle eine andere Person.",
       "signed": "Dieser Vertrag ist schon unterschrieben und lässt sich nicht mehr ändern.",
       "signing": "Dieser Vertrag wird gerade unterschrieben. Du kannst ihn erst danach wieder ändern.",
       "alreadySaved": "Der Vertrag wurde bereits gespeichert. Was du danach geändert hast, ist nicht dabei. Öffne ihn, um ihn zu prüfen.",
-      "changed": "Inzwischen wurde eine andere Version dieses Vertrags gespeichert. Bitte öffne den Vertrag und beginne nochmals.",
+      "changed": "Der Vertrag wurde inzwischen geändert. Bitte öffne ihn und beginne nochmals.",
+      "gone": "Diesen Vertrag oder seine Vorlage gibt es nicht mehr. Schaue in der Liste der Verträge nach.",
       "unknown": "Das hat nicht geklappt. Bitte versuche es später nochmals."
     },
     "download": {

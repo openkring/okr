@@ -239,6 +239,7 @@
     "signError": "Al momento i file non possono essere visualizzati. Riprova più tardi.",
     "uploading": "Caricamento del file in corso …",
     "uploadError": "Non è stato possibile caricare il file. Riprova.",
+    "priorReplaced": "Il file che volevi sostituire è stato sostituito nel frattempo da un altro. Carica di nuovo il tuo file e scegli il file più recente da sostituire.",
     "open": "Apri il file",
     "role": {
       "label": "Tipo"
@@ -418,6 +419,8 @@
       "templateChanged": "Il modello è cambiato dall'ultima versione. Controlla tutti i dati.",
       "templateOutdated": "Il modello è stato modificato nel frattempo o non è più disponibile. Apri il contratto e ricomincia.",
       "mismatch": "Nel modello di questo contratto il testo e i campi non corrispondono. Chiedi a un admin di correggerlo.",
+      "noAccount": "Il modello di questo contratto non si può usare perché manca un conto bancario adatto per la polizza di versamento. Chiedi a un admin di controllare.",
+      "partiesChanged": "Le parti di questo contratto sono cambiate dall'ultima versione: scegli chi partecipa ora.",
       "noFile": "Questo contratto non è stato creato da un modello. Per questo non puoi creare qui una nuova versione.",
       "notFound": "Questo contratto non esiste oppure non puoi aprirlo.",
       "failed": "Non è stato possibile caricare il contratto. Controlla la connessione internet e riprova.",
@@ -478,11 +481,13 @@
       "record": "Una persona o un'organizzazione scelta non esiste più. Sceglila di nuovo.",
       "template": "Questo modello non è più disponibile. Scegli un modello dall'elenco.",
       "mismatch": "Il testo e i campi di questo modello non corrispondono. Scegli un altro modello o chiedi a un admin di correggerlo.",
+      "noAccount": "Questo modello non si può usare perché manca un conto bancario adatto per la polizza di versamento. Scegli un altro modello o chiedi a un admin di controllare.",
       "missingEmail": "Nessun indirizzo e-mail trovato per: {names}. Aggiungilo o scegli un'altra persona.",
       "signed": "Questo contratto è già firmato e non si può più modificare.",
       "signing": "Questo contratto viene firmato in questo momento. Potrai modificarlo solo dopo.",
       "alreadySaved": "Il contratto è già stato salvato. Ciò che hai modificato dopo non è incluso. Aprilo per controllarlo.",
-      "changed": "Nel frattempo è stata salvata un'altra versione di questo contratto. Apri il contratto e ricomincia.",
+      "changed": "Nel frattempo il contratto è stato modificato. Aprilo e ricomincia.",
+      "gone": "Questo contratto o il suo modello non esiste più. Guarda nell'elenco dei contratti.",
       "unknown": "Non ha funzionato. Riprova più tardi."
     },
     "download": {
