@@ -38,6 +38,8 @@ const PDF_ICON = 'filetypes:pdf';
 const HEIGHTS: Record<ButtonSize, string> = { s: '36', m: '44', l: '56', xl: '68' };
 /** diameter of a round button */
 const DIAMETERS: Record<ButtonSize, string> = { s: '48', m: '60', l: EMERGENCY_BUTTON_DIAMETER, xl: '92' };
+/** icon in px that goes with a size; L is the size of a new button, so it takes the default */
+const ICON_SIZES: Record<ButtonSize, number> = { s: 20, m: 24, l: DEFAULT_BUTTON_ICON_SIZE, xl: 48 };
 const AUTO = 'auto';
 
 type PresetLook = Pick<ButtonStyle, 'shape' | 'fill' | 'color'>;
@@ -136,6 +138,12 @@ export function buttonSizeOf(style: Partial<ButtonStyle> | undefined): ButtonSiz
 export function applyButtonSize(style: ButtonStyle, size: ButtonSize): ButtonStyle {
   if (isRound(style)) return { ...style, width: DIAMETERS[size], height: DIAMETERS[size] };
   return { ...style, width: AUTO, height: HEIGHTS[size] };
+}
+
+/** What picking a size in the editor does: the button takes its width and height, the icon the size that goes with it. */
+export function applyButtonSizeWithIcon(config: Partial<ButtonConfig> | undefined, size: ButtonSize): ButtonConfig {
+  const current = buttonConfigOf(config);
+  return { ...current, style: applyButtonSize(current.style, size), icon: { ...current.icon, size: ICON_SIZES[size] } };
 }
 
 /** The sizes a button may take (the same for every shape). */

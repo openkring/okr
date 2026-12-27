@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BUTTON_SECTION_SHAPE, ButtonAction, ButtonConfig, ButtonSection, ColorIonic, ViewPosition } from '@okr/shared-models';
 
 import {
-  applyButtonAction, applyButtonPreset, DOWNLOAD_BUTTON_LABEL, downloadButtonConfig, FILE_DOWNLOAD_BUTTON_LABEL, withUploadedFile, applyButtonSize, applyIconPlacement, buttonConfigOf, buttonPresetOf, buttonSizeOf, buttonSizesFor,
+  applyButtonAction, applyButtonPreset, DOWNLOAD_BUTTON_LABEL, downloadButtonConfig, FILE_DOWNLOAD_BUTTON_LABEL, withUploadedFile, applyButtonSize, applyButtonSizeWithIcon, applyIconPlacement, buttonConfigOf, buttonPresetOf, buttonSizeOf, buttonSizesFor,
   EMERGENCY_BUTTON_DIAMETER, EMERGENCY_BUTTON_LABEL, emergencyButtonConfig, iconPlacementOf, isEmergencyButton, withFixedEmergencyLook, withLegacyEmergency,
 } from './button-presets.util';
 
@@ -76,6 +76,23 @@ describe('sizes', () => {
   it('maps sizes to width and height and back', () => {
     for (const size of ['s', 'm', 'l', 'xl'] as const) expect(buttonSizeOf(applyButtonSize(config().style, size))).toBe(size);
     expect(buttonSizeOf({ ...config().style, width: '120', height: '40' })).toBeUndefined();
+  });
+
+  it('a picked size also sets the icon, for a label button and a round one', () => {
+    for (const shape of ['default', 'round'] as const) {
+      const start = config({ style: { ...config().style, shape }, icon: { name: 'add', size: 33, slot: 'end' } });
+      const sizes = (['s', 'm', 'l', 'xl'] as const).map((size) => {
+        const sized = applyButtonSizeWithIcon(start, size);
+        expect(buttonSizeOf(sized.style)).toBe(size);
+        expect(sized.icon).toMatchObject({ name: 'add', slot: 'end' });
+        return sized.icon.size;
+      });
+      expect(sizes).toEqual([20, 24, 40, 48]);
+    }
+  });
+
+  it('keeps the stored icon size when only the look changes', () => {
+    expect(applyButtonPreset(config({ icon: { name: 'add', size: 33, slot: 'end' } }), 'outline').icon.size).toBe(33);
   });
 
   it('offers S to XL for every shape; a stored whole width is a size of its own', () => {
