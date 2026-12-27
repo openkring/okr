@@ -8,7 +8,7 @@ import { ContractDocumentService, ContractGeneratorService } from '@okr/business
 import {
   answersFor, areSameAnswers, attemptFor, callWithRetry, canLeaveStep, changeAnswers, changeRecipient, changeStandard, CONTRACT_I18N_KEYS, CONTRACT_WIZARD_I18N_KEYS,
   ContractPeople, ContractStandardFields, ContractWizardI18n, firstStep, generateInput, GenerateInput, hasChanged, hasUnsaved, invalidPeople, isOffered, keepAnswers, lastGenerated, needsContract,
-  newVersionData, newVersionHints, offeredTemplates, openDetails, overlongAnswers, PeopleChoices, peopleChoicesOf, peopleFrom, problemFieldLabels, requestDownload, SaveAttempt,
+  newVersionData, newVersionHints, offeredTemplates, openDetails, overlongAnswers, PeopleChoices, peopleChoicesOf, peopleFrom, presetSender, problemFieldLabels, requestDownload, SaveAttempt,
   StandardChoices, standardFrom, startAnswers, stepAfter, stepBefore, TemplateAnswers, TemplateEntry, TemplateList, TemplateRead, togglePerson, versionBlock, WizardAnswers, WizardData,
   WizardProblem, wizardProblem, WizardStep,
 } from '@okr/business-contract-util';
@@ -156,7 +156,9 @@ export const ContractWizardStore = signalStore(
     people: computed(() => {
       // a new version does not propose a sender: the former one may have been replaced by hand
       const ownOrg = state.isNewVersion() ? undefined : state.appStore.getOrg(state.appStore.appConfig().ownerOrgId) ?? state.appStore.defaultOrg();
-      return peopleFrom(state.peopleChoices(), getAvatarInfo(state.appStore.currentPerson(), 'person'), ownOrg && getAvatarInfo(ownOrg, 'org'));
+      const currentUser = getAvatarInfo(state.appStore.currentPerson(), 'person');
+      const isOwner = !state.isNewVersion() && !!currentUser?.key && state.appStore.currentUser()?.okey === state.appStore.appConfig().ownerUserId;
+      return peopleFrom(state.peopleChoices(), currentUser, presetSender(ownOrg && getAvatarInfo(ownOrg, 'org'), currentUser, isOwner));
     }),
     standard: computed(() => standardFrom(state.standardChoices(), state.chosen()?.template, state.peopleChoices().recipient)),
     fields: computed<Field[]>(() => state.chosen()?.version.fields ?? []),
@@ -468,18 +470,19 @@ export const ContractWizardStore = signalStore(
         goTo('parties');
       },
 
-      async selectPerson(target: 'recipientPerson' | 'contact' | 'ours' | 'theirs'): Promise<void> {
+      async selectPerson(target: 'recipientPerson' | 'senderPerson' | 'contact' | 'ours' | 'theirs'): Promise<void> {
         const person = await store.modelSelectService.selectPersonAvatar(undefined, undefined, false, false);
         if (!person?.key) return;
         if (target === 'recipientPerson') changePeople((choices) => changeRecipient(choices, person));
+        else if (target === 'senderPerson') changePeople((choices) => ({ ...choices, sender: person }));
         else if (target === 'contact') changePeople((choices) => ({ ...choices, contact: person }));
         else changeSigners(target, person, true);
       },
 
-      async selectOrg(target: 'recipientOrg' | 'sender'): Promise<void> {
+      async selectOrg(target: 'recipientOrg' | 'senderOrg'): Promise<void> {
         const org = await store.modelSelectService.selectOrgAvatar();
         if (!org?.key) return;
-        changePeople((choices) => (target === 'sender' ? { ...choices, sender: org } : changeRecipient(choices, org)));
+        changePeople((choices) => (target === 'senderOrg' ? { ...choices, sender: org } : changeRecipient(choices, org)));
       },
 
       removeSigner(side: 'ours' | 'theirs', person: AvatarInfo): void {

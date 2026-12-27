@@ -175,6 +175,11 @@ describe('prepareContractDocument: people and standard fields', () => {
     await expect(run()).rejects.toMatchObject({ details: { reason: 'foreign-key' } });
     expect(deps.readParty).not.toHaveBeenCalledWith('org', 'a/b', 'bkg');
   });
+  it('prints and stores a person as sender, with their address', async () => {
+    const { payload, generated } = await prepare({ people: { sender: sent('bruno', 'person') } });
+    expect(payload['sender']).toEqual({ name: 'Bruno Beispiel', street: 'Seestrasse 1', zipCity: '8712 Stäfa', country: '' });
+    expect(generated.sender).toEqual(RECORDS['person.bruno']);
+  });
   it('names the places without the right people', async () => {
     await expect(prepare({ people: { contact: undefined } })).rejects.toMatchObject({ details: { reason: 'invalid-people', keys: ['contact'] } });
   });

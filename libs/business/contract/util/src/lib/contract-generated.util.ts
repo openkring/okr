@@ -97,7 +97,7 @@ export function invalidPeople(p: ContractPeople): ('recipient' | 'contact' | 'se
   const isValid = {
     recipient: isPerson || isAvatarOf(recipient, 'org'),
     contact: isPerson ? !contact : isAvatarOf(contact, 'person'),
-    sender: isAvatarOf(sender, 'org'),
+    sender: isAvatarOf(sender, 'org') || isAvatarOf(sender, 'person'),
     signersOurs: areSigners(signers, 'ours'),
     signersTheirs: areSigners(signers, 'theirs'),
   };

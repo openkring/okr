@@ -4,7 +4,7 @@ import type { AvatarInfo, ContractModel, Field, GeneratedInfo, TemplateModel, Te
 import type { ChainDoc } from './contract-generated.util';
 import {
   answersFor, areSameAnswers, canLeaveStep, changeAnswers, changeRecipient, changeStandard, firstStep, generateInput, hasChanged, hasUnsaved, historyAfterSave, isOffered, keepAnswers,
-  newVersionData, newVersionHints, offeredTemplates, openDetails, peopleChoicesOf, overlongAnswers, peopleFrom, presetName, presetPeople, standardFrom, startAnswers, stepAfter, stepBefore, togglePerson, type TemplateAnswers, type WizardData, type WizardEntries,
+  newVersionData, newVersionHints, offeredTemplates, openDetails, peopleChoicesOf, overlongAnswers, peopleFrom, presetName, presetPeople, presetSender, standardFrom, startAnswers, stepAfter, stepBefore, togglePerson, type TemplateAnswers, type WizardData, type WizardEntries,
 } from './contract-wizard.util';
 
 const avatar = (key: string, name1: string, name2: string, modelType: AvatarInfo['modelType']) =>
@@ -59,6 +59,17 @@ describe('presetPeople', () => {
   });
   it('presets nobody when nobody is known', () => {
     expect(presetPeople({ recipient: org }, undefined).signers).toEqual([]);
+  });
+});
+
+describe('presetSender', () => {
+  it('proposes the own organisation, also to the owner', () => {
+    expect(presetSender(own, me, false)).toEqual(own);
+    expect(presetSender(own, me, true)).toEqual(own);
+  });
+  it('proposes the owner to themself when there is no organisation, and nobody to anybody else', () => {
+    expect(presetSender(undefined, me, true)).toEqual(me);
+    expect(presetSender(undefined, me, false)).toBeUndefined();
   });
 });
 
@@ -445,6 +456,7 @@ describe('a new version', () => {
     expect(hasChanged(data, { ...data, standard: { ...data.standard, endDate: '' } })).toBe(true);
     expect(hasChanged(data, { ...data, people: { ...data.people, contact: bea } })).toBe(true);
     expect(hasChanged(data, { ...data, people: { ...data.people, signers: [{ side: 'theirs', person: anna }] } })).toBe(true);
+    expect(hasChanged(data, { ...data, people: { ...data.people, sender: { ...own, modelType: 'person' } } })).toBe(true);
     // the wizard lists the signers by side
     expect(hasChanged(data, { ...data, people: { ...data.people, signers: [...(data.people.signers ?? [])].reverse() } })).toBe(false);
     // the same person under a new name is no change of the user

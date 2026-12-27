@@ -180,13 +180,14 @@ export function namesOfKey(map: unknown, suffix: string, personKey: string): str
 function generatedAbout(generated: Partial<GeneratedInfo> | undefined, personKey: string): Partial<GeneratedInfo> | undefined {
   if (!generated || !personKey) return undefined;
   const isSubject = (avatar: AvatarInfo | undefined) => avatar?.key === personKey && (avatar.modelType ?? 'person') === 'person';
-  const { recipient, contact } = generated;
+  const { recipient, contact, sender } = generated;
   const signers = (generated.signers ?? []).filter((signer) => isSubject(signer?.person));
   const answers = namesOfKey(generated.answers, 'Key', personKey)
     .flatMap((name) => [name, `${name}Key`]).map((key) => [key, generated.answers?.[key]]);
   const about: Partial<GeneratedInfo> = {
     ...(isSubject(recipient) && { recipient }),
     ...(isSubject(contact) && { contact }),
+    ...(isSubject(sender) && { sender }),
     ...(signers.length > 0 && { signers }),
     ...(answers.length > 0 && { answers: Object.fromEntries(answers) }),
   };
@@ -1031,7 +1032,7 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     // a text answer stays, like the name printed in the file itself.
     onErasure: 'anonymize',
     anonymizeFields: [
-      'partyPersonKeys', ...avatarPaths('generated.recipient'), ...avatarPaths('generated.contact'),
+      'partyPersonKeys', ...avatarPaths('generated.recipient'), ...avatarPaths('generated.contact'), ...avatarPaths('generated.sender'),
       'generated.signers[].person', 'generated.answers{*Key}', 'signing.startedBy=uid',
     ],
     retention: RETAIN_10Y,

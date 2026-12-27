@@ -8,8 +8,8 @@ import { fill, getAvatarName } from '@okr/shared-util-core';
 import { AvatarLabel, AvatarSelect } from '@okr/avatar-ui';
 import { ContractPeopleDraft, ContractWizardI18n, MAX_SIGNERS_PER_SIDE } from '@okr/business-contract-util';
 
-/** What the form asks its parent to pick. The recipient is a person or an organisation. */
-export type WizardSelectTarget = 'recipientPerson' | 'recipientOrg' | 'contact' | 'sender' | 'ours' | 'theirs';
+/** What the form asks its parent to pick. The recipient and the sender are a person or an organisation each. */
+export type WizardSelectTarget = 'recipientPerson' | 'recipientOrg' | 'contact' | 'senderPerson' | 'senderOrg' | 'ours' | 'theirs';
 
 /** Step 2 of the contract wizard (spec 1.246): who concludes the contract and who signs it. The parent picks and presets. */
 @Component({
@@ -70,9 +70,23 @@ export type WizardSelectTarget = 'recipientPerson' | 'recipientOrg' | 'contact' 
           </ion-card-content>
         </ion-card>
         @if (side.id === 'theirs') {
-          <okr-avatar-select name="sender" [avatar]="people().sender" [title]="i18n().wizard_sender_label()"
-            [note]="i18n().wizard_sender_note()" [selectLabel]="i18n().select()" [readOnly]="false"
-            (selectClicked)="selectClicked.emit('sender')" />
+          <ion-card>
+            <ion-card-header><ion-card-title>{{ i18n().wizard_sender_label() }}</ion-card-title></ion-card-header>
+            <ion-card-content>
+              @if (people().sender; as sender) {
+                <okr-avatar-label [key]="avatarKey(sender)" [label]="avatarName(sender)" />
+              }
+              <ion-item lines="none"><ion-note>{{ i18n().wizard_sender_note() }}</ion-note></ion-item>
+              <ion-button fill="clear" color="secondary" size="small" (click)="selectClicked.emit('senderPerson')">
+                <ion-icon slot="start" src="{{ 'person' | svgIcon:'models' }}" />
+                {{ i18n().parties_addPerson() }}
+              </ion-button>
+              <ion-button fill="clear" color="secondary" size="small" (click)="selectClicked.emit('senderOrg')">
+                <ion-icon slot="start" src="{{ 'org' | svgIcon:'models' }}" />
+                {{ i18n().parties_addOrg() }}
+              </ion-button>
+            </ion-card-content>
+          </ion-card>
         }
       }
     </form>

@@ -55,8 +55,11 @@ describe('invalidPeople', () => {
     expect(invalidPeople(people({ signers: [{ side: 'ours', person: bruno }] }))).toEqual(['signersTheirs']);
   });
   it('wants the right kind of record in every place', () => {
-    expect(invalidPeople(people({ recipient: avatar('r', 'resource'), contact: muster, sender: anna }))).toEqual(['recipient', 'contact', 'sender']);
+    expect(invalidPeople(people({ recipient: avatar('r', 'resource'), contact: muster, sender: avatar('s', 'resource') }))).toEqual(['recipient', 'contact', 'sender']);
     expect(invalidPeople(people({ signers: [{ side: 'theirs', person: muster }, { side: 'ours', person: bruno }] }))).toEqual(['signersTheirs']);
+  });
+  it('takes a person as sender', () => {
+    expect(invalidPeople(people({ sender: bruno }))).toEqual([]);
   });
   it('refuses the same signer twice on a side, and too many', () => {
     const ours = (keys: string[]) => people({ signers: [{ side: 'theirs', person: anna }, ...keys.map((k) => ({ side: 'ours' as const, person: avatar(k) }))] });
@@ -76,6 +79,11 @@ describe('replaceParties', () => {
   const current: ContractParty[] = [guarantor, { role: 'counterparty', avatar: muster }, { role: 'internal', avatar: sender }];
   const previous = { recipient: muster, sender } as GeneratedInfo;
 
+  it('replaces an organisation as sender by a person, and back', () => {
+    const byPerson = replaceParties(current, previous, people({ sender: bruno }));
+    expect(byPerson.filter(({ role }) => role === 'internal')).toEqual([{ role: 'internal', avatar: bruno }]);
+    expect(replaceParties(byPerson, { ...previous, sender: bruno }, people())).toEqual(current);
+  });
   it('sets sender and recipient of a new contract', () => {
     expect(replaceParties([], undefined, people())).toEqual([{ role: 'internal', avatar: sender }, { role: 'counterparty', avatar: muster }]);
   });

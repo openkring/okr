@@ -109,6 +109,14 @@ describe('contract-documents — the people in a generated file', () => {
     });
   });
 
+  it('exports and erases a person who is the sender', async () => {
+    const sender = avatar('sina', 'Sina', 'Sender');
+    store.seed('contract-documents/d1', { ...DOC, generated: { ...GENERATED, sender } });
+    expect(await exported(subject('sina'))).toMatchObject([{ okey: 'd1', generated: { sender } }]);
+    const { generated } = await erase(subject('sina'));
+    expect(generated).toEqual({ ...GENERATED, sender: ERASED });
+  });
+
   it('erases a picked person and keeps the text that was typed', async () => {
     const { generated } = await erase(subject('pia'));
     expect(generated).toEqual({ ...GENERATED, answers: { ...GENERATED.answers, coach: PSEUDONYM, coachKey: '' } });

@@ -150,10 +150,18 @@ export function presetPeople(p: ContractPeopleDraft, currentUser: AvatarInfo | u
   return { ...p, contact, signers };
 }
 
+/**
+ * Who is proposed as sender: the organisation of the tenant. A tenant without one belongs to a person, who is proposed
+ * to themself only: anybody else must choose.
+ */
+export function presetSender(ownOrg: AvatarInfo | undefined, currentUser: AvatarInfo | undefined, isOwner: boolean): AvatarInfo | undefined {
+  return ownOrg ?? (isOwner ? currentUser : undefined);
+}
+
 /** The people of the contract: what the user chose, and the presets for the rest. */
-export function peopleFrom(choices: PeopleChoices, currentUser: AvatarInfo | undefined, ownOrg: AvatarInfo | undefined): ContractPeopleDraft {
+export function peopleFrom(choices: PeopleChoices, currentUser: AvatarInfo | undefined, ownSender: AvatarInfo | undefined): ContractPeopleDraft {
   const { recipient, contact, sender, ours, theirs } = choices;
-  const preset = presetPeople({ recipient, contact, sender: sender ?? ownOrg }, currentUser);
+  const preset = presetPeople({ recipient, contact, sender: sender ?? ownSender }, currentUser);
   const signersOf = (side: 'ours' | 'theirs', chosen: AvatarInfo[] | undefined) =>
     chosen ? toSigners(side, chosen) : (preset.signers ?? []).filter((signer) => signer.side === side);
   return { ...preset, signers: [...signersOf('theirs', theirs), ...signersOf('ours', ours)] };
@@ -390,7 +398,7 @@ export function newVersionHints(contract: ContractModel, chain: ChainDoc[], vers
 export function hasChanged(loaded: WizardData, current: WizardData): boolean {
   const peopleKeys = (people: ContractPeopleDraft) => {
     const { recipient, contact, sender, ours, theirs } = peopleChoicesOf(people);
-    return JSON.stringify([recipient?.modelType, ...[recipient, contact, sender].map((avatar) => avatar?.key), ours?.map(({ key }) => key), theirs?.map(({ key }) => key)]);
+    return JSON.stringify([recipient?.modelType, sender?.modelType, ...[recipient, contact, sender].map((avatar) => avatar?.key), ours?.map(({ key }) => key), theirs?.map(({ key }) => key)]);
   };
   return (Object.keys(loaded.standard) as (keyof ContractStandardFields)[]).some((key) => loaded.standard[key] !== current.standard[key])
     || peopleKeys(loaded.people) !== peopleKeys(current.people)

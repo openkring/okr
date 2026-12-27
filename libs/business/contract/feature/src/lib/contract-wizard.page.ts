@@ -246,7 +246,7 @@ export class ContractWizardPage implements OnInit {
   }
 
   protected select(target: WizardSelectTarget): void {
-    if (target === 'recipientOrg' || target === 'sender') void this.store.selectOrg(target);
+    if (target === 'recipientOrg' || target === 'senderOrg') void this.store.selectOrg(target);
     else void this.store.selectPerson(target);
   }
 
