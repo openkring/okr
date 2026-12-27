@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ContractPeople, ContractStandardFields } from '@okr/business-contract-util';
 import { previewPayload } from '@okr/content-pdf-template-util';
 import { AVATAR_INFO_SHAPE, AvatarInfo, CategoryListModel, Field, TemplateModel, TemplateVersionModel } from '@okr/shared-models';
+import { createFirestoreDeps } from '../workflow/firestore-deps';
 import type { PostalAddress } from './contract-request.util';
 import { firestoreGenerateDeps, GenerateDeps, prepareContractDocument } from './generate-contract';
 
@@ -134,6 +135,14 @@ describe('prepareContractDocument: people and standard fields', () => {
   it('names the places without the right people', async () => {
     await expect(prepare({ people: { contact: undefined } })).rejects.toMatchObject({ details: { reason: 'invalid-people', keys: ['contact'] } });
   });
+  it('names the places whose record has no name', async () => {
+    const without = (...keys: string[]) => prepare({ deps: {
+      readParty: async (modelType, key) => keys.includes(key) ? avatar(key, modelType, ' ', '') : RECORDS[`${modelType}.${key}`],
+    } });
+    await expect(without('muster')).rejects.toMatchObject({ code: 'invalid-argument', details: { reason: 'invalid-people', keys: ['recipient'] } });
+    await expect(without('beispiel', 'bruno')).rejects.toMatchObject({ details: { reason: 'invalid-people', keys: ['sender', 'signersOurs'] } });
+    await expect(without('anna')).rejects.toMatchObject({ details: { reason: 'invalid-people', keys: ['contact', 'signersTheirs'] } });
+  });
   it('names the standard fields that are not valid', async () => {
     await expect(prepare({ standard: { endDate: '20260101' } }))
       .rejects.toMatchObject({ details: { reason: 'invalid-answers', keys: ['contract.endDate'] } });
@@ -204,7 +213,7 @@ describe('prepareContractDocument: signature patterns', () => {
     expect(JSON.stringify((await prepare({})).generated)).not.toContain('anna@example.com');
   });
   it('refuses or lists who has no email', async () => {
-    await expect(prepare({ emails: {}, patterns: 'required' })).rejects.toMatchObject({ details: { reason: 'missing-email', names: ['Anna Muster'] } });
+    await expect(prepare({ emails: {}, patterns: 'required' })).rejects.toMatchObject({ details: { reason: 'missing-email', names: ['Anna Muster', 'Bruno Beispiel'] } });
     expect((await prepare({ emails: {}, patterns: 'available' })).missingEmail).toEqual(['Anna Muster', 'Bruno Beispiel']);
   });
   it.each(['a#1#@example.com', 'a@example.com#2', 'a b@example.com', 'a@example.com\n', 'a@b@example.com', 'anna', '<b>@example.com', `${'a'.repeat(250)}@example.com`])(
@@ -249,6 +258,12 @@ describe('prepareContractDocument: answers', () => {
     const own = field('category', 'art', { categoryName: 'art', allowOther: true });
     expect((await answersOf([own], { art: 'other', artOther: 'Eigenes' })).payload['art']).toBe('Eigenes');
     await refusesKeys([own], { art: 'other' }, ['artOther']);
+  });
+  it('refuses it where another field has the key of that text', async () => {
+    const own = field('category', 'art', { categoryName: 'art', allowOther: true });
+    await refusesKeys([own, field('text', 'artOther')], { art: 'other', artOther: 'Eigenes' }, ['art']);
+    // a label has no answer, so its key is free
+    expect((await answersOf([own, field('label', 'artOther')], { art: 'other', artOther: 'Eigenes' })).payload['art']).toBe('Eigenes');
   });
   it('takes the name of a picked record from the database', async () => {
     const { payload, generated } = await answersOf([field('resource', 'boot'), field('org', 'firma')], { boot: 'gefälscht', bootKey: 'boot', firma: '' });
@@ -309,6 +324,9 @@ describe('firestoreGenerateDeps', () => {
     };
     expect(await deps.readPostal('org.muster', 'bkg')).toEqual({ street: 'Seestrasse 1', zipCity: '8712 Stäfa', countryCode: 'DE' });
     expect(await deps.readPostal('person.anna', 'bkg')).toBeUndefined();
+    // a contract request prints the address without its country, as before
+    expect(await createFirestoreDeps().postalAddressFor('anna', 'other')).toEqual({ street: 'Seestrasse 1', zipCity: '8712 Stäfa' });
+    expect(await createFirestoreDeps().postalAddressFor('anna', 'bkg')).toBeUndefined();
     expect(await deps.readEmail('anna', 'bkg')).toBe('anna@example.com');
     expect(await deps.readEmail('bruno', 'bkg')).toBe('');
   });

@@ -165,6 +165,16 @@ async function loadPeople(sent: ContractPeople, readParty: ReadParty): Promise<C
   const contact = sent.contact && await load(sent.contact);
   const sender = await load(sent.sender);
   const signers = await Promise.all(sent.signers.map(async ({ side, person }) => ({ side, person: await load(person) })));
+
+  // the pickers do not offer a record without a name
+  const isNamed = (party: AvatarInfo) => getAvatarName(party).trim() !== '';
+  const areNamed = (side: 'ours' | 'theirs') => signers.every((signer) => signer.side !== side || isNamed(signer.person));
+  const hasName = {
+    recipient: isNamed(recipient), contact: !contact || isNamed(contact), sender: isNamed(sender),
+    signersOurs: areNamed('ours'), signersTheirs: areNamed('theirs'),
+  };
+  const unnamed = Object.entries(hasName).filter(([, isValid]) => !isValid).map(([place]) => place);
+  if (unnamed.length > 0) throw refusal('invalid-argument', 'invalid-people', { keys: unnamed });
   return { recipient, ...(contact && { contact }), sender, signers };
 }
 
@@ -195,12 +205,10 @@ async function signaturesOf(
     const name = getAvatarName(person);
     const email = patterns === 'none' ? '' : await readEmail(person.key);
     const isUsable = email.length <= EMAIL_MAX && PATTERN_EMAIL.test(email);
-    if (patterns !== 'none' && !isUsable) {
-      if (patterns === 'required') throw refusal('failed-precondition', 'missing-email', { names: [name] });
-      missingEmail.add(name);
-    }
+    if (patterns !== 'none' && !isUsable) missingEmail.add(name);
     signatures.push({ name, side, pattern: isUsable ? PARALLEL_PATTERN(email) : '' });
   }
+  if (patterns === 'required' && missingEmail.size > 0) throw refusal('failed-precondition', 'missing-email', { names: [...missingEmail] });
   return { signatures, missingEmail: [...missingEmail] };
 }
 
@@ -240,7 +248,9 @@ async function loadAnswers(fields: Field[], sent: unknown, ctx: AnswerContext): 
     const list = await readCategory(field.categoryName);
     const names = (list?.items ?? []).map((item) => item.name).filter((name) => name !== '');
     const values = [answer].flat() as string[];
-    const isOffered = (value: string) => names.includes(value) || (field.allowOther === true && value === OTHER_OPTION_VALUE);
+    // as in `checkAnswers`: no free text when another field has its key
+    const takesOther = field.allowOther === true && !inputs.some(({ key }) => key === `${field.key}Other`);
+    const isOffered = (value: string) => names.includes(value) || (takesOther && value === OTHER_OPTION_VALUE);
     if (new Set(values).size !== values.length || !values.every(isOffered)) {
       invalid.add(field.key);
       continue;

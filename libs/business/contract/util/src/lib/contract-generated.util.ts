@@ -1,7 +1,7 @@
 // libs/business/contract/util/src/lib/contract-generated.util.ts
 // The input of a generated contract and how it changes the contract (spec 1.246). Shared by the wizard and the
 // Cloud Functions, where the input is untrusted: nothing here relies on its declared type.
-import { SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { AvatarInfo, Confidentiality, CONTRACT_TYPES, ContractParty, ContractType, GeneratedInfo } from '@okr/shared-models';
 import { classifyStoreDate, isRenderableStoreDate } from '@okr/shared-util-core';
 import { isLoanType } from './contract.util';
@@ -39,9 +39,9 @@ export function invalidStandardFields(f: ContractStandardFields): (keyof Contrac
   const { name, contractType, contractNumber, startDate, endDate, confidentiality } = f ?? {};
   const isEndBeforeStart = isDate(startDate) && isDate(endDate) && startDate !== '' && endDate !== '' && endDate < startDate;
   const isValid: Record<keyof ContractStandardFields, boolean> = {
-    name: isShortText(name) && name.trim() !== '',
+    name: isTextUpTo(name, LONG_NAME_LENGTH) && name.trim() !== '',
     contractType: CONTRACT_TYPES.includes(contractType),
-    contractNumber: isShortText(contractNumber),
+    contractNumber: isTextUpTo(contractNumber, SHORT_NAME_LENGTH),
     startDate: isDate(startDate),
     endDate: isDate(endDate) && !isEndBeforeStart,
     confidentiality: CONFIDENTIALITIES.includes(confidentiality),
@@ -65,16 +65,18 @@ export function invalidPeople(p: ContractPeople): ('recipient' | 'contact' | 'se
 
 /**
  * The parties with the new sender and recipient. They take the place of those the previous version had set; all
- * other parties stay, for example a guarantor added by hand.
+ * other parties stay, for example a guarantor added by hand. A new party that was already there is kept once.
  */
 export function replaceParties(current: ContractParty[], previous: GeneratedInfo | undefined, next: ContractPeople): ContractParty[] {
-  const parties = [...(current ?? [])];
+  let parties = [...(current ?? [])];
   const put = (role: ContractParty['role'], before: AvatarInfo | undefined, avatar: AvatarInfo) => {
     const indexOf = (key: string | undefined) => key ? parties.findIndex((party) => party.role === role && party.avatar?.key === key) : -1;
     const replaced = indexOf(before?.key);
     const index = replaced >= 0 ? replaced : indexOf(avatar.key);
-    if (index >= 0) parties[index] = { role, avatar };
-    else parties.push({ role, avatar });
+    const party: ContractParty = { role, avatar };
+    if (index >= 0) parties[index] = party;
+    else parties.push(party);
+    parties = parties.filter((other) => other === party || other.role !== role || other.avatar?.key !== avatar.key);
   };
   put('internal', previous?.sender, next.sender);
   put('counterparty', previous?.recipient, next.recipient);
@@ -85,8 +87,8 @@ export function defaultConfidentiality(type: ContractType): Confidentiality {
   return isLoanType(type) ? 'confidential' : 'internal';
 }
 
-function isShortText(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= SHORT_NAME_LENGTH;
+function isTextUpTo(value: unknown, maxLength: number): value is string {
+  return typeof value === 'string' && value.length <= maxLength;
 }
 
 /** A complete date, or none. */

@@ -14,7 +14,8 @@ export async function registerHelpers(): Promise<void> {
   Handlebars.registerHelper('formatAmount', (value: unknown, _options: HelperOptions) => {
     if (value === undefined || value === null || String(value).trim() === '') return '';
     const amount = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
-    if (!Number.isFinite(amount)) return String(value);
+    // from 1e21 on, `toFixed` returns an exponent instead of digits
+    if (!Number.isFinite(amount) || Math.abs(amount) >= 1e21) return String(value);
     const [whole, cents] = Math.abs(amount).toFixed(2).split('.');
     const printed = `${whole.replace(/\B(?=(\d{3})+$)/g, "'")}.${cents}`;
     return amount < 0 && Number(`${whole}.${cents}`) !== 0 ? `-${printed}` : printed;

@@ -28,7 +28,8 @@ describe('invalidStandardFields', () => {
   });
   it('names every field that is not valid', () => {
     expect(invalidStandardFields(standard({ name: ' ' }))).toEqual(['name']);
-    expect(invalidStandardFields(standard({ name: 'x'.repeat(31), contractNumber: 'x'.repeat(31) }))).toEqual(['name', 'contractNumber']);
+    expect(invalidStandardFields(standard({ name: 'x'.repeat(100), contractNumber: 'x'.repeat(30) }))).toEqual([]);
+    expect(invalidStandardFields(standard({ name: 'x'.repeat(101), contractNumber: 'x'.repeat(31) }))).toEqual(['name', 'contractNumber']);
     expect(invalidStandardFields(standard({ startDate: '20270230', endDate: '2027' }))).toEqual(['startDate', 'endDate']);
     expect(invalidStandardFields({ ...standard(), contractType: 'x', confidentiality: 1 } as never)).toEqual(['contractType', 'confidentiality']);
   });
@@ -90,6 +91,15 @@ describe('replaceParties', () => {
   });
   it('does not add a party that is already there', () => {
     expect(replaceParties(current, undefined, people())).toEqual(current);
+  });
+  it('keeps a party once when the new one was already there', () => {
+    const theirs = (a: AvatarInfo): ContractParty => ({ role: 'counterparty', avatar: a });
+    const ours = (a: AvatarInfo): ContractParty => ({ role: 'internal', avatar: a });
+    expect(replaceParties([theirs(muster), theirs(anna), ours(sender)], previous, people({ recipient: anna })))
+      .toEqual([theirs(anna), ours(sender)]);
+    const branch = avatar('branch', 'org');
+    expect(replaceParties([ours(branch), theirs(muster), ours(sender)], previous, people({ sender: branch })))
+      .toEqual([theirs(muster), ours(branch)]);
   });
   it('does not change its input', () => {
     const before = structuredClone(current);

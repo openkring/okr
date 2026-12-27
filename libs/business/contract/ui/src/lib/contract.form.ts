@@ -2,7 +2,7 @@ import { Component, computed, effect, input, linkedSignal, model, output, untrac
 import { form } from '@angular/forms/signals';
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonCol, IonGrid, IonIcon, IonItem, IonNote, IonRow, IonSpinner } from '@ionic/angular';
 
-import { DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, SHORT_NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
+import { DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, LONG_NAME_LENGTH, SHORT_NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
 import { AvatarInfo, CONTRACT_STATES, CONTRACT_TYPES, ContractModel, ContractParty, LoanTerms, MoneyModel, NoticePeriod, NoticeTerms, RoleName, SubscriptionTerms, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { AmountInput, AmountInputI18n, Chips, DateInput, DateInputI18n, ErrorNote, TextareaInput, TextareaInputI18n, NumberInput, NumberInputI18n, StringSelect, StringSelectI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
@@ -49,7 +49,7 @@ export type ContractSelectTarget = 'responsible' | 'partyPerson' | 'partyOrg';
               <ion-row>
                 <ion-col size="12" size-md="6">
                   <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)"
-                    [autofocus]="true" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                    [autofocus]="true" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="nameErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="6">
@@ -407,6 +407,7 @@ export type ContractSelectTarget = 'responsible' | 'partyPerson' | 'partyOrg';
 export class ContractForm {
   /** kept in step with the caps the Vest suite enforces on these fields */
   protected readonly shortNameLength = SHORT_NAME_LENGTH;
+  protected readonly longNameLength = LONG_NAME_LENGTH;
   protected readonly descriptionLength = DESCRIPTION_LENGTH;
   protected readonly urlLength = URL_LENGTH;
 

@@ -1,11 +1,11 @@
 import { enforce, omitWhen, staticSuite, test } from 'vest';
-import { SHORT_NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
+import { LONG_NAME_LENGTH, SHORT_NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
 import { COST_SEGMENTS, COST_SOURCES, CONTRACT_STATES, CONTRACT_TYPES, ContractModel } from '@okr/shared-models';
 import { baseValidations, dateValidations, numberValidations, stringValidations } from '@okr/shared-util-core';
 
 export const contractValidations = staticSuite((model: ContractModel, tenants: string, tags: string) => {
-  baseValidations(model, tenants, tags);
-  stringValidations('name', model.name, SHORT_NAME_LENGTH, 1, true);
+  baseValidations(model, tenants, tags, LONG_NAME_LENGTH);
+  stringValidations('name', model.name, LONG_NAME_LENGTH, 1, true);
   stringValidations('contractNumber', model.contractNumber, SHORT_NAME_LENGTH);
   test('contractType', '@business/contract/util.validation.type', () => { enforce(CONTRACT_TYPES.includes(model.contractType)).isTruthy(); });
   test('state', '@business/contract/util.validation.state', () => { enforce(CONTRACT_STATES.includes(model.state)).isTruthy(); });

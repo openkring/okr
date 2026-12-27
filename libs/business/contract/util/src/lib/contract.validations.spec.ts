@@ -18,6 +18,19 @@ describe('contractNoticeValidations', () => {
   });
 });
 
+describe('contractValidations name and number', () => {
+  const run = (patch: Partial<ContractModel>) => contractValidations(Object.assign(new ContractModel('t1'), patch), 't1', '');
+
+  it('accepts a name of 100 characters', () => {
+    expect(run({ name: 'x'.repeat(100) }).getErrors('name')).toEqual([]);
+    expect(run({ name: 'x'.repeat(101) }).getErrors('name')).toContain('tooLong');
+  });
+  it('accepts a contract number of 30 characters', () => {
+    expect(run({ contractNumber: 'x'.repeat(30) }).getErrors('contractNumber')).toEqual([]);
+    expect(run({ contractNumber: 'x'.repeat(31) }).getErrors('contractNumber')).toContain('tooLong');
+  });
+});
+
 describe('contractValidations subscription terms', () => {
   const sub = (patch: Record<string, unknown>, contractType = 'subscription') =>
     ({ ...new ContractModel('t1'), contractType, subscription: { ...newSubscriptionTerms(), ...patch } }) as unknown as ContractModel;

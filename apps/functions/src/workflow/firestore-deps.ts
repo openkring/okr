@@ -150,7 +150,8 @@ export function createFirestoreDeps(): WorkflowDeps {
     },
 
     async postalAddressFor(personKey, tenantId): Promise<PostalAddress | undefined> {
-      return readPostalAddress(`person.${personKey}`, tenantId);
+      const postal = await readPostalAddress(`person.${personKey}`, tenantId);
+      return postal && { street: postal.street, zipCity: postal.zipCity };
     },
 
     async hasEsignRun(sourceRef): Promise<boolean> {
