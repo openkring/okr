@@ -6,6 +6,9 @@ import { loadAllowedCalendarKeys } from '../membership-calendars';
 import { isEventInView, SyncContext } from './select.logic';
 
 export async function loadSyncContext(tenantId: string, personKey: string, today: string): Promise<SyncContext> {
+  const window = computeWindow(today);
+  // a user without a person gets nothing — never query for the empty key
+  if (!personKey) return { tenantId, personKey, allowedCalendarKeys: [], invitedEventKeys: [], ...window };
   const [allowedCalendarKeys, invitations] = await Promise.all([
     loadAllowedCalendarKeys(tenantId, personKey),
     getFirestore().collection('invitations')
@@ -17,37 +20,27 @@ export async function loadSyncContext(tenantId: string, personKey: string, today
     .map(d => d.data() as { tenants?: string[]; caleventKey?: string })
     .filter(i => i.tenants?.includes(tenantId))
     .map(i => i.caleventKey ?? '')
-    .filter(key => key.length > 0 && !key.includes('/'));
-  return { tenantId, personKey, allowedCalendarKeys, invitedEventKeys: [...new Set(invitedEventKeys)], ...computeWindow(today) };
+    .filter(key => key.length > 0);
+  return { tenantId, personKey, allowedCalendarKeys, invitedEventKeys: [...new Set(invitedEventKeys)], ...window };
 }
 
-/** Calendar events, personal events and invited events, each once, filtered by `isEventInView`. */
-export async function loadViewEvents(ctx: SyncContext): Promise<CalEventModel[]> {
-  const db = getFirestore();
-  const collection = db.collection(CalEventCollection);
-  const base = collection
+/**
+ * All non-archived events of a tenant in the window, unfiltered: one load serves every member of
+ * that tenant. `attendees[]` holds objects, so a member's own sign-ups cannot be queried by key.
+ */
+export async function loadTenantEvents(tenantId: string, from: string, to: string): Promise<CalEventModel[]> {
+  const snap = await getFirestore().collection(CalEventCollection)
+    .where('tenants', 'array-contains', tenantId)
     .where('isArchived', '==', false)
-    .where('startDate', '>=', ctx.from)
-    .where('startDate', '<=', ctx.to);
+    .where('startDate', '>=', from)
+    .where('startDate', '<=', to)
+    .get();
+  return snap.docs.map(d => ({ ...d.data(), okey: d.id }) as CalEventModel);
+}
 
-  // `array-contains-any` takes at most 30 values
-  const chunks: string[][] = [];
-  for (let i = 0; i < ctx.allowedCalendarKeys.length; i += 30) chunks.push(ctx.allowedCalendarKeys.slice(i, i + 30));
-
-  const [queried, invited] = await Promise.all([
-    Promise.all([
-      ...chunks.map(chunk => base.where('calendars', 'array-contains-any', chunk).get()),
-      base.where('calendars', '==', []).where('tenants', 'array-contains', ctx.tenantId).get(),
-    ]),
-    ctx.invitedEventKeys.length > 0
-      ? db.getAll(...ctx.invitedEventKeys.map(key => collection.doc(key)))
-      : Promise.resolve([]),
-  ]);
-
-  const events = new Map<string, CalEventModel>();
-  for (const doc of [...queried.flatMap(snap => snap.docs), ...invited]) {
-    const data = doc.data();
-    if (data) events.set(doc.id, { ...data, okey: doc.id } as CalEventModel);
-  }
-  return [...events.values()].filter(e => isEventInView(e, ctx));
+/** The events of one member. Pass `tenantEvents` (same tenant and window) when loading many members. */
+export async function loadViewEvents(ctx: SyncContext, tenantEvents?: CalEventModel[]): Promise<CalEventModel[]> {
+  if (!ctx.personKey) return [];
+  const events = tenantEvents ?? await loadTenantEvents(ctx.tenantId, ctx.from, ctx.to);
+  return events.filter(e => isEventInView(e, ctx));
 }

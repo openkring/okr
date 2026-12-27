@@ -93,6 +93,19 @@ describe('toGcalEvent content', () => {
     expect(lines.join('\n')).not.toContain('Autor20');
   });
 
+  it('writes no angle brackets into the HTML description', () => {
+    const d = toGcalEvent(event({
+      description: 'a <b>fett</b>', responsiblePersons: [person('<i>', 'Ott')],
+    }), [comment(1, { authorName: '<Eva>', description: '<a href="x">klick</a>' })], '').description;
+    expect(d).not.toMatch(/[<>]/);
+    expect(d).toBe('a ‹b›fett‹/b›\n\nOrganisation: ‹i› Ott\n\nKommentare\n‹Eva›: ‹a href="x"›klick‹/a›');
+  });
+
+  it('prints a comment without an author name as text only', () => {
+    const anonymous = comment(1, { authorName: undefined as unknown as string });
+    expect(toGcalEvent(event(), [anonymous, comment(2, { authorName: '' })], '').description).toBe('Kommentare\nText2\nText1');
+  });
+
   it('accepts a comment written before attachments existed', () => {
     const legacy = comment(1, { attachmentKeys: undefined as unknown as string[] });
     expect(toGcalEvent(event(), [legacy], '').description).toBe('Kommentare\nAutor1: Text1');

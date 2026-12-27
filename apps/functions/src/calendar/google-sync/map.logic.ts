@@ -55,6 +55,9 @@ function times(e: CalEventModel): Pick<GcalEvent, 'start' | 'end'> {
   return { start: dateTime(start), end: dateTime(addDuration(start, { minutes }, DateFormat.StoreDateTime)) };
 }
 
+/** Google renders `description` as HTML; imported descriptions are already plain text, so all text is treated alike. */
+const noMarkup = (text: string): string => text.replace(/</g, '‹').replace(/>/g, '›');
+
 function commentBlock(comments: CommentModel[]): string {
   const lines = comments
     .filter(c => !c.isArchived)
@@ -62,7 +65,8 @@ function commentBlock(comments: CommentModel[]): string {
     .slice(0, MAX_COMMENTS)
     .map(c => {
       const attachment = c.attachmentKeys?.length ? ' (Anhang: siehe App)' : '';
-      return `${c.authorName}: ${shorten(c.description, MAX_COMMENT_LENGTH)}${attachment}`;
+      const author = c.authorName ? `${c.authorName}: ` : '';
+      return noMarkup(`${author}${shorten(c.description, MAX_COMMENT_LENGTH)}${attachment}`);
     });
   return lines.length ? ['Kommentare', ...lines].join('\n') : '';
 }
@@ -75,8 +79,8 @@ function description(e: CalEventModel, comments: CommentModel[], appUrl: string)
   const cap = e.maxAttendees ?? 0;
   const isFull = cap > 0 && splitAttendees(e.attendees, cap).confirmed.length >= cap;
   return [
-    e.description,
-    organisers ? `Organisation: ${organisers}` : '',
+    noMarkup(e.description ?? ''),
+    organisers ? `Organisation: ${noMarkup(organisers)}` : '',
     appUrl ? `Im App öffnen: ${appUrl}${caleventDeepLink(e.okey)}` : '',
     isFull ? 'Warteliste: der Anlass ist voll.' : '',
     commentBlock(comments),

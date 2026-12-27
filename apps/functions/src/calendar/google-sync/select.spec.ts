@@ -7,7 +7,7 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
   getFirestore: () => dbRef.current,
 }));
 
-import { loadSyncContext, loadViewEvents } from './select';
+import { loadSyncContext, loadTenantEvents, loadViewEvents } from './select';
 
 let db: FakeFirestore;
 const calevent = (patch: object) => ({ tenants: ['t1'], isArchived: false, startDate: '20270105', calendars: ['c1'], ...patch });
@@ -44,6 +44,35 @@ describe('loadViewEvents', () => {
 
     const events = await loadViewEvents(await loadSyncContext('t1', 'p1', '20270105'));
     expect(events.map(e => e.okey).sort()).toEqual(['cal', 'invited', 'mine']);
+  });
+
+  it('finds a self sign-up in a foreign calendar without an invitation', async () => {
+    db.seed('calevents/signedUp', calevent({ calendars: ['c2'], attendees: [{ person: { key: 'p1' }, state: 'accepted' }] }));
+
+    const events = await loadViewEvents(await loadSyncContext('t1', 'p1', '20270105'));
+    expect(events.map(e => e.okey)).toEqual(['signedUp']);
+  });
+
+  it('filters tenant events loaded once for several members', async () => {
+    db.seed('calevents/cal', calevent({}));
+    db.seed('calevents/archived', calevent({ isArchived: true }));
+    db.seed('calevents/old', calevent({ startDate: '20200101' }));
+    db.seed('calevents/otherTenant', calevent({ tenants: ['t2'] }));
+    const tenantEvents = await loadTenantEvents('t1', '20261005', '20280105');
+    expect(tenantEvents.map(e => e.okey)).toEqual(['cal']);
+
+    const ctx = await loadSyncContext('t1', 'p1', '20270105');
+    db.seed('calevents/later', calevent({}));
+    expect((await loadViewEvents(ctx, tenantEvents)).map(e => e.okey)).toEqual(['cal']);
+  });
+
+  it('gives a user without a person nothing', async () => {
+    db.seed('calevents/cal', calevent({}));
+    db.seed('invitations/i3', { inviteeKey: '', isArchived: false, tenants: ['t1'], caleventKey: 'cal' });
+
+    const ctx = await loadSyncContext('t1', '', '20270105');
+    expect(ctx.invitedEventKeys).toEqual([]);
+    expect(await loadViewEvents(ctx)).toEqual([]);
   });
 
   it('skips an invitation whose event is gone', async () => {
