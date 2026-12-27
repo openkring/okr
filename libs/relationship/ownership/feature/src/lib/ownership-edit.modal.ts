@@ -32,7 +32,6 @@ import { OwnershipStore } from './ownership.store';
     <ion-content class="ion-no-padding">
       @if (currentUser(); as currentUser) {
         <okr-relationship-toolbar
-          relType="ownership"
           [subjectAvatar]="resourceAvatar()"
           [subjectDefaultIcon]="subjectDefaultIcon()"
           [types]="resourceTypes()"

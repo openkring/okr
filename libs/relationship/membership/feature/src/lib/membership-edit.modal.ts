@@ -33,7 +33,6 @@ import { dismissOverlay } from '@okr/shared-util-angular';
 
       @if(currentUser(); as currentUser) {
         <okr-relationship-toolbar
-          relType="membership"
           [subjectAvatar]="memberAvatar()"
           [objectAvatar]="orgAvatar()"
           [relDesc1]="i18n.reldesc1()" [relDesc2]="i18n.reldesc2()"

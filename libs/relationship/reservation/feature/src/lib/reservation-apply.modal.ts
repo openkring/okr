@@ -40,7 +40,6 @@ import { ReservationStore } from './reservation.store';
         @if(reserverAvatar(); as reserver) {
           @if(resourceAvatar(); as resource) {
             <okr-relationship-toolbar
-              relType="reservation"
               [subjectAvatar]="resource"
               [subjectDefaultIcon]="subjectDefaultIcon()"
               [objectAvatar]="reserver"

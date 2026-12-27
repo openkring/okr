@@ -347,7 +347,6 @@ export const DocumentStore = signalStore(
       async add(priorVersionKey?: string): Promise<void> {
         const currentUser = store.currentUser();
         if (!currentUser) return;
-        store.appStore.appNavigationService.pushLink('/document/all' );
 
         // 1+2+3) pick a file, upload to storage and create initial document object
         const document = await store.uploadService.uploadAndCreateDocument(store.appStore.tenantId());

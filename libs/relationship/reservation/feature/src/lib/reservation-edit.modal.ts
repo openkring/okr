@@ -31,7 +31,6 @@ import { AppStore } from '@okr/shared-feature';
         @if(reserverAvatar(); as reserver) {
           @if(resourceAvatar(); as resource) {
             <okr-relationship-toolbar
-              relType="reservation"
               [subjectAvatar]="resource"
               [subjectDefaultIcon]="subjectDefaultIcon()"
               [objectAvatar]="reserver"

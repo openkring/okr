@@ -63,7 +63,6 @@ export class RelationshipToolbar {
   private readonly appNavigationService = inject(AppNavigationService);
 
   // inputs
-  public relType = input.required<string>();
   public relDesc1 = input.required<string>();
   public relDesc2 = input.required<string>();
   public subjectAvatar = input.required<AvatarInfo>();
@@ -87,7 +86,10 @@ export class RelationshipToolbar {
   protected async goto(url: string): Promise<void> {
     if (this.readOnly() === false) {
       void dismissOverlay(this.modalController, undefined, 'cancel');
-      this.appNavigationService.pushLink(`/${this.relType()}/all`);
+      // back() returns to the page the modal was opened on
+      const from = this.router.url;
+      if (this.appNavigationService.getLinkHistory().at(-1) !== from) this.appNavigationService.pushLink(from);
+      this.appNavigationService.pushLink(url);
       await navigateByUrl(this.router, url);
     }
   }
