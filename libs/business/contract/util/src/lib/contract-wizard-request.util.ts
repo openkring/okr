@@ -2,6 +2,7 @@
 // How the contract wizard asks `generateContractDocument`, and what it makes of a refusal (spec 1.246).
 import type { Field } from '@okr/shared-models';
 import { modelSelectKeyOf } from '@okr/shared-util-core';
+import { codeOf, detailsOf, textsOf } from './callable-error.util';
 import type { GenerateInput } from './contract-generated.util';
 import type { WizardStep } from './contract-wizard.util';
 
@@ -132,18 +133,4 @@ export function attemptFor(previous: SaveAttempt, input: GenerateInput, newKey: 
   const sentInput = JSON.stringify(input);
   const isRepeated = previous.sentInput === undefined || previous.sentInput === sentInput;
   return { docKey: isRepeated ? previous.docKey : newKey(), sentInput };
-}
-
-function codeOf(error: unknown): string {
-  const code = (error as { code?: unknown } | undefined)?.code;
-  return typeof code === 'string' ? code.replace(/^functions\//, '') : '';
-}
-
-function detailsOf(error: unknown): Record<string, unknown> {
-  const details = (error as { details?: unknown } | undefined)?.details;
-  return typeof details === 'object' && details !== null ? details as Record<string, unknown> : {};
-}
-
-function textsOf(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 }

@@ -5,6 +5,7 @@ import {
   SUBSCRIPTION_BILLING_CYCLES, SUBSCRIPTION_COST_SOURCES, SUBSCRIPTION_SEGMENTS,
   CONFIDENTIALITY_LEVELS, LOAN_DIRECTIONS, NOTICE_ANCHORS, NOTICE_UNITS, PARTY_ROLES, REPAYMENT_KINDS,
 } from './contract-options';
+import { SIGNATURE_PROBLEMS } from './contract-signature.util';
 import { WIZARD_PROBLEMS } from './contract-wizard-request.util';
 import { WIZARD_STEPS } from './contract-wizard.util';
 import { CONTRACT_DOC_STATES, CONTRACT_DOCUMENT_ROLES, DEADLINE_KINDS } from './contract-dossier.util';
@@ -28,6 +29,10 @@ export const CONTRACT_I18N_KEYS = {
   upload: PFX + 'upload', priorVersions: PFX + 'priorVersions',
   version_new: PFX + 'version.new', version_number: PFX + 'version.number', version_uploaded: PFX + 'version.uploaded',
   version_templateGone: PFX + 'version.templateGone', version_failed: PFX + 'version.failed', version_retry: PFX + 'wizard.retry',
+  sign_send: PFX + 'sign.send', sign_sent: PFX + 'sign.sent', sign_preparing: PFX + 'sign.preparing', sign_sending: PFX + 'sign.sending',
+  sign_intro: PFX + 'sign.intro', sign_document: PFX + 'sign.document', sign_confirm: PFX + 'sign.confirm',
+  sign_ours: PFX + 'wizard.signersOurs.label', sign_theirs: PFX + 'wizard.signersTheirs.label',
+  ...optionKeys('sign_error', SIGNATURE_PROBLEMS, 'sign.error'),
   empty: PFX + 'empty', loadFailed: PFX + 'loadFailed',
 
   // list + detail page

@@ -12,6 +12,8 @@ import {
 import { EsignCollection, MeetingModelName } from '@okr/shared-models';
 
 import { onSecureCall } from '../_shared/secure-call';
+import { privateBucket } from '../_storage/private-bucket';
+
 export interface EsignSendDocumentRequest {
   storagePath: string;
   documentName?: string;
@@ -37,6 +39,48 @@ export interface StartSignatureRunOptions {
   sendMail?: 'all' | 'others' | 'none';
   source?: 'user-upload' | 'cf-generated';
   sourceRef?: string;
+  /** the id of the run, when the caller needs to know it beforehand; it starts once */
+  esignId?: string;
+  /** `storagePath` is a path in the private bucket */
+  fromPrivateBucket?: boolean;
+  /**
+   * The email addresses of the signers. The run starts only when DeepSign found exactly these in the file. A run that
+   * fails is removed from DeepSign, and neither its record nor the logs name an address in the error.
+   */
+  expectedSigners?: string[];
+}
+
+/** Time limits of the calls to DeepSign for a run with `expectedSigners`, whose caller waits for the answer. */
+const UPLOAD_TIMEOUT_MS = 30_000;
+const CALL_TIMEOUT_MS = 15_000;
+
+export const SIGNATURE_FIELDS_MISSING = 'signature-fields-missing';
+
+/** DeepSign found other signers in the file than expected. The order and the spelling in capitals make no difference. */
+export function signerMismatch(found: { email?: string }[], expected: string[]): boolean {
+  const listOf = (emails: string[]) => JSON.stringify(emails.map((email) => email.trim().toLowerCase()).sort());
+  return listOf(found.map(({ email }) => email ?? '')) !== listOf(expected);
+}
+
+/** What went wrong, without anything DeepSign says about the signers. */
+function errorTextWithoutNames(err: unknown): string {
+  if (axios.isAxiosError(err)) return err.response ? `HTTP ${err.response.status}` : `no answer (${err.code ?? 'unknown'})`;
+  if (err instanceof HttpsError) return String((err.details as { reason?: string } | undefined)?.reason ?? err.code);
+  return err instanceof Error ? err.name : 'unknown';
+}
+
+/** Takes a document back at DeepSign, so that nobody signs it. Never throws: the error before it is the one that counts. */
+async function removeFromDeepSign(esignId: string, documentId: string, mayBeStarted: boolean): Promise<void> {
+  const attempt = async (what: string, request: (config: { headers: { Authorization: string }; timeout: number }) => Promise<unknown>) => {
+    try {
+      await request({ headers: { Authorization: `Bearer ${await getDeepSignAccessToken()}` }, timeout: CALL_TIMEOUT_MS });
+    } catch (err) {
+      logger.warn(`esignSendDocument: ${what} failed`, { esignId, error: errorTextWithoutNames(err) });
+    }
+  };
+  const url = `${getEsignApiBase()}/documents/${documentId}`;
+  if (mayBeStarted) await attempt('withdraw', (config) => axios.put(`${url}/withdraw`, {}, config));
+  await attempt('delete', (config) => axios.delete(url, config));
 }
 
 /** Alias shown to signees when the workflow engine, not a person, starts the run. */
@@ -60,20 +104,23 @@ export async function startSignatureRun(
     tenantId, ownerUserId = '', storagePath,
     initiatorAliasName = SYSTEM_INITIATOR, comment,
     signatureMode = 'timestamp', jurisdiction = 'zertes',
-    sendMail = 'all', source = 'cf-generated', sourceRef,
+    sendMail = 'all', source = 'cf-generated', sourceRef, expectedSigners,
   } = opts;
 
   if (!storagePath) throw new HttpsError('invalid-argument', 'storagePath required');
 
   const filename = storagePath.split('/').pop() ?? 'document.pdf';
   const documentName = opts.documentName || filename;
+  // the signers see this name; a file in the private bucket has a technical one
+  const uploadName = opts.fromPrivateBucket ? `${documentName.replace(/[\\/]/g, '-')}.pdf` : filename;
 
   const db = getFirestore();
   // Pre-create the esignList record with status 'uploading'
-  const docRef = db.collection(EsignCollection).doc();
+  const runs = db.collection(EsignCollection);
+  const docRef = opts.esignId ? runs.doc(opts.esignId) : runs.doc();
   const esignId = docRef.id;
   const now = Timestamp.now();
-  await docRef.set({
+  const record = {
     esignId,
     tenantId,
     ownerUserId,
@@ -91,12 +138,17 @@ export async function startSignatureRun(
     events: [{ type: 'created', at: now }],
     createdAt: now,
     updatedAt: now,
-  });
+  };
+  // a run with a given id is created once
+  await (opts.esignId ? docRef.create(record) : docRef.set(record));
 
+  const timeout = (ms: number) => (expectedSigners ? { timeout: ms } : {});
+  let uploadedId = '';
+  let mayBeStarted = false;
   try {
     // Download PDF and acquire token in parallel
     const [buffer, token] = await Promise.all([
-      downloadFromStorage(storagePath),
+      opts.fromPrivateBucket ? downloadFromStorage(storagePath, privateBucket()) : downloadFromStorage(storagePath),
       getDeepSignAccessToken(),
     ]);
     const apiBase = getEsignApiBase();
@@ -123,7 +175,7 @@ export async function startSignatureRun(
 
     const formData = new FormData();
     formData.set('data', new Blob([JSON.stringify(docData)], { type: 'application/json' }));
-    formData.set('file', new Blob([buffer], { type: 'application/pdf' }), filename);
+    formData.set('file', new Blob([buffer], { type: 'application/pdf' }), uploadName);
 
     // Upload to DeepSign
     const uploadResponse = await axios.post<{
@@ -135,10 +187,11 @@ export async function startSignatureRun(
     }>(
       `${apiBase}/documents/file`,
       formData,
-      { headers: { Authorization: `Bearer ${token}` } },
+      { headers: { Authorization: `Bearer ${token}` }, ...timeout(UPLOAD_TIMEOUT_MS) },
     );
 
     const { documentId, signees, creationTime } = uploadResponse.data;
+    uploadedId = documentId;
     // DeepSign's raw signees carry nested-array properties Firestore rejects; project
     // onto our flat EsignSignee shape before persisting/returning.
     const mappedSignees = mapDeepSignSignees(signees);
@@ -153,11 +206,16 @@ export async function startSignatureRun(
       updatedAt: FieldValue.serverTimestamp(),
     });
 
+    if (expectedSigners && signerMismatch(mappedSignees, expectedSigners)) {
+      throw new HttpsError('failed-precondition', `run refused: ${SIGNATURE_FIELDS_MISSING}`, { reason: SIGNATURE_FIELDS_MISSING });
+    }
+
     // Start the signing process
+    mayBeStarted = true;
     await axios.put(
       `${apiBase}/documents/${documentId}/start`,
       {},
-      { headers: { Authorization: `Bearer ${token}` } },
+      { headers: { Authorization: `Bearer ${token}` }, ...timeout(CALL_TIMEOUT_MS) },
     );
 
     const startedAt = Timestamp.now();
@@ -173,16 +231,24 @@ export async function startSignatureRun(
 
   } catch (err: unknown) {
     // Surface DeepSign's actual error body (axios only exposes "status code NNN" in .message).
-    const message = axios.isAxiosError(err) && err.response
-      ? `HTTP ${err.response.status}: ${JSON.stringify(err.response.data)}`
-      : err instanceof Error ? err.message : String(err);
-    await docRef.update({
+    const message = expectedSigners ? errorTextWithoutNames(err)
+      : axios.isAxiosError(err) && err.response
+        ? `HTTP ${err.response.status}: ${JSON.stringify(err.response.data)}`
+        : err instanceof Error ? err.message : String(err);
+    const recorded = docRef.update({
       documentStatus: 'error',
       errorMessage: message,
       updatedAt: FieldValue.serverTimestamp(),
       events: FieldValue.arrayUnion({ type: 'error', at: Timestamp.now(), payload: { message } }),
     });
+    if (expectedSigners) {
+      await recorded.catch(() => logger.warn('esignSendDocument: could not record the error', { esignId }));
+      if (uploadedId) await removeFromDeepSign(esignId, uploadedId, mayBeStarted);
+    } else {
+      await recorded;
+    }
     logger.error('esignSendDocument: failed', { esignId, error: message });
+    if (expectedSigners && err instanceof HttpsError) throw err;
     throw new HttpsError('internal', `DeepSign upload failed: ${message}`);
   }
 }

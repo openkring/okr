@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, resource } from '@angular/core';
+import { Component, computed, inject, input, resource, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import {
@@ -19,6 +19,7 @@ import { EmptyList, formatMinorAmount, Spinner } from '@okr/shared-ui';
 import { AppNavigationService } from '@okr/shared-util-angular';
 import { convertDateFormatToString, DateFormat } from '@okr/shared-util-core';
 
+import { ContractSendRequest } from './contract-send-request';
 import { ContractStore } from './contract.store';
 
 interface InfoRow { label: string; value: string; }
@@ -127,7 +128,8 @@ interface InfoRow { label: string; value: string; }
 
             <ion-col size="12" size-md="6">
               <okr-contract-dossier [contract]="c" [canEdit]="store.canEdit()" [chain]="chain()" [isTemplateGone]="isTemplateGone()"
-                [hasChainFailed]="hasChainFailed()" (retryChain)="retryChain()" (changed)="reload()" (newVersion)="createNewVersion()" />
+                [hasChainFailed]="hasChainFailed()" (retryChain)="retryChain()" (changed)="reload()" (newVersion)="createNewVersion()"
+                [sendRequested]="sendRequested()" (sendTaken)="sendRequest.clear()" (sendDone)="reloadAll()" />
 
               @if (c.abstract) {
                 <ion-card>
@@ -155,8 +157,13 @@ export class ContractPage {
   private readonly firestoreService = inject(FirestoreService);
   private readonly documentService = inject(ContractDocumentService);
   private readonly templateService = inject(TemplateService);
+  protected readonly sendRequest = inject(ContractSendRequest);
   private readonly appNavigationService = inject(AppNavigationService);
   private readonly router = inject(Router);
+
+  /** Ionic keeps pages that were left; only the one on the screen takes up the request of the wizard */
+  private readonly isVisible = signal(false);
+  protected readonly sendRequested = computed(() => (this.isVisible() ? this.sendRequest.docKeyFor(this.contractKey()) : ''));
 
   private readonly contractResource = rxResource<ContractModel | undefined, string>({
     params: () => this.contractKey(),
@@ -258,6 +265,21 @@ export class ContractPage {
     if (loan.collateral) rows.push({ label: i.loan_collateral_label(), value: loan.collateral });
     return rows;
   });
+
+  public ionViewWillEnter(): void {
+    this.isVisible.set(true);
+  }
+
+  public ionViewWillLeave(): void {
+    this.isVisible.set(false);
+    this.sendRequest.clear();
+  }
+
+  /** The state of a signature is in the files, not in the contract. */
+  protected reloadAll(): void {
+    this.reload();
+    this.retryChain();
+  }
 
   protected reload(): void {
     this.contractResource.reload();

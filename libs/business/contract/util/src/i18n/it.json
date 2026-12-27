@@ -34,6 +34,35 @@
     "templateGone": "Il modello di questo contratto non è più disponibile. Per questo non puoi creare una nuova versione.",
     "failed": "Non è stato possibile caricare le versioni precedenti. Controlla la connessione internet e riprova."
   },
+  "sign": {
+    "send": "Invia per la firma",
+    "sent": "Inviato per la firma il {date}",
+    "preparing": "Il documento per la firma viene preparato …",
+    "sending": "Il contratto viene inviato …",
+    "intro": "Queste persone ricevono un'e-mail e possono firmare il contratto online. Controlla gli indirizzi e il documento prima di inviarlo.",
+    "document": "Vedi documento",
+    "confirm": "Invia",
+    "error": {
+      "connection": "La connessione si è interrotta. Controlla se il contratto è già stato inviato. Se non lo è, riprova.",
+      "busy": "La tua ultima richiesta è ancora in corso. Aspetta un momento e poi riprova.",
+      "signIn": "Non ha funzionato. Ricarica la pagina e accedi di nuovo se necessario.",
+      "notAllowed": "Non puoi inviare contratti per la firma.",
+      "sameEmail": "Queste persone hanno lo stesso indirizzo e-mail: {names}. Per firmare, ogni persona ha bisogno del proprio.",
+      "missingEmail": "Nessun indirizzo e-mail valido trovato per: {names}. Aggiungilo e riprova.",
+      "fieldsMissing": "I campi per la firma nel documento non corrispondono alle persone che devono firmare. Il contratto non è stato inviato.",
+      "notPdf": "Il file più recente non è un PDF. Carica il contratto come PDF per inviarlo per la firma.",
+      "signing": "Questo contratto viene firmato in questo momento. Per questo non puoi inviarlo di nuovo.",
+      "signed": "Questo contratto è già firmato.",
+      "changed": "Nel frattempo il contratto è stato modificato e per questo non è stato inviato. Controllalo e invialo di nuovo.",
+      "partiesChanged": "Le parti del contratto sono cambiate e il documento non lo mostra. Crea prima una nuova versione.",
+      "record": "Una persona o un'organizzazione di questo contratto non esiste più. Crea prima una nuova versione.",
+      "template": "Con il modello di questo contratto non si può più creare il documento. Chiedi a un admin di controllare il modello.",
+      "entries": "Alcuni dati del contratto non sono più validi. Crea prima una nuova versione.",
+      "sendFailed": "Non è stato possibile inviare il contratto per la firma. Riprova più tardi.",
+      "gone": "Questo contratto non esiste più.",
+      "unknown": "Non ha funzionato. Riprova più tardi."
+    }
+  },
   "empty": "Nessun contratto ancora registrato.",
   "loadFailed": "Al momento non è possibile caricare i contratti. Nuovo tentativo automatico.",
   "type": {

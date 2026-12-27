@@ -34,6 +34,35 @@
     "templateGone": "Die Vorlage dieses Vertrags ist nicht mehr verfügbar. Eine neue Version kannst du darum nicht erstellen.",
     "failed": "Frühere Versionen konnten nicht geladen werden. Prüfe deine Internetverbindung und versuche es nochmals."
   },
+  "sign": {
+    "send": "Zur Unterschrift senden",
+    "sent": "Zur Unterschrift gesendet am {date}",
+    "preparing": "Das Dokument für die Unterschrift wird vorbereitet …",
+    "sending": "Der Vertrag wird gesendet …",
+    "intro": "Diese Personen erhalten eine E-Mail und können den Vertrag online unterschreiben. Prüfe die Adressen und das Dokument, bevor du sendest.",
+    "document": "Dokument ansehen",
+    "confirm": "Senden",
+    "error": {
+      "connection": "Die Verbindung wurde unterbrochen. Prüfe, ob der Vertrag schon gesendet ist. Falls nicht, versuche es nochmals.",
+      "busy": "Deine letzte Anfrage läuft noch. Warte einen Moment und versuche es dann nochmals.",
+      "signIn": "Das hat nicht geklappt. Bitte lade die Seite neu und melde dich falls nötig nochmals an.",
+      "notAllowed": "Du darfst keine Verträge zur Unterschrift senden.",
+      "sameEmail": "Diese Personen haben dieselbe E-Mail-Adresse: {names}. Zum Unterschreiben braucht jede Person eine eigene.",
+      "missingEmail": "Keine gültige E-Mail-Adresse gefunden für: {names}. Ergänze sie und versuche es nochmals.",
+      "fieldsMissing": "Die Unterschriftsfelder im Dokument passen nicht zu den Personen, die unterschreiben sollen. Der Vertrag wurde nicht gesendet.",
+      "notPdf": "Die neueste Datei ist kein PDF. Lade den Vertrag als PDF hoch, um ihn zur Unterschrift zu senden.",
+      "signing": "Dieser Vertrag wird gerade unterschrieben. Du kannst ihn darum nicht nochmals senden.",
+      "signed": "Dieser Vertrag ist schon unterschrieben.",
+      "changed": "Der Vertrag wurde inzwischen geändert und darum nicht gesendet. Prüfe ihn und sende ihn nochmals.",
+      "partiesChanged": "Die Vertragsparteien wurden geändert und stehen so nicht im Dokument. Erstelle zuerst eine neue Version.",
+      "record": "Eine Person oder Organisation in diesem Vertrag gibt es nicht mehr. Erstelle zuerst eine neue Version.",
+      "template": "Mit der Vorlage dieses Vertrags lässt sich das Dokument nicht mehr erstellen. Bitte einen Admin, die Vorlage zu prüfen.",
+      "entries": "Einige Angaben im Vertrag sind nicht mehr gültig. Erstelle zuerst eine neue Version.",
+      "sendFailed": "Der Vertrag konnte nicht zur Unterschrift gesendet werden. Bitte versuche es später nochmals.",
+      "gone": "Diesen Vertrag gibt es nicht mehr.",
+      "unknown": "Das hat nicht geklappt. Bitte versuche es später nochmals."
+    }
+  },
   "empty": "Noch keine Verträge erfasst.",
   "loadFailed": "Die Verträge können gerade nicht geladen werden. Es wird automatisch erneut versucht.",
   "type": {

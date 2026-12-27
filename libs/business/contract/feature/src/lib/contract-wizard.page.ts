@@ -13,6 +13,7 @@ import { EmptyList, Header, Spinner } from '@okr/shared-ui';
 import { AlertService, AppNavigationService, downloadFile, downloadToBrowser } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
 
+import { ContractSendRequest } from './contract-send-request';
 import { ContractWizardStore } from './contract-wizard.store';
 
 /**
@@ -122,6 +123,10 @@ import { ContractWizardStore } from './contract-wizard.store';
                   {{ downloadLabels[format]() }}
                 </ion-button>
               }
+              <ion-button fill="clear" size="small" [disabled]="!store.canMakeFile()" (click)="save(true)">
+                <ion-icon slot="start" src="{{ 'send' | svgIcon }}" />
+                {{ i18n.sign_send() }}
+              </ion-button>
             </div>
             @if (store.downloading()) { <ion-note class="note" role="status">{{ i18n.wizard_download_running() }}</ion-note> }
             @if (store.missingEmailText(); as text) { <ion-note class="note" color="warning">{{ text }}</ion-note> }
@@ -169,6 +174,7 @@ export class ContractWizardPage implements OnInit {
   private readonly alertService = inject(AlertService);
   private readonly appNavigationService = inject(AppNavigationService);
   private readonly router = inject(Router);
+  private readonly sendRequest = inject(ContractSendRequest);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly toastController = inject(ToastController);
 
@@ -265,10 +271,13 @@ export class ContractWizardPage implements OnInit {
     await this.store.download(format, (url, name) => this.openFile(url, name));
   }
 
-  protected async save(): Promise<void> {
+  /** With `isToBeSent`, the page of the saved contract goes on: it shows who signs, and what went wrong if it did. */
+  protected async save(isToBeSent = false): Promise<void> {
     if (!await this.store.save()) return;
     void this.alertService.showToast(this.store.isNewVersion() ? this.i18n.wizard_newVersion_saved() : this.i18n.wizard_saved());
-    if (!this.hasLeft) await this.openContract();
+    if (this.hasLeft) return;
+    if (isToBeSent) this.sendRequest.set(this.store.contractKey(), this.store.attempt().docKey);
+    await this.openContract();
   }
 
   /** After a refusal that only the contract can solve, or the list when it is gone. What was saved already is not asked for. */

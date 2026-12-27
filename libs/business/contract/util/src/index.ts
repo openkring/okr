@@ -10,3 +10,4 @@ export * from './lib/contract-generated.util';
 export * from './lib/contract-wizard.util';
 export * from './lib/contract-wizard-request.util';
 export * from './lib/contract-wizard.validations';
+export * from './lib/contract-signature.util';

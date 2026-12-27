@@ -34,6 +34,35 @@
     "templateGone": "Le modèle de ce contrat n'est plus disponible. Tu ne peux donc pas créer de nouvelle version.",
     "failed": "Les versions antérieures n'ont pas pu être chargées. Vérifie ta connexion internet et réessaie."
   },
+  "sign": {
+    "send": "Envoyer pour signature",
+    "sent": "Envoyé pour signature le {date}",
+    "preparing": "Le document pour la signature est en préparation …",
+    "sending": "Le contrat est en cours d'envoi …",
+    "intro": "Ces personnes reçoivent un e-mail et peuvent signer le contrat en ligne. Vérifie les adresses et le document avant l'envoi.",
+    "document": "Voir le document",
+    "confirm": "Envoyer",
+    "error": {
+      "connection": "La connexion a été interrompue. Vérifie si le contrat est déjà envoyé. Sinon, réessaie.",
+      "busy": "Ta dernière demande est encore en cours. Attends un moment, puis réessaie.",
+      "signIn": "Cela n'a pas fonctionné. Recharge la page et reconnecte-toi si nécessaire.",
+      "notAllowed": "Tu n'as pas le droit d'envoyer des contrats pour signature.",
+      "sameEmail": "Ces personnes ont la même adresse e-mail : {names}. Pour signer, chaque personne a besoin de la sienne.",
+      "missingEmail": "Aucune adresse e-mail valable trouvée pour : {names}. Ajoute-la et réessaie.",
+      "fieldsMissing": "Les champs de signature du document ne correspondent pas aux personnes qui doivent signer. Le contrat n'a pas été envoyé.",
+      "notPdf": "Le fichier le plus récent n'est pas un PDF. Téléverse le contrat en PDF pour l'envoyer pour signature.",
+      "signing": "Ce contrat est en cours de signature. Tu ne peux donc pas le renvoyer.",
+      "signed": "Ce contrat est déjà signé.",
+      "changed": "Le contrat a été modifié entre-temps et n'a donc pas été envoyé. Vérifie-le et envoie-le à nouveau.",
+      "partiesChanged": "Les parties au contrat ont changé et le document ne le montre pas. Crée d'abord une nouvelle version.",
+      "record": "Une personne ou une organisation de ce contrat n'existe plus. Crée d'abord une nouvelle version.",
+      "template": "Le modèle de ce contrat ne permet plus de créer le document. Demande à un admin de vérifier le modèle.",
+      "entries": "Certaines données du contrat ne sont plus valables. Crée d'abord une nouvelle version.",
+      "sendFailed": "Le contrat n'a pas pu être envoyé pour signature. Réessaie plus tard.",
+      "gone": "Ce contrat n'existe plus.",
+      "unknown": "Cela n'a pas fonctionné. Réessaie plus tard."
+    }
+  },
   "empty": "Aucun contrat saisi pour le moment.",
   "loadFailed": "Les contrats ne peuvent pas être chargés pour le moment. Nouvelle tentative automatique.",
   "type": {

@@ -34,6 +34,35 @@
     "templateGone": "La plantilla de este contrato ya no está disponible. Por eso no puedes crear una nueva versión.",
     "failed": "No se pudieron cargar las versiones anteriores. Comprueba tu conexión a internet e inténtalo de nuevo."
   },
+  "sign": {
+    "send": "Enviar para firmar",
+    "sent": "Enviado para firmar el {date}",
+    "preparing": "Se está preparando el documento para la firma …",
+    "sending": "Se está enviando el contrato …",
+    "intro": "Estas personas reciben un correo electrónico y pueden firmar el contrato en línea. Comprueba las direcciones y el documento antes de enviarlo.",
+    "document": "Ver documento",
+    "confirm": "Enviar",
+    "error": {
+      "connection": "Se ha interrumpido la conexión. Comprueba si el contrato ya está enviado. Si no, inténtalo de nuevo.",
+      "busy": "Tu última solicitud aún está en curso. Espera un momento e inténtalo de nuevo.",
+      "signIn": "No ha funcionado. Vuelve a cargar la página e inicia sesión de nuevo si hace falta.",
+      "notAllowed": "No puedes enviar contratos para firmar.",
+      "sameEmail": "Estas personas tienen el mismo correo electrónico: {names}. Para firmar, cada persona necesita el suyo.",
+      "missingEmail": "No se encontró un correo electrónico válido de: {names}. Añádelo e inténtalo de nuevo.",
+      "fieldsMissing": "Los campos de firma del documento no coinciden con las personas que deben firmar. El contrato no se ha enviado.",
+      "notPdf": "El archivo más reciente no es un PDF. Sube el contrato como PDF para enviarlo a firmar.",
+      "signing": "Este contrato se está firmando ahora. Por eso no puedes enviarlo otra vez.",
+      "signed": "Este contrato ya está firmado.",
+      "changed": "Entretanto se ha modificado el contrato y por eso no se ha enviado. Compruébalo y envíalo de nuevo.",
+      "partiesChanged": "Las partes del contrato han cambiado y el documento no lo muestra. Crea primero una nueva versión.",
+      "record": "Una persona u organización de este contrato ya no existe. Crea primero una nueva versión.",
+      "template": "Con la plantilla de este contrato ya no se puede crear el documento. Pide a un admin que compruebe la plantilla.",
+      "entries": "Algunos datos del contrato ya no son válidos. Crea primero una nueva versión.",
+      "sendFailed": "No se ha podido enviar el contrato para firmar. Inténtalo de nuevo más tarde.",
+      "gone": "Este contrato ya no existe.",
+      "unknown": "No ha funcionado. Inténtalo de nuevo más tarde."
+    }
+  },
   "empty": "Todavía no hay contratos registrados.",
   "loadFailed": "Ahora mismo no se pueden cargar los contratos. Se volverá a intentar automáticamente.",
   "type": {

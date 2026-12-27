@@ -2,7 +2,9 @@ import { Injectable } from '@angular/core';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 
 import { activeFirebaseApp } from '@okr/shared-config';
-import { ContractBase, GenerateContractRequest, GenerateContractResponse, GenerateInput } from '@okr/business-contract-util';
+import {
+  ContractBase, GenerateContractRequest, GenerateContractResponse, GenerateInput, SendForSignatureRequest, SendForSignatureResponse,
+} from '@okr/business-contract-util';
 
 /** the server takes up to two minutes; the client waits a little longer */
 const TIMEOUT_MS = 130_000;
@@ -23,6 +25,21 @@ export class ContractGeneratorService {
    */
   public async save(input: GenerateInput, contractKey: string, docKey: string, replaced?: { baseDocKey: string; base: ContractBase }): Promise<GenerateContractResponse> {
     return this.generate({ ...input, purpose: 'save', contractKey, docKey, ...replaced });
+  }
+
+  /** Shows what would be sent for signature: the file, and who signs it. Saves nothing. */
+  public async prepareSignature(request: Pick<SendForSignatureRequest, 'contractKey' | 'baseDocKey' | 'docKey'>): Promise<SendForSignatureResponse> {
+    return this.sendForSignature({ ...request, step: 'prepare' });
+  }
+
+  /** Sends what `prepareSignature` has shown. A repeated call with the same `docKey` sends it once. */
+  public async startSignature(request: Pick<SendForSignatureRequest, 'contractKey' | 'baseDocKey' | 'docKey' | 'fingerprint'>): Promise<SendForSignatureResponse> {
+    return this.sendForSignature({ ...request, step: 'start' });
+  }
+
+  private async sendForSignature(request: SendForSignatureRequest): Promise<SendForSignatureResponse> {
+    const fn = httpsCallable<SendForSignatureRequest, SendForSignatureResponse>(this.functions, 'sendContractForSignature', { timeout: TIMEOUT_MS });
+    return (await fn(request)).data;
   }
 
   private async generate(request: GenerateContractRequest): Promise<GenerateContractResponse> {

@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import {
   IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonChip, IonIcon, IonItem, IonLabel, IonList,
   IonListHeader, IonNote, IonSpinner, IonThumbnail, ModalController, ToastController,
@@ -11,10 +11,10 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { downloadToBrowser } from '@okr/shared-util-angular';
 import { convertDateFormatToString, DateFormat, fill } from '@okr/shared-util-core';
 
-import { ContractDocumentService, SignedContractDocument } from '@okr/business-contract-data-access';
+import { ContractDocumentService, ContractGeneratorService, SignedContractDocument } from '@okr/business-contract-data-access';
 import {
-  ChainDoc, CONTRACT_I18N_KEYS, contractFileIconName, contractFileMimeType, ContractI18n, documentKeysSignature, EarlierVersion, earlierVersions,
-  groupDocumentsByRole, isContractChanged, pickFreshUrl, versionBlock,
+  callWithRetry, ChainDoc, CONTRACT_I18N_KEYS, contractFileIconName, contractFileMimeType, ContractI18n, documentKeysSignature, EarlierVersion, earlierVersions,
+  groupDocumentsByRole, isContractChanged, openSignature, pickFreshUrl, SendForSignatureResponse, SignatureProblem, signatureOffer, signatureProblem, versionBlock,
 } from '@okr/business-contract-util';
 
 import { ContractDocumentUploadModal, ContractDocumentUploadResult } from './contract-document-upload.modal';
@@ -125,6 +125,27 @@ const SIGNED_URL_FRESH_MS = 8 * 60 * 1000;
             </ion-button>
           }
         }
+        @if (sentText(); as text) {
+          <ion-item lines="none"><ion-note>{{ text }}</ion-note></ion-item>
+        }
+        @if (sendingText(); as text) {
+          <ion-item lines="none"><ion-spinner slot="start" name="crescent" /><ion-note role="status">{{ text }}</ion-note></ion-item>
+        } @else if (canEdit()) {
+          @switch (offer()) {
+            @case ('send') {
+              <ion-button class="ion-margin-start" fill="clear" size="small" (click)="send()">
+                <ion-icon slot="start" src="{{ 'send' | svgIcon }}" />
+                {{ i18n.sign_send() }}
+              </ion-button>
+            }
+            @case ('notPdf') {
+              <ion-item lines="none"><ion-note>{{ i18n.sign_error_notPdf() }}</ion-note></ion-item>
+            }
+          }
+        }
+        @if (sendProblemText(); as text) {
+          <ion-item lines="none"><ion-note color="danger" role="alert">{{ text }}</ion-note></ion-item>
+        }
         @if (earlier().length > 0) {
           <ion-list lines="inset">
             <ion-list-header><ion-label>{{ i18n.priorVersions() }}</ion-label></ion-list-header>
@@ -150,6 +171,7 @@ const SIGNED_URL_FRESH_MS = 8 * 60 * 1000;
 })
 export class ContractDossier {
   private readonly documentService = inject(ContractDocumentService);
+  private readonly generatorService = inject(ContractGeneratorService);
   private readonly modalController = inject(ModalController);
   private readonly toastController = inject(ToastController);
   protected readonly i18n = inject(I18nService).translateAll(CONTRACT_I18N_KEYS) as ContractI18n;
@@ -164,6 +186,12 @@ export class ContractDossier {
   public readonly retryChain = output<void>();
   /** the user wants a new version of the generated file */
   public readonly newVersion = output<void>();
+  /** the file that the wizard has just saved to be sent for signature, '' = none; it starts once the file is in the chain */
+  public readonly sendRequested = input('');
+  /** the request of the wizard is taken up */
+  public readonly sendTaken = output<void>();
+  /** the contract was sent, or may have been: the contract and its files are to be read again */
+  public readonly sendDone = output<void>();
   /** emitted after a successful upload or share change, so the store reloads the contract */
   public readonly changed = output<void>();
 
@@ -176,6 +204,24 @@ export class ContractDossier {
   /** docKey of the earlier version that is being opened, '' = none */
   protected readonly opening = signal('');
   protected readonly openFailed = signal(false);
+  /** whether the newest file can be sent for signature */
+  protected readonly offer = computed(() => signatureOffer(this.contract(), this.chain()));
+  protected readonly sentText = computed(() => {
+    const signing = openSignature(this.chain());
+    return signing ? fill(this.i18n.sign_sent(), { date: convertDateFormatToString(signing.startedAt, DateFormat.StoreDateTime, DateFormat.ViewDate, false) }) : '';
+  });
+  private readonly sending = signal<'' | 'preparing' | 'confirming' | 'starting'>('');
+  protected readonly sendingText = computed(() => {
+    if (this.sending() === 'starting') return this.i18n.sign_sending();
+    const isWaiting = this.sendRequested() !== '' && !this.hasChainFailed();
+    return this.sending() !== '' || isWaiting ? this.i18n.sign_preparing() : '';
+  });
+  private readonly sendProblem = signal<SignatureProblem | undefined>(undefined);
+  protected readonly sendProblemText = computed(() => {
+    const problem = this.sendProblem();
+    return problem ? fill(this.i18n[`sign_error_${problem.kind}`](), { names: problem.names.join(', ') }) : '';
+  });
+  private isDestroyed = false;
   /** a string, so the effect below re-runs only when the key list really changes */
   private readonly keySignature = computed(() => documentKeysSignature(this.contract().documents));
 
@@ -196,6 +242,15 @@ export class ContractDossier {
       const signature = this.keySignature();
       untracked(() => void this.sign(signature));
     });
+    effect(() => {
+      const docKey = this.sendRequested();
+      if (docKey === '' || !this.canEdit() || this.chain().at(0)?.okey !== docKey) return;
+      untracked(() => {
+        this.sendTaken.emit();
+        void this.send();
+      });
+    });
+    inject(DestroyRef).onDestroy(() => { this.isDestroyed = true; });
   }
 
   protected roleLabel(role: ContractDocumentRole): string {
@@ -306,6 +361,47 @@ export class ContractDossier {
     } finally {
       this.sharing.set('');
     }
+  }
+
+  /** Shows who would sign what, and sends exactly that once the user has confirmed it. */
+  protected async send(): Promise<void> {
+    const baseDocKey = this.chain().at(0)?.okey;
+    if (!baseDocKey || this.sending() !== '' || this.offer() !== 'send') return;
+    const contractKey = this.contract().okey;
+    const isHere = () => !this.isDestroyed && this.contract().okey === contractKey;
+    const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+    // a new key for every attempt of the user; it stands for one run
+    const request = { contractKey, baseDocKey, docKey: crypto.randomUUID() };
+    this.sendProblem.set(undefined);
+    this.sending.set('preparing');
+    let hasAsked = false;
+    try {
+      const prepared = await callWithRetry(() => this.generatorService.prepareSignature(request), isHere, wait);
+      if (!prepared) return;
+      this.sending.set('confirming');
+      if (!await this.confirmSignature(prepared) || !isHere()) return;
+      this.sending.set('starting');
+      hasAsked = true;
+      await callWithRetry(() => this.generatorService.startSignature({ ...request, fingerprint: prepared.fingerprint }), isHere, wait);
+    } catch (error) {
+      const problem = signatureProblem(error);
+      // the kind only: the details of the server name people
+      console.error('ContractDossier.send: could not send the contract for signature', problem.kind);
+      if (isHere()) this.sendProblem.set(problem);
+      // the page shows an older state than the server
+      if (['signing', 'signed', 'changed'].includes(problem.kind)) hasAsked = true;
+    } finally {
+      this.sending.set('');
+      // also after an error: the answer can get lost although the contract was sent
+      if (hasAsked && isHere()) this.sendDone.emit();
+    }
+  }
+
+  private async confirmSignature({ signers, url }: SendForSignatureResponse): Promise<boolean> {
+    const { ContractSignConfirmModal } = await import('./contract-sign-confirm.modal');
+    const modal = await this.modalController.create({ component: ContractSignConfirmModal, componentProps: { signers, url } });
+    await modal.present();
+    return (await modal.onWillDismiss()).role === 'confirm';
   }
 
   protected async addFile(): Promise<void> {

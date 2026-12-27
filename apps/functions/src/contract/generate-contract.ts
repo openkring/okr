@@ -12,7 +12,7 @@ import { HttpsError, type FunctionsErrorCode } from 'firebase-functions/v2/https
 import {
   applyDerivedFields, findGeneratedChain, invalidPeople, invalidStandardFields, isContractBase, isSameBase, lastGenerated, replaceParties,
   versionBlock, withoutForeignTerms, type ChainDoc, type ContractBase, type ContractPeople, type ContractStandardFields,
-  type GenerateContractRequest, type GenerateContractResponse, type GenerateInput,
+  type GenerateContractRequest, type GenerateContractResponse, type GenerateInput, type SendForSignatureResponse,
 } from '@okr/business-contract-util';
 import { checkAnswers, checkTemplateFields, isBlocking, printAnswers, type Answers } from '@okr/content-pdf-template-util';
 import { isInputField, isModelSelectField } from '@okr/forms-util';
@@ -65,7 +65,11 @@ export interface PreparedDocument {
   missingAddress: string[];
   /** the names of the signers without an email; always empty when no patterns are asked for */
   missingEmail: string[];
+  /** who signs; without an email unless patterns are asked for */
+  signers: Signer[];
 }
+
+export type Signer = SendForSignatureResponse['signers'][number];
 
 export interface PrepareOptions {
   /** the signature patterns: `available` leaves out who has no email, `required` refuses the document */
@@ -105,7 +109,7 @@ export async function prepareContractDocument(
     ...(recipientAddress ? [] : [getAvatarName(people.recipient)]),
     ...(senderAddress ? [] : [getAvatarName(people.sender)]),
   ];
-  const { signatures, missingEmail } = await signaturesOf(people.signers, tenantId, opts.patterns, deps);
+  const { signatures, missingEmail, signers } = await signaturesOf(people.signers, tenantId, opts.patterns, deps);
 
   const { name, contractNumber, startDate, endDate } = input.standard;
   const payload = {
@@ -121,7 +125,7 @@ export async function prepareContractDocument(
     signatures,
   };
   const generated: GeneratedInfo = { templateKey: input.templateKey, templateVersion: input.templateVersion, answers, ...people };
-  return { payload, generated, missingAddress, missingEmail };
+  return { payload, generated, missingAddress, missingEmail, signers };
 }
 
 // ──────────────────────────────────────────
@@ -130,9 +134,9 @@ export async function prepareContractDocument(
 
 type RefusalReason =
   | 'template-not-available' | 'template-mismatch' | 'invalid-answers' | 'invalid-people' | 'foreign-key' | 'missing-email'
-  | 'contract-changed' | 'signed' | 'signing';
+  | 'contract-changed' | 'signed' | 'signing' | 'same-email' | 'not-a-pdf' | 'parties-changed' | 'signature-fields-missing' | 'send-failed';
 
-function refusal(code: FunctionsErrorCode, reason: RefusalReason, details: { keys?: string[]; names?: string[] } = {}): HttpsError {
+export function refusal(code: FunctionsErrorCode, reason: RefusalReason, details: { keys?: string[]; names?: string[] } = {}): HttpsError {
   return new HttpsError(code, `contract document refused: ${reason}`, { reason, ...details });
 }
 
@@ -215,20 +219,42 @@ function printCountry(countryCode: string | undefined, language: string): string
 interface Signature { name: string; side: 'ours' | 'theirs'; pattern: string }
 
 async function signaturesOf(
-  signers: GeneratedInfo['signers'], tenantId: string, patterns: PrepareOptions['patterns'], deps: GenerateDeps,
-): Promise<{ signatures: Signature[]; missingEmail: string[] }> {
+  signers: GeneratedInfo['signers'], tenantId: string, patterns: PrepareOptions['patterns'], deps: Pick<GenerateDeps, 'readEmail'>,
+): Promise<{ signatures: Signature[]; missingEmail: string[]; signers: Signer[] }> {
   const readEmail = readOnce((personKey: string) => deps.readEmail(personKey, tenantId));
   const signatures: Signature[] = [];
+  const found: Signer[] = [];
   const missingEmail = new Set<string>();
   for (const { side, person } of signers) {
     const name = getAvatarName(person);
-    const email = patterns === 'none' ? '' : await readEmail(person.key);
-    const isUsable = email.length <= EMAIL_MAX && PATTERN_EMAIL.test(email);
-    if (patterns !== 'none' && !isUsable) missingEmail.add(name);
-    signatures.push({ name, side, pattern: isUsable ? PARALLEL_PATTERN(email) : '' });
+    const stored = patterns === 'none' ? '' : await readEmail(person.key);
+    const email = stored.length <= EMAIL_MAX && PATTERN_EMAIL.test(stored) ? stored : '';
+    if (patterns !== 'none' && !email) missingEmail.add(name);
+    signatures.push({ name, side, pattern: email && PARALLEL_PATTERN(email) });
+    found.push({ name, email, side });
   }
-  if (patterns === 'required' && missingEmail.size > 0) throw refusal('failed-precondition', 'missing-email', { names: [...missingEmail] });
-  return { signatures, missingEmail: [...missingEmail] };
+  if (patterns === 'required') {
+    if (missingEmail.size > 0) throw refusal('failed-precondition', 'missing-email', { names: [...missingEmail] });
+    refuseSameEmail(found);
+  }
+  return { signatures, missingEmail: [...missingEmail], signers: found };
+}
+
+/** DeepSign asks an address once, so two signers cannot share one. */
+function refuseSameEmail(signers: Signer[]): void {
+  const idOf = ({ email }: Signer) => email.trim().toLowerCase();
+  const shared = signers.filter((signer) => signers.some((other) => other !== signer && idOf(other) === idOf(signer)));
+  if (shared.length > 0) throw refusal('failed-precondition', 'same-email', { names: shared.map(({ name }) => name) });
+}
+
+/** The signers of a generated file as they are stored now, each with an address of their own. */
+export async function loadSigners(signers: GeneratedInfo['signers'], tenantId: string, deps: GenerateDeps): Promise<Signer[]> {
+  const current = await Promise.all(signers.map(async ({ side, person }) => {
+    const stored = await deps.readParty('person', person.key, tenantId);
+    if (!stored) throw refusal('not-found', 'foreign-key');
+    return { side, person: stored };
+  }));
+  return (await signaturesOf(current, tenantId, 'required', deps)).signers;
 }
 
 // ──────────────────────────────────────────
@@ -313,7 +339,7 @@ async function labelOf(list: CategoryListModel | undefined, value: string, { ten
 // ──────────────────────────────────────────
 
 /** True for a text that can be the id of a document. */
-function isRecordKey(key: unknown): key is string {
+export function isRecordKey(key: unknown): key is string {
   return typeof key === 'string' && key.length <= LONG_NAME_LENGTH && /^[^/]+$/.test(key) && !/^(\.\.?|__.*__)$/.test(key);
 }
 
@@ -389,17 +415,17 @@ export function firestoreGenerateDeps(): GenerateDeps {
 
 const MAX_CHAIN_STEPS = 50;
 
-type ReadDocuments = (...refs: DocumentReference[]) => Promise<DocumentSnapshot[]>;
+export type ReadDocuments = (...refs: DocumentReference[]) => Promise<DocumentSnapshot[]>;
 
 /** What decides whether a document can be saved. */
-interface SavedState {
+export interface SavedState {
   contract: DocData | undefined;
   /** the document with the key of the request */
   document: DocData | undefined;
   chain: ChainDoc[];
 }
 
-interface SaveTarget {
+export interface SaveTarget {
   tenantId: string;
   contractKey: string;
   docKey: string;
@@ -415,13 +441,15 @@ export interface SaveArgs extends SaveTarget {
   standard: ContractStandardFields;
   generated: GeneratedInfo;
   file: Pick<ContractFile, 'path' | 'mimeType' | 'size' | 'hash' | 'authorKey'>;
+  /** the file is sent for signature: it is final, and no second run can start */
+  signing?: SigningInfo;
   /** StoreDate */
   today: string;
 }
 
-const contractRefOf = (key: string) => getFirestore().collection(ContractCollection).doc(key);
-const documentRefOf = (key: string) => getFirestore().collection(ContractDocumentCollection).doc(key);
-const documentsOf = (contract: DocData | undefined): ContractDocumentRef[] =>
+export const contractRefOf = (key: string) => getFirestore().collection(ContractCollection).doc(key);
+export const documentRefOf = (key: string) => getFirestore().collection(ContractDocumentCollection).doc(key);
+export const documentsOf = (contract: DocData | undefined): ContractDocumentRef[] =>
   (Array.isArray(contract?.['documents']) ? contract['documents'] as ContractDocumentRef[] : []);
 const notFound = () => new HttpsError('not-found', `${CF}: contract not found`);
 
@@ -456,13 +484,13 @@ function toChainDoc(snap: DocumentSnapshot): ChainDoc {
   };
 }
 
-async function readSavedState({ contractKey, docKey }: SaveTarget, read: ReadDocuments): Promise<SavedState> {
+export async function readSavedState({ contractKey, docKey }: SaveTarget, read: ReadDocuments): Promise<SavedState> {
   const [contract, document] = (await read(contractRefOf(contractKey), documentRefOf(docKey))).map((snap) => snap.data());
   return { contract, document, chain: contract ? await loadGeneratedChain(contract, read) : [] };
 }
 
 /** `repeated`: this very document is already saved. Refuses what must not be saved. */
-function checkSave({ contract, document, chain }: SavedState, { tenantId, contractKey, baseDocKey, base }: SaveTarget): 'new' | 'repeated' {
+export function checkSave({ contract, document, chain }: SavedState, { tenantId, contractKey, baseDocKey, base }: SaveTarget): 'new' | 'repeated' {
   const tenants = contract?.['tenants'];
   if (contract && !(Array.isArray(tenants) && tenants.includes(tenantId))) throw notFound();
   if (document) {
@@ -488,13 +516,13 @@ function checkSave({ contract, document, chain }: SavedState, { tenantId, contra
  * Writes only: `args.saved` was read before.
  */
 export function saveGeneratedDocument(tx: Transaction, args: SaveArgs): 'saved' | 'repeated' {
-  const { saved, tenantId, contractKey, docKey, baseDocKey, standard, generated, file, today } = args;
+  const { saved, tenantId, contractKey, docKey, baseDocKey, standard, generated, file, signing, today } = args;
   if (checkSave(saved, args) === 'repeated') return 'repeated';
 
   // a stored contract may lack newer fields
   const current: ContractModel = { ...new ContractModel(tenantId), ...saved.contract, okey: contractKey };
   const { name, contractType, contractNumber, startDate, endDate, confidentiality } = standard;
-  const ref: ContractDocumentRef = { docKey, role: 'contract', title: name, docState: 'draft' };
+  const ref: ContractDocumentRef = { docKey, role: 'contract', title: name, docState: signing ? 'final' : 'draft' };
   const { okey: _okey, ...next } = applyDerivedFields(withoutForeignTerms({
     ...current, name, contractType, contractNumber, startDate, endDate, confidentiality,
     parties: replaceParties(current.parties, lastGenerated(saved.chain)?.generated, generated),
@@ -505,7 +533,7 @@ export function saveGeneratedDocument(tx: Transaction, args: SaveArgs): 'saved' 
   const document = buildContractDocument({
     ...file, contractKey, title: name, priorVersionKey: baseDocKey, version: nextVersionOf(saved.chain[0]),
   }, next, today);
-  tx.create(documentRefOf(docKey), { ...document, generated });
+  tx.create(documentRefOf(docKey), { ...document, generated, ...(signing && { signing }) });
   if (saved.contract) {
     // the terms of a former type would still count, for example in the list of loans
     const { contract } = saved;
@@ -524,7 +552,7 @@ export function saveGeneratedDocument(tx: Transaction, args: SaveArgs): 'saved' 
 }
 
 /** Deletes the file of an attempt, unless its document names it: the answer to a successful commit can get lost. */
-async function discardFile(path: string, docKey: string): Promise<void> {
+export async function discardFile(path: string, docKey: string): Promise<void> {
   try {
     if ((await documentRefOf(docKey).get()).get('fullPath') === path) return;
     await privateBucket().file(path).delete({ ignoreNotFound: true });
@@ -537,8 +565,8 @@ async function discardFile(path: string, docKey: string): Promise<void> {
 // Callable
 // ──────────────────────────────────────────
 
-const PREVIEW_URL_TTL_MS = 10 * 60 * 1000;
-const MIN_INTERVAL_MS = 3000;
+export const PREVIEW_URL_TTL_MS = 10 * 60 * 1000;
+export const MIN_INTERVAL_MS = 3000;
 
 /** Renders a contract from a template with form fields, as a preview or saved in a contract (spec 1.246). */
 export const generateContractDocument = onSecureCall<GenerateContractRequest, GenerateContractResponse>('generateContractDocument', {
@@ -625,7 +653,7 @@ async function saveDocument(input: GenerateInput, target: SaveTarget, viewer: Co
 }
 
 /** A new path for every attempt; refuses keys that cannot be part of one. */
-function savedPath({ tenantId, contractKey, docKey }: SaveTarget): string {
+export function savedPath({ tenantId, contractKey, docKey }: SaveTarget): string {
   try {
     return contractDocumentPath(tenantId, contractKey, docKey, 'contract.pdf', randomUUID());
   } catch {
@@ -634,7 +662,7 @@ function savedPath({ tenantId, contractKey, docKey }: SaveTarget): string {
 }
 
 /** Renders the version of the template that `prepareContractDocument` has checked. */
-async function render(
+export async function render(
   input: GenerateInput, payload: Record<string, unknown>, outputFormat: 'pdf' | 'docx', path: string, uid: string, tenantId: string,
 ): Promise<void> {
   const { templateKey: templateId, templateVersion } = input;

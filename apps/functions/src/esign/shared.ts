@@ -179,8 +179,8 @@ export function mapDeepSignSignees(raw: unknown): EsignSignee[] {
 // ─── Storage helper ───────────────────────────────────────────────────────────
 import { getStorage } from 'firebase-admin/storage';
 
-export async function downloadFromStorage(storagePath: string): Promise<Buffer> {
-  const [buffer] = await getStorage().bucket().file(storagePath).download();
+export async function downloadFromStorage(storagePath: string, bucket = getStorage().bucket()): Promise<Buffer> {
+  const [buffer] = await bucket.file(storagePath).download();
   if (buffer.length > MAX_FILE_BYTES) {
     throw new Error(`File exceeds 40 MB limit (${buffer.length} bytes)`);
   }

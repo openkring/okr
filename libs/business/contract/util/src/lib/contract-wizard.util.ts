@@ -367,7 +367,8 @@ function remainingPeople(contract: ContractModel, { recipient, contact, sender, 
   };
 }
 
-function arePartiesStill(contract: ContractModel, { recipient, sender }: Pick<GeneratedInfo, 'recipient' | 'sender'>) {
+/** Whether the recipient and the sender of a generated file are still parties of the contract in their roles. */
+export function arePartiesStill(contract: Partial<ContractModel>, { recipient, sender }: Pick<GeneratedInfo, 'recipient' | 'sender'>) {
   const isParty = (role: ContractParty['role'], avatar: AvatarInfo) => (contract.parties ?? []).some((party) =>
     party.role === role && party.avatar?.key === avatar.key && party.avatar.modelType === avatar.modelType);
   return { recipient: isParty('counterparty', recipient), sender: isParty('internal', sender) };
