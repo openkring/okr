@@ -65,11 +65,13 @@ export class LocationSelect implements OnDestroy {
   protected readonly search = signal('');
 
   private map: any;
+  /** Set on destroy: a map whose create() resolves afterwards must be torn down, not used (KRING-R). */
+  private destroyed = false;
 
   constructor() {
     effect(() => {
       if (this.view() === 'map' && !this.map) {
-        setTimeout(() => this.loadMap(), 50);
+        setTimeout(() => this.loadMap().catch(err => console.warn('LocationSelect: map failed', err)), 50);
       }
     });
   }
@@ -88,36 +90,44 @@ export class LocationSelect implements OnDestroy {
   }
 
   private async loadMap(): Promise<void> {
-    if (!isBrowser(this.platformId)) return;
+    if (!isBrowser(this.platformId) || this.destroyed) return;
     // awaited here: the plugin chunk can arrive after the map view was opened (SCS-RN)
     const { GoogleMap, MapType } = await import('@capacitor/google-maps');
     const mapEl = document.getElementById('location-select-map');
-    if (!mapEl) return;
+    if (!mapEl || this.destroyed) return;
 
     ensureNativeMapTransparency(); // Android draws the map beneath the WebView
-    this.map = await GoogleMap.create({
+    const map = await GoogleMap.create({
       id: 'location-select-map',
       element: mapEl,
       apiKey: googleMapsKey(this.env.services),
       config: { center: { lat: 47.5, lng: 8.5 }, zoom: 10 },
     });
-    this.map.setMapType(MapType.Normal);
+    if (this.destroyed) {
+      await map.destroy().catch(() => undefined);
+      return;
+    }
+    this.map = map;
+    await map.setMapType(MapType.Normal);
 
     for (const loc of this.locations()) {
       if (!loc.latitude && !loc.longitude) continue;
-      await this.map.addMarker({
+      if (this.destroyed) return;
+      await map.addMarker({
         coordinate: { lat: loc.latitude, lng: loc.longitude },
         title: loc.name,
       });
     }
 
-    await this.map.setOnMarkerClickListener(async (marker: any) => {
+    if (this.destroyed) return;
+    await map.setOnMarkerClickListener(async (marker: any) => {
       const loc = this.locations().find(l => l.name === marker.title);
       if (loc) this.select(loc.okey);
     });
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     // the native map may already be gone ("Map not found for provided id.") — never an unhandled rejection
     this.map?.destroy().catch(() => undefined);
   }

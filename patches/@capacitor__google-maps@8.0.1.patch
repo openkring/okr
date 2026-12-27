@@ -1,0 +1,56 @@
+diff --git a/dist/esm/map.js b/dist/esm/map.js
+index e80ae4e3a6eed509f8f19c8ce57d6670d25efc3c..1516b8213de3019bdf99fdd053f0170b348d9006 100644
+--- a/dist/esm/map.js
++++ b/dist/esm/map.js
+@@ -21,6 +21,9 @@ export class GoogleMap {
+     constructor(id) {
+         this.element = null;
+         this.resizeObserver = null;
++        // okr patch (KRING-R): whether the native map exists. Page, resize and scroll events outside of that
++        // called a missing map, which rejected unhandled with "Map not found for provided id."
++        this.isLive = false;
+         this.handleScrollEvent = () => this.updateMapBounds();
+         this.id = id;
+     }
+@@ -62,12 +65,16 @@ export class GoogleMap {
+                 };
+             };
+             const onDisplay = () => {
++                if (!newMap.isLive)
++                    return;
+                 CapacitorGoogleMaps.onDisplay({
+                     id: newMap.id,
+                     mapBounds: getMapBounds(),
+                 });
+             };
+             const onResize = () => {
++                if (!newMap.isLive)
++                    return;
+                 CapacitorGoogleMaps.onResize({
+                     id: newMap.id,
+                     mapBounds: getMapBounds(),
+@@ -117,6 +124,7 @@ export class GoogleMap {
+             setTimeout(async () => {
+                 try {
+                     await CapacitorGoogleMaps.create(options);
++                    newMap.isLive = true;
+                     resolve(undefined);
+                 }
+                 catch (err) {
+@@ -321,6 +329,7 @@ export class GoogleMap {
+      */
+     async destroy() {
+         var _a;
++        this.isLive = false;
+         if (Capacitor.getPlatform() == 'android') {
+             this.disableScrolling();
+         }
+@@ -474,7 +483,7 @@ export class GoogleMap {
+         }
+     }
+     updateMapBounds() {
+-        if (this.element) {
++        if (this.element && this.isLive) {
+             const mapRect = this.element.getBoundingClientRect();
+             CapacitorGoogleMaps.onScroll({
+                 id: this.id,

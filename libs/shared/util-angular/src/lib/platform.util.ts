@@ -46,8 +46,9 @@ export function ensureNativeMapTransparency(): void {
  * no lifecycle hook of their own, e.g. a CMS section.
  *
  * Await it before `GoogleMap.create`: the plugin listens to the page's enter events at once, but builds the
- * native map only 200ms later. An enter event in between rejects unhandled, inside the plugin, with
- * "Map not found for provided id." (KRING-R).
+ * native map only 200ms later. An enter event in between rejected unhandled, inside the plugin, with
+ * "Map not found for provided id."; so did one after destroy(), when a cached page came back. The patch in
+ * `patches/@capacitor__google-maps*.patch` ignores both (KRING-R).
  */
 export function whenIonPageEntered(el: Element): Promise<void> {
   const page = el.closest<HTMLElement>('.ion-page');

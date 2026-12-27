@@ -181,6 +181,9 @@ overrides:
   whatwg-url@5.0.0: ^14.2.0
   prosemirror-model: ^1.25.13
 
+patchedDependencies:
+  '@capacitor/google-maps@8.0.1': c1d51327c04b77c2d16c46da42b7e091aca181ceea0dcc7b3dd93c2d84858f42
+
 importers:
 
   .:
@@ -247,7 +250,7 @@ importers:
         version: 8.2.3(@capacitor/core@8.5.3)
       '@capacitor/google-maps':
         specifier: 8.0.1
-        version: 8.0.1(@capacitor/core@8.5.3)
+        version: 8.0.1(patch_hash=c1d51327c04b77c2d16c46da42b7e091aca181ceea0dcc7b3dd93c2d84858f42)(@capacitor/core@8.5.3)
       '@capacitor/haptics':
         specifier: ^8.0.2
         version: 8.0.2(@capacitor/core@8.5.3)
@@ -14229,7 +14232,7 @@ snapshots:
       '@capacitor/core': 8.5.3
       '@capacitor/synapse': 1.0.4
 
-  '@capacitor/google-maps@8.0.1(@capacitor/core@8.5.3)':
+  '@capacitor/google-maps@8.0.1(patch_hash=c1d51327c04b77c2d16c46da42b7e091aca181ceea0dcc7b3dd93c2d84858f42)(@capacitor/core@8.5.3)':
     dependencies:
       '@capacitor/core': 8.5.3
       '@googlemaps/js-api-loader': 2.0.2

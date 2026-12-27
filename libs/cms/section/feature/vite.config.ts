@@ -11,7 +11,7 @@ const libraryConfig = defineConfig({
     setupFiles: ['./test-setup.ts'],
     server: {
       deps: {
-        inline: [/@ionic\//],
+        inline: [/@ionic\//, /@capacitor\/google-maps/],
       },
     },
     coverage: {

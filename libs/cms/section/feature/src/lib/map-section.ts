@@ -182,6 +182,7 @@ export class MapSectionComponent implements AfterViewInit, OnDestroy {
     }
     // the native map may already be gone ("Map not found for provided id.") — never an unhandled rejection
     this.map?.destroy().catch(() => undefined);
+    this.map = undefined; // a position or pins still being read must not reach the destroyed map
     this.resizeObserver?.disconnect();
   }
 
