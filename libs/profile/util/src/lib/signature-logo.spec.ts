@@ -75,6 +75,11 @@ describe('buildSignatureLogoUrl', () => {
     expect(buildSignatureLogoUrl(BASE, AVATAR, CONFIG_SVG)).toBe(`${BASE}/${AVATAR}?${SIGNATURE_LOGO_IMGIX_PARAMS}`);
   });
 
+  it('encodes the file name of the avatar', () => {
+    expect(buildSignatureLogoUrl(BASE, 'tenant/scs/org/scs/avatar/Screenshot 2026-12-26 at 9.17.59\u202fPM.png', null))
+      .toBe(`${BASE}/tenant/scs/org/scs/avatar/Screenshot%202026-12-26%20at%209.17.59%E2%80%AFPM.png?${SIGNATURE_LOGO_IMGIX_PARAMS}`);
+  });
+
   it('returns undefined when there is no usable source at all', () => {
     expect(buildSignatureLogoUrl(BASE, null, null)).toBeUndefined();
     expect(buildSignatureLogoUrl(BASE, '', '')).toBeUndefined();

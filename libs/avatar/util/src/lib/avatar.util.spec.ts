@@ -5,7 +5,6 @@ vi.mock('@okr/shared-categories', () => ({
   getModelSlug: vi.fn(modelType => `slug-${modelType}`),
 }));
 vi.mock('@okr/shared-util-core', () => ({
-  getPartsOfTupel: vi.fn(fileName => fileName.split('.')),
   isImage: vi.fn((path: string) => /\.(png|jpe?g)$/.test(path)),
   blobToFile: vi.fn((blob, name) => ({ blob, name })),
   OPERATOR_TENANT_ID: 'bka',
@@ -27,6 +26,23 @@ describe('newAvatarModel', () => {
     expect(result.tenants).toEqual(['tenant1', 'tenant2']);
     expect(result.storagePath).toContain('tenant/tenant1/person/abc123/');
     expect(result.isArchived).toBe(false);
+  });
+
+  it.each([
+    ['one dot', 'avatar.png'],
+    ['a macOS screenshot (KRING-1F)', 'Screenshot 2026-12-26 at 21.17.59.png'],
+    ['a macOS screenshot with a narrow no-break space', 'Screenshot 2026-12-26 at 9.17.59\u202fPM.png'],
+    ['no extension', 'avatar'],
+    ['a leading dot', '.png'],
+    ['a trailing dot', 'avatar.'],
+  ])('should keep the file name: %s', async (_case, fileName) => {
+    const { newAvatarModel } = await import('./avatar.util');
+    expect(newAvatarModel(['tenant1'], 'org', 'abc123', fileName).storagePath).toBe(`tenant/tenant1/org/abc123/avatar/${fileName}`);
+  });
+
+  it('should reject an empty file name', async () => {
+    const { newAvatarModel } = await import('./avatar.util');
+    expect(() => newAvatarModel(['tenant1'], 'org', 'abc123', '')).toThrow('file name is empty');
   });
 });
 

@@ -73,8 +73,9 @@ export function buildSignatureLogoUrl(
   const base = (imgixBaseUrl ?? '').trim().replace(/\/+$/, '');
   if (!base) return undefined;
 
-  // 1. the default org's avatar — always an uploaded raster, and user-editable
-  const avatar = (avatarStoragePath ?? '').trim();
+  // 1. the default org's avatar — always an uploaded raster, and user-editable. Encoded: it keeps the name of the
+  // picked file, and mail programs are less forgiving than browsers about spaces in an image url
+  const avatar = encodeURI((avatarStoragePath ?? '').trim());
   // 2. the generated raster beside the icon master — works for an SVG master too
   const generated = toGeneratedMasterRaster(configLogoUrl);
   // 3. the configured tenant logo itself, raster only
