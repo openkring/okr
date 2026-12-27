@@ -42,6 +42,19 @@
     "intro": "Diese Personen erhalten eine E-Mail und können den Vertrag online unterschreiben. Prüfe die Adressen und das Dokument, bevor du sendest.",
     "document": "Dokument ansehen",
     "confirm": "Senden",
+    "title": "Unterschrift",
+    "notFiled": "Unterschrieben, noch nicht abgelegt",
+    "check": "Stand prüfen",
+    "withdraw": "Unterschrift abbrechen",
+    "withdrawAsk": "Möchtest du die Unterschrift abbrechen? Danach kann niemand den Vertrag mehr online unterschreiben. Du kannst ihn später nochmals senden.",
+    "retry": "Nochmals ablegen",
+    "checking": "Der Stand wird geprüft …",
+    "withdrawing": "Die Unterschrift wird abgebrochen …",
+    "filing": "Der Vertrag wird abgelegt …",
+    "stillOpen": "Es haben noch nicht alle unterschrieben.",
+    "rejected": "Der Vertrag wurde nicht unterschrieben: Eine Person hat abgelehnt. Du kannst ihn anpassen und nochmals senden.",
+    "withdrawn": "Die Unterschrift wurde abgebrochen. Du kannst den Vertrag nochmals senden.",
+    "failed": "Der Vertrag wurde nicht zur Unterschrift gesendet. Du kannst ihn nochmals senden.",
     "error": {
       "connection": "Die Verbindung wurde unterbrochen. Prüfe, ob der Vertrag schon gesendet ist. Falls nicht, versuche es nochmals.",
       "busy": "Deine letzte Anfrage läuft noch. Warte einen Moment und versuche es dann nochmals.",
@@ -60,6 +73,8 @@
       "entries": "Einige Angaben im Vertrag sind nicht mehr gültig. Erstelle zuerst eine neue Version.",
       "sendFailed": "Der Vertrag konnte nicht zur Unterschrift gesendet werden. Bitte versuche es später nochmals.",
       "unclear": "Wir wissen noch nicht, ob der Vertrag verschickt wurde. Prüfe den Stand später noch einmal.",
+      "noAnswer": "Der Dienst für die Unterschriften antwortet gerade nicht. Bitte versuche es später nochmals.",
+      "notWithdrawn": "Die Unterschrift konnte nicht abgebrochen werden. Der Vertrag kann weiterhin unterschrieben werden. Bitte versuche es später nochmals.",
       "gone": "Diesen Vertrag gibt es nicht mehr.",
       "unknown": "Das hat nicht geklappt. Bitte versuche es später nochmals."
     }

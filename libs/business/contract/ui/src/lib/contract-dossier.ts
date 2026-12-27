@@ -128,9 +128,6 @@ const SEND_REQUEST_WAIT_MS = 20_000;
             </ion-button>
           }
         }
-        @if (sentText(); as text) {
-          <ion-item lines="none"><ion-note>{{ text }}</ion-note></ion-item>
-        }
         @if (sendingText(); as text) {
           <ion-item lines="none"><ion-spinner slot="start" name="crescent" /><ion-note role="status">{{ text }}</ion-note></ion-item>
         } @else if (canEdit()) {
@@ -193,8 +190,8 @@ export class ContractDossier {
   public readonly sendRequested = input('');
   /** the request of the wizard is taken up */
   public readonly sendTaken = output<void>();
-  /** the contract was sent, or may have been: the contract and its files are to be read again */
-  public readonly sendDone = output<void>();
+  /** the contract was sent, or may have been: the contract and its files are to be read again. True = it is not known which */
+  public readonly sendDone = output<boolean>();
   /** emitted after a successful upload or share change, so the store reloads the contract */
   public readonly changed = output<void>();
 
@@ -209,12 +206,6 @@ export class ContractDossier {
   protected readonly openFailed = signal(false);
   /** whether the newest file can be sent for signature */
   protected readonly offer = computed(() => signatureOffer(this.contract(), this.chain()));
-  /** not next to «is being sent», and not while it is unknown whether the contract was sent */
-  protected readonly sentText = computed(() => {
-    const signing = openSignature(this.chain());
-    const isOpen = this.sendingText() !== '' || this.sendProblem()?.kind === 'unclear';
-    return signing && !isOpen ? fill(this.i18n.sign_sent(), { date: convertDateFormatToString(signing.startedAt, DateFormat.StoreDateTime, DateFormat.ViewDate, false) }) : '';
-  });
   private readonly sending = signal<'' | SignatureStep>('');
   protected readonly sendingText = computed(() => {
     if (this.sending() === 'starting') return this.i18n.sign_sending();
@@ -224,6 +215,8 @@ export class ContractDossier {
   private readonly sendProblem = signal<SignatureProblem | undefined>(undefined);
   protected readonly sendProblemText = computed(() => {
     const problem = this.sendProblem();
+    // `okr-contract-signing` says it as soon as the run is read
+    if (problem?.kind === 'unclear' && openSignature(this.chain())) return '';
     return problem ? fill(this.i18n[`sign_error_${problem.kind}`](), { names: problem.names.join(', ') }) : '';
   });
   private isDestroyed = false;
@@ -406,7 +399,7 @@ export class ContractDossier {
       console.error('ContractDossier.send: could not send the contract for signature', problem.kind);
       this.sendProblem.set(problem);
     }
-    if (mustReload) this.sendDone.emit();
+    if (mustReload) this.sendDone.emit(problem?.kind === 'unclear');
   }
 
   private async confirmSignature({ signers, url }: SendForSignatureResponse): Promise<boolean> {

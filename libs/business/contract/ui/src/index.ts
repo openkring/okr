@@ -6,5 +6,6 @@ export * from './lib/contract-document-upload.form';
 export * from './lib/contract-document-upload.modal';
 export * from './lib/contract-dossier';
 export * from './lib/contract-deadlines';
+export * from './lib/contract-signing';
 export * from './lib/contract-wizard-parties.form';
 export * from './lib/contract-wizard-details.form';

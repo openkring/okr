@@ -42,6 +42,19 @@
     "intro": "Ces personnes reçoivent un e-mail et peuvent signer le contrat en ligne. Vérifie les adresses et le document avant l'envoi.",
     "document": "Voir le document",
     "confirm": "Envoyer",
+    "title": "Signature",
+    "notFiled": "Signé, pas encore classé",
+    "check": "Vérifier l'état",
+    "withdraw": "Annuler la signature",
+    "withdrawAsk": "Veux-tu annuler la signature ? Ensuite, plus personne ne pourra signer le contrat en ligne. Tu pourras le renvoyer plus tard.",
+    "retry": "Classer à nouveau",
+    "checking": "L'état est en cours de vérification …",
+    "withdrawing": "La signature est en cours d'annulation …",
+    "filing": "Le contrat est en cours de classement …",
+    "stillOpen": "Tout le monde n'a pas encore signé.",
+    "rejected": "Le contrat n'a pas été signé : une personne a refusé. Tu peux l'adapter et le renvoyer.",
+    "withdrawn": "La signature a été annulée. Tu peux renvoyer le contrat.",
+    "failed": "Le contrat n'a pas été envoyé pour signature. Tu peux le renvoyer.",
     "error": {
       "connection": "La connexion a été interrompue. Vérifie si le contrat est déjà envoyé. Sinon, réessaie.",
       "busy": "Ta dernière demande est encore en cours. Attends un moment, puis réessaie.",
@@ -60,6 +73,8 @@
       "entries": "Certaines données du contrat ne sont plus valables. Crée d'abord une nouvelle version.",
       "sendFailed": "Le contrat n'a pas pu être envoyé pour signature. Réessaie plus tard.",
       "unclear": "Nous ne savons pas encore si le contrat a été envoyé. Vérifie à nouveau plus tard.",
+      "noAnswer": "Le service de signature ne répond pas pour le moment. Réessaie plus tard.",
+      "notWithdrawn": "La signature n'a pas pu être annulée. Le contrat peut encore être signé. Réessaie plus tard.",
       "gone": "Ce contrat n'existe plus.",
       "unknown": "Cela n'a pas fonctionné. Réessaie plus tard."
     }

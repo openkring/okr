@@ -135,7 +135,7 @@ export async function prepareContractDocument(
 type RefusalReason =
   | 'template-not-available' | 'template-mismatch' | 'invalid-answers' | 'invalid-people' | 'foreign-key' | 'missing-email'
   | 'contract-changed' | 'signed' | 'signing' | 'same-email' | 'not-a-pdf' | 'parties-changed' | 'signature-fields-missing' | 'send-failed'
-  | 'send-unclear';
+  | 'send-unclear' | 'no-answer' | 'not-withdrawn';
 
 export function refusal(code: FunctionsErrorCode, reason: RefusalReason, details: { keys?: string[]; names?: string[] } = {}): HttpsError {
   return new HttpsError(code, `contract document refused: ${reason}`, { reason, ...details });

@@ -32,6 +32,10 @@ export const CONTRACT_I18N_KEYS = {
   sign_send: PFX + 'sign.send', sign_sent: PFX + 'sign.sent', sign_preparing: PFX + 'sign.preparing', sign_sending: PFX + 'sign.sending',
   sign_intro: PFX + 'sign.intro', sign_document: PFX + 'sign.document', sign_confirm: PFX + 'sign.confirm',
   sign_ours: PFX + 'wizard.signersOurs.label', sign_theirs: PFX + 'wizard.signersTheirs.label',
+  sign_title: PFX + 'sign.title', sign_notFiled: PFX + 'sign.notFiled', sign_stillOpen: PFX + 'sign.stillOpen',
+  sign_check: PFX + 'sign.check', sign_withdraw: PFX + 'sign.withdraw', sign_withdrawAsk: PFX + 'sign.withdrawAsk', sign_retry: PFX + 'sign.retry',
+  sign_checking: PFX + 'sign.checking', sign_withdrawing: PFX + 'sign.withdrawing', sign_filing: PFX + 'sign.filing',
+  sign_rejected: PFX + 'sign.rejected', sign_withdrawn: PFX + 'sign.withdrawn', sign_failed: PFX + 'sign.failed',
   ...optionKeys('sign_error', SIGNATURE_PROBLEMS, 'sign.error'),
   empty: PFX + 'empty', loadFailed: PFX + 'loadFailed',
 

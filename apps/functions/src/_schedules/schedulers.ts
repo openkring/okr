@@ -15,6 +15,8 @@ import { runPinboardSweep } from '../matrix-simple/pinboard';
 import { runBillScanReap } from '../ocr/reap-bill-scans';
 import { runPrivacyExportReap } from '../privacy/reap-exports';
 import { runContractDeadlineScan } from '../contract';
+import { runContractSigningCheck } from '../contract/contract-signing';
+import { ALL_ESIGN_SECRETS } from '../esign/shared';
 import { runContractPreviewReap } from '../contract/reap-contract-previews';
 import { runSnbRates } from '../exchange-rate/fetch-snb-rates';
 import { runGeminiRate } from '../_gemini/rate';
@@ -104,11 +106,14 @@ export const NIGHTLY_JOBS: NamedJob[] = [
   { name: 'securityRetention', run: (now) => runSecurityRetention(now.toISOString()) },
   // spec 1.231 §4.4: documents waiting for the assistant's index, at most 50 a night, none while Gemini is blocked
   { name: 'geminiIndexQueue', run: runGeminiIndexQueue },
+  // spec 1.246: contracts out for signature, at most 50. Starts none after 45 s; one that DeepSign hardly answers can take 90 s more
+  { name: 'contractSigningCheck', run: runContractSigningCheck },
   // last but the Sunday drawing cleanup (which may be cut off harmlessly): the one job that calls an external API per item; it stops itself after RECONCILE_BUDGET_MS (120 s). The
-  // geminiIndexQueue before it keeps to 120 s as well (one entry is cut after 60 s), so the jobs above, both budgets
-  // and the slot's 540 s leave room for it; it is cut off mid-letter only if the jobs above take over 240 s together (540 - 180 for the queue - 120).
+  // geminiIndexQueue keeps to 120 s as well (one entry is cut after 60 s) and contractSigningCheck to 45 s (135 s at worst), so the
+  // jobs above, these budgets and the slot's 540 s leave room for it; it is cut off mid-letter only if the jobs above take over
+  // 195 s together (540 - 180 for the queue - 45 - 120), or 105 s in a night when DeepSign hardly answers.
   // Behind it, externalCalendarSync (120 s) and calendarSync (60 s disconnects + 90 s sync runs, plus the member running
-  // at the deadline) have budgets too: with all of them used up (queue 180, reconcile 120, ICS 120, calendar 150 = 570 s)
+  // at the deadline) have budgets too: with all of them used up (queue 180, signatures 45, reconcile 120, ICS 120, calendar 150 = 615 s)
   // the slot is too short and the jobs at the end are cut; each of them catches up the next night
   { name: 'postVersandReconcile', run: runPostReconcile },
   // spec 1.240 E1/E8: subscribed ICS calendars, one after the other with a 1 s pause; after the reconcile so it
@@ -171,7 +176,7 @@ export const HALF_HOURLY_JOBS: NamedJob[] = [
 
 // 03:15, not 02:00: 02:00-02:59 is skipped/repeated at DST changes; 03:15 was already the old slot of three of these jobs.
 // 512MiB: each job fit 256MiB alone, but six in one instance hit 267MiB on 2026-10-25 (privacyExportReap was lost).
-export const NIGHTLY_OPTIONS = { schedule: '15 3 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '512MiB' as const, secrets: [matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId, infomaniakApiToken, gcpBillingAccounts, maxmindAccountId, maxmindLicenseKey, geminiApiKey, ...CALSYNC_SECRETS] };
+export const NIGHTLY_OPTIONS = { schedule: '15 3 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '512MiB' as const, secrets: [matrixAdminToken, pingenClientId, pingenClientSecret, pingenOrganisationId, infomaniakApiToken, gcpBillingAccounts, maxmindAccountId, maxmindLicenseKey, geminiApiKey, ...CALSYNC_SECRETS, ...ALL_ESIGN_SECRETS] };
 export const MORNING_OPTIONS = { schedule: '0 7 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '256MiB' as const, secrets: [matrixAdminToken, ...SRV_SECRETS, stripeSecretKey] };
 export const EVENING_OPTIONS = { schedule: '50 23 * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 300 };
 export const HALF_HOURLY_OPTIONS = { schedule: '*/30 * * * *', timeZone: TIME_ZONE, region: REGION, timeoutSeconds: 540, memory: '512MiB' as const, secrets: [...new Set([...EXTDOC_SECRETS, ...CALSYNC_SECRETS]), 'SENTRY_FUNCTIONS_DSN'] };

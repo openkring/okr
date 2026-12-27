@@ -3,12 +3,14 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 
 import { activeFirebaseApp } from '@okr/shared-config';
 import {
-  ContractBase, GenerateContractRequest, GenerateContractResponse, GenerateInput, SendForSignatureRequest, SendForSignatureResponse,
+  ContractBase, GenerateContractRequest, GenerateContractResponse, GenerateInput, ManageSigningRequest, ManageSigningResponse,
+  SendForSignatureRequest, SendForSignatureResponse, SigningAction,
 } from '@okr/business-contract-util';
 
-/** the server takes up to two minutes, and four to send for signature; the client waits a little longer */
+/** the server takes up to two minutes, four to send for signature and three to look after a signature; the client waits a little longer */
 const TIMEOUT_MS = 130_000;
 const SIGNATURE_TIMEOUT_MS = 250_000;
+const MANAGE_TIMEOUT_MS = 190_000;
 
 /** Generates a contract from a template on the server (spec 1.246). Errors reach the caller unchanged, see `wizardProblem`. */
 @Injectable({ providedIn: 'root' })
@@ -36,6 +38,12 @@ export class ContractGeneratorService {
   /** Sends what `prepareSignature` has shown. A repeated call with the same `docKey` sends it once. */
   public async startSignature(request: Pick<SendForSignatureRequest, 'contractKey' | 'baseDocKey' | 'docKey' | 'fingerprint'>): Promise<SendForSignatureResponse> {
     return this.sendForSignature({ ...request, step: 'start' });
+  }
+
+  /** Asks how far the signature of a file is, ends it, or files the signed contract. */
+  public async manageSigning(contractKey: string, docKey: string, action: SigningAction): Promise<ManageSigningResponse> {
+    const fn = httpsCallable<ManageSigningRequest, ManageSigningResponse>(this.functions, 'manageContractSigning', { timeout: MANAGE_TIMEOUT_MS });
+    return (await fn({ contractKey, docKey, action })).data;
   }
 
   private async sendForSignature(request: SendForSignatureRequest): Promise<SendForSignatureResponse> {

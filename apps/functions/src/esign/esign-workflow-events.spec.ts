@@ -36,4 +36,8 @@ describe('esignTransitions', () => {
   it('ignores runs that do not come from an approval', () => {
     expect(esignTransitions(rec({ sourceRef: 'meeting.m1' }), rec({ sourceRef: 'meeting.m1', signedPdfPath: 'p' }), 'e1')).toEqual([]);
   });
+  it.each(['signed', 'rejected', 'withdrawn'])('ignores a contract run that is %s', (documentStatus) => {
+    const sourceRef = 'contract-document.d1';
+    expect(esignTransitions(rec({ sourceRef }), rec({ sourceRef, documentStatus, signees: [signee('a', 'signed')] }), 'e1')).toEqual([]);
+  });
 });

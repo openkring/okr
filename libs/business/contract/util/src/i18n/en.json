@@ -42,6 +42,19 @@
     "intro": "These people receive an email and can sign the contract online. Check the addresses and the document before you send it.",
     "document": "View document",
     "confirm": "Send",
+    "title": "Signature",
+    "notFiled": "Signed, not filed yet",
+    "check": "Check status",
+    "withdraw": "Cancel signature",
+    "withdrawAsk": "Do you want to cancel the signature? After that, nobody can sign the contract online any more. You can send it again later.",
+    "retry": "File again",
+    "checking": "Checking the status …",
+    "withdrawing": "Cancelling the signature …",
+    "filing": "Filing the contract …",
+    "stillOpen": "Not everyone has signed yet.",
+    "rejected": "The contract was not signed: one person declined. You can change it and send it again.",
+    "withdrawn": "The signature was cancelled. You can send the contract again.",
+    "failed": "The contract was not sent for signature. You can send it again.",
     "error": {
       "connection": "The connection was interrupted. Check whether the contract has already been sent. If not, try again.",
       "busy": "Your last request is still running. Wait a moment and then try again.",
@@ -60,6 +73,8 @@
       "entries": "Some details in the contract are no longer valid. Create a new version first.",
       "sendFailed": "The contract could not be sent for signature. Please try again later.",
       "unclear": "We do not know yet whether the contract was sent. Check again later.",
+      "noAnswer": "The signature service is not answering at the moment. Please try again later.",
+      "notWithdrawn": "The signature could not be cancelled. The contract can still be signed. Please try again later.",
       "gone": "This contract no longer exists.",
       "unknown": "That did not work. Please try again later."
     }

@@ -64,6 +64,7 @@ const RELATED_ROUTES: Record<string, (okey: string) => string> = {
   bill: (okey) => `/bill-approval/bill/${okey}`,
   billDigest: billDigestRoute,
   course: (okey) => `/course/table/${okey}`,
+  contract: (okey) => `/contract/detail/${okey}`,
 };
 
 /** The model type of a `relatedKey` ('meeting.abc' -> 'meeting'), or '' when it is not set. */
@@ -100,6 +101,7 @@ const RELATED_ICONS: Record<string, string> = {
   bill: 'invoice',
   billDigest: 'invoice',
   course: 'school',
+  contract: 'contract',
 };
 
 /** The icon name for a task's `relatedKey`, or '' when its model type has none. */

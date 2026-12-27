@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ContractModel, type SigningInfo } from '@okr/shared-models';
 import type { ChainDoc } from './contract-generated.util';
-import { openSignature, requestSignature, sendRequestState, type SignatureSteps, signatureOffer, signatureProblem } from './contract-signature.util';
+import {
+  manageProblem, openSignature, requestSignature, sendRequestState, type SignatureSteps, signatureOffer, signatureProblem, signingNote, signingView,
+} from './contract-signature.util';
 
 const signing = (state: SigningInfo['state']): SigningInfo => ({ esignId: 'e1', state, startedAt: '20261227101500', startedBy: 'u1' });
 const head = (over: Partial<ChainDoc> = {}): ChainDoc =>
@@ -60,6 +62,8 @@ describe('signatureProblem', () => {
     ['aborted', 'contract-changed', 'changed'],
     ['internal', 'send-failed', 'sendFailed'],
     ['internal', 'send-unclear', 'unclear'],
+    ['unavailable', 'no-answer', 'noAnswer'],
+    ['internal', 'not-withdrawn', 'notWithdrawn'],
     ['unavailable', undefined, 'connection'],
     ['deadline-exceeded', undefined, 'connection'],
     ['resource-exhausted', undefined, 'busy'],
@@ -75,6 +79,38 @@ describe('signatureProblem', () => {
   it('keeps the names of the people concerned', () => {
     expect(signatureProblem(error('failed-precondition', { reason: 'same-email', names: ['Anna Muster', 3, 'Beat Muster'] })).names).toEqual(['Anna Muster', 'Beat Muster']);
     expect(signatureProblem(undefined)).toEqual({ kind: 'unknown', names: [] });
+  });
+});
+
+describe('manageProblem', () => {
+  it.each([['unavailable', 'noAnswer'], ['deadline-exceeded', 'noAnswer'], ['permission-denied', 'notAllowed']])('%s is %s', (code, kind) => {
+    expect(manageProblem(Object.assign(new Error('x'), { code: 'functions/' + code }))).toBe(kind);
+  });
+});
+
+describe('signingView', () => {
+  it.each([
+    ['running', 'sent', ['check', 'withdraw']], ['signed', 'notFiled', ['retry']],
+    ['rejected', 'rejected', []], ['withdrawn', 'withdrawn', []], ['failed', 'failed', []],
+  ] as const)('%s', (state, text, actions) => {
+    expect(signingView(signing(state), false)).toEqual({ text, actions });
+  });
+  it('says while it is unclear whether the contract was sent', () => {
+    expect(signingView(signing('running'), true)).toEqual({ text: 'unclear', actions: ['check', 'withdraw'] });
+    expect(signingView(signing('failed'), true)?.text).toBe('failed');
+  });
+  it('says nothing without a run, or once the contract is filed', () => {
+    expect(signingView(undefined, false)).toBeUndefined();
+    expect(signingView(signing('filed'), false)).toBeUndefined();
+  });
+});
+
+describe('signingNote', () => {
+  it('explains why nothing has changed', () => {
+    expect(signingNote({ state: 'running' })).toBe('stillOpen');
+    expect(signingNote({ state: 'signed' })).toBe('unknown');
+    expect(signingNote({ state: 'running', isUnclear: true })).toBeUndefined();
+    expect(signingNote({ state: 'filed' })).toBeUndefined();
   });
 });
 

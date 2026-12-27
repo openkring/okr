@@ -42,6 +42,19 @@
     "intro": "Queste persone ricevono un'e-mail e possono firmare il contratto online. Controlla gli indirizzi e il documento prima di inviarlo.",
     "document": "Vedi documento",
     "confirm": "Invia",
+    "title": "Firma",
+    "notFiled": "Firmato, non ancora archiviato",
+    "check": "Controlla lo stato",
+    "withdraw": "Annulla la firma",
+    "withdrawAsk": "Vuoi annullare la firma? Dopo nessuno potrà più firmare il contratto online. Puoi inviarlo di nuovo più tardi.",
+    "retry": "Archivia di nuovo",
+    "checking": "Lo stato viene controllato …",
+    "withdrawing": "La firma viene annullata …",
+    "filing": "Il contratto viene archiviato …",
+    "stillOpen": "Non tutti hanno ancora firmato.",
+    "rejected": "Il contratto non è stato firmato: una persona ha rifiutato. Puoi modificarlo e inviarlo di nuovo.",
+    "withdrawn": "La firma è stata annullata. Puoi inviare di nuovo il contratto.",
+    "failed": "Il contratto non è stato inviato per la firma. Puoi inviarlo di nuovo.",
     "error": {
       "connection": "La connessione si è interrotta. Controlla se il contratto è già stato inviato. Se non lo è, riprova.",
       "busy": "La tua ultima richiesta è ancora in corso. Aspetta un momento e poi riprova.",
@@ -60,6 +73,8 @@
       "entries": "Alcuni dati del contratto non sono più validi. Crea prima una nuova versione.",
       "sendFailed": "Non è stato possibile inviare il contratto per la firma. Riprova più tardi.",
       "unclear": "Non sappiamo ancora se il contratto è stato inviato. Controlla di nuovo più tardi.",
+      "noAnswer": "Il servizio per le firme al momento non risponde. Riprova più tardi.",
+      "notWithdrawn": "Non è stato possibile annullare la firma. Il contratto può ancora essere firmato. Riprova più tardi.",
       "gone": "Questo contratto non esiste più.",
       "unknown": "Non ha funzionato. Riprova più tardi."
     }

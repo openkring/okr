@@ -6,8 +6,9 @@ import { getStorage } from 'firebase-admin/storage';
 import axios from 'axios';
 import {
   ALL_ESIGN_SECRETS, REGION,
-  getDeepSignAccessToken, getEsignApiBase,
+  getDeepSignAccessToken, getEsignApiBase, isContractRun,
 } from './shared';
+import { onContractRunChanged } from '../contract/contract-signing';
 import { EsignCollection, MeetingCollection, MeetingModelName } from '@okr/shared-models';
 
 /**
@@ -36,8 +37,12 @@ export async function approveSignedMeeting(
   }
 }
 
+/** the ends of a contract run, which its contract has to know about */
+const CONTRACT_RUN_ENDS = ['signed', 'rejected', 'withdrawn', 'error'];
+
 export const esignArchiveSigned = onDocumentUpdated(
-  { document: `${EsignCollection}/{esignId}`, region: REGION, secrets: ALL_ESIGN_SECRETS },
+  // room for the largest file, and for the time limits of a contract run
+  { document: `${EsignCollection}/{esignId}`, region: REGION, secrets: ALL_ESIGN_SECRETS, memory: '512MiB', timeoutSeconds: 120 },
   async (event) => {
     const before = event.data?.before?.data() as { documentStatus: string } | undefined;
     const after  = event.data?.after?.data()  as {
@@ -47,6 +52,14 @@ export const esignArchiveSigned = onDocumentUpdated(
       signedPdfPath?: string;
       sourceRef?: string;
     } | undefined;
+
+    // A contract is filed in its dossier (spec 1.246): nothing below is for it.
+    if (after && isContractRun(after)) {
+      if (before?.documentStatus !== after.documentStatus && CONTRACT_RUN_ENDS.includes(after.documentStatus)) {
+        await onContractRunChanged(event.params.esignId, after);
+      }
+      return;
+    }
 
     // Only trigger on transition to 'signed'
     if (!after || after.documentStatus !== 'signed') return;

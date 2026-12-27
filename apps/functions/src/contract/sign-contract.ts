@@ -9,7 +9,8 @@ import { logger } from 'firebase-functions/v2';
 import { HttpsError } from 'firebase-functions/v2/https';
 
 import {
-  arePartiesStill, contractBaseOf, lastGenerated, type GenerateInput, type SendForSignatureRequest, type SendForSignatureResponse,
+  arePartiesStill, contractBaseOf, lastGenerated, type GenerateInput, type ManageSigningRequest, type ManageSigningResponse,
+  type SendForSignatureRequest, type SendForSignatureResponse,
 } from '@okr/business-contract-util';
 import { EsignCollection, type GeneratedInfo, type SigningInfo } from '@okr/shared-models';
 import { DateFormat, getAvatarName, getTodayStr } from '@okr/shared-util-core';
@@ -23,6 +24,7 @@ import { checkRateLimit } from '../pdf/rate-limiter';
 import type { RenderOverrides } from '../pdf/render-document';
 import { loadViewer, loadWritableContract, type ContractCaller } from './caller';
 import { nextVersionOf } from './contract-document.util';
+import { manageRun } from './contract-signing';
 import {
   checkSave, contractRefOf, discardFile, documentRefOf, documentsOf, firestoreGenerateDeps, isRecordKey, loadSigners, MIN_INTERVAL_MS,
   prepareContractDocument, PREVIEW_URL_TTL_MS, readSavedState, refusal, render, savedPath, saveGeneratedDocument,
@@ -222,6 +224,8 @@ async function startRun(outgoing: Outgoing, target: SaveTarget, { esignId, path:
     await startSignatureRun({
       tenantId, ownerUserId: uid, storagePath: path, fromPrivateBucket: true, documentName: base?.standard.name, initiatorAliasName: senderName,
       sourceRef: `${CONTRACT_RUN_PREFIX}${sentKey}`, esignId, expectedSigners: signers.map(({ email }) => email),
+      // the user may have cancelled it on the contract page
+      mayStart: async () => isRunning(await readSigning(sentKey), esignId),
     });
   } catch (error) {
     const reason = ((error as HttpsError)?.details as { reason?: string } | undefined)?.reason;
@@ -233,14 +237,44 @@ async function startRun(outgoing: Outgoing, target: SaveTarget, { esignId, path:
   return { signers, esignId };
 }
 
+const readSigning = async (docKey: string) => (await documentRefOf(docKey).get()).get('signing') as SigningInfo | undefined;
+const isRunning = (signing: SigningInfo | undefined, esignId: string): signing is SigningInfo => signing?.esignId === esignId && signing.state === 'running';
+
 /** Lets the contract be changed and sent again. Never throws: the user is told why the run failed. */
 async function markFailed(docKey: string, esignId: string): Promise<void> {
   try {
     await getFirestore().runTransaction(async (tx) => {
       const signing = (await tx.get(documentRefOf(docKey))).get('signing') as SigningInfo | undefined;
-      if (signing?.esignId === esignId && signing.state === 'running') tx.update(documentRefOf(docKey), { signing: { ...signing, state: 'failed' } });
+      if (isRunning(signing, esignId)) tx.update(documentRefOf(docKey), { signing: { ...signing, state: 'failed' } });
     });
   } catch {
     logger.error(`${CF}: could not mark the run of ${docKey} as failed`);
   }
 }
+
+const MANAGE = 'manageContractSigning';
+
+/**
+ * Looks after the run of a contract file (spec 1.246): asks DeepSign for its state, ends it, or files the signed contract.
+ * The browser names the file only; its run is read here.
+ */
+export const manageContractSigning = onSecureCall<ManageSigningRequest, ManageSigningResponse>(MANAGE, {
+  region: 'europe-west6',
+  enforceAppCheck: true,
+  // the signed file is held in memory
+  memory: '512MiB',
+  // at worst 150 s for DeepSign: ask, withdraw and ask again, each with a login, then the download
+  timeoutSeconds: 180,
+  minInstances: 0,
+  maxInstances: 10,
+  secrets: [...ALL_ESIGN_SECRETS],
+}, async (request) => {
+  const viewer = await loadViewer(request, MANAGE);
+  const { contractKey, docKey, action } = request.data ?? {};
+  await loadWritableContract(viewer, contractKey, MANAGE);
+  if (!isRecordKey(docKey) || !['check', 'withdraw', 'retry'].includes(action)) throw new HttpsError('invalid-argument', `${MANAGE}: docKey or action`);
+  const document = await documentRefOf(docKey).get();
+  if (document.get('contractKey') !== contractKey || !document.get('signing')) throw new HttpsError('not-found', `${MANAGE}: no run for this file`);
+  const { state, isUnclear } = await manageRun(docKey, action);
+  return { state, ...(isUnclear && { isUnclear }) };
+});

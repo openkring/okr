@@ -8,9 +8,9 @@ import {
 import { catchError, of } from 'rxjs';
 
 import { isContractReader } from '@okr/auth-feature';
-import { ContractDocumentService } from '@okr/business-contract-data-access';
-import { ContractDeadlines, ContractDossier } from '@okr/business-contract-ui';
-import { ChainDoc, isOffered, lastGenerated } from '@okr/business-contract-util';
+import { ContractDocumentService, ContractGeneratorService } from '@okr/business-contract-data-access';
+import { ContractDeadlines, ContractDossier, ContractSigning } from '@okr/business-contract-ui';
+import { ChainDoc, isOffered, lastGenerated, manageProblem, SigningAction, SigningNote, signingNote } from '@okr/business-contract-util';
 import { TemplateService } from '@okr/content-pdf-template-data-access';
 import { FirestoreService } from '@okr/shared-data-access';
 import { ContractCollection, ContractModel, MoneyModel } from '@okr/shared-models';
@@ -38,7 +38,7 @@ interface InfoRow { label: string; value: string; }
   selector: 'okr-contract-page',
   standalone: true,
   imports: [
-    SvgIconPipe, Spinner, EmptyList, ContractDeadlines, ContractDossier,
+    SvgIconPipe, Spinner, EmptyList, ContractDeadlines, ContractDossier, ContractSigning,
     IonHeader, IonToolbar, IonButtons, IonBackButton, IonTitle, IonButton, IonIcon,
     IonContent, IonGrid, IonRow, IonCol, IonCard, IonCardHeader, IonCardTitle, IonCardContent,
     IonList, IonItem, IonLabel, IonNote,
@@ -127,9 +127,13 @@ interface InfoRow { label: string; value: string; }
             </ion-col>
 
             <ion-col size="12" size-md="6">
+              <okr-contract-signing [signing]="chain().at(0)?.signing" [canEdit]="store.canEdit()" [isUnclear]="unclearFor() === c.okey"
+                [busy]="signingAction()" [note]="signingResult()?.contractKey === c.okey ? signingResult()?.note : undefined"
+                (check)="manageSigning('check')" (withdraw)="manageSigning('withdraw')" (retry)="manageSigning('retry')" />
+
               <okr-contract-dossier [contract]="c" [canEdit]="store.canEdit()" [chain]="chain()" [isTemplateGone]="isTemplateGone()"
                 [hasChainFailed]="hasChainFailed()" (retryChain)="retryChain()" (changed)="reload()" (newVersion)="createNewVersion()"
-                [sendRequested]="sendRequested()" (sendTaken)="sendRequest.clear()" (sendDone)="reloadAll()" />
+                [sendRequested]="sendRequested()" (sendTaken)="sendRequest.clear()" (sendDone)="onSent($event)" />
 
               @if (c.abstract) {
                 <ion-card>
@@ -156,6 +160,7 @@ export class ContractPage {
   protected readonly store = inject(ContractStore);
   private readonly firestoreService = inject(FirestoreService);
   private readonly documentService = inject(ContractDocumentService);
+  private readonly generatorService = inject(ContractGeneratorService);
   private readonly templateService = inject(TemplateService);
   protected readonly sendRequest = inject(ContractSendRequest);
   private readonly appNavigationService = inject(AppNavigationService);
@@ -220,6 +225,12 @@ export class ContractPage {
   /** false also when it is not known: the wizard checks it again */
   protected readonly isTemplateGone = computed(() => this.templateGoneResource.hasValue() && this.templateGoneResource.value());
 
+  /** what is being done about the signature */
+  protected readonly signingAction = signal<SigningAction | undefined>(undefined);
+  protected readonly signingResult = signal<{ contractKey: string; note?: SigningNote } | undefined>(undefined);
+  /** key of the contract of which the server said that it may have been sent, or not; '' = none. It is not in the files. */
+  protected readonly unclearFor = signal('');
+
   /** staff come from the full list, everybody else from their own contracts */
   protected readonly backHref = computed(() => this.store.canEdit() ? '/contract/all/c-contracts' : '/contract/my/c-contracts-my');
 
@@ -273,6 +284,35 @@ export class ContractPage {
   public ionViewWillLeave(): void {
     this.isVisible.set(false);
     this.sendRequest.clear();
+  }
+
+  protected onSent(isUnclear: boolean): void {
+    this.unclearFor.set(isUnclear ? this.contractKey() : '');
+    this.signingResult.set(undefined);
+    this.reloadAll();
+  }
+
+  /** Looks after the signature of the newest file. */
+  protected async manageSigning(action: SigningAction): Promise<void> {
+    const contractKey = this.contractKey();
+    const docKey = this.chain().at(0)?.okey;
+    if (!docKey || this.signingAction()) return;
+    if (action === 'withdraw' && !(await this.store.alertService.confirm(this.store.i18n.sign_withdrawAsk(), true))) return;
+    this.signingAction.set(action);
+    this.signingResult.set(undefined);
+    try {
+      const answer = await this.generatorService.manageSigning(contractKey, docKey, action);
+      this.unclearFor.set(answer.isUnclear ? contractKey : '');
+      this.signingResult.set({ contractKey, note: signingNote(answer) });
+    } catch (error) {
+      const note = manageProblem(error);
+      console.error('ContractPage.manageSigning: ' + action + ' failed', note);
+      this.signingResult.set({ contractKey, note });
+    } finally {
+      this.signingAction.set(undefined);
+    }
+    // also after an error: the state may have changed
+    this.reloadAll();
   }
 
   /** The state of a signature is in the files, not in the contract. */

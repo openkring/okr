@@ -48,6 +48,8 @@ export interface StartSignatureRunOptions {
    * fails is removed from DeepSign, and neither its record nor the logs name an address in the error.
    */
   expectedSigners?: string[];
+  /** asked right before the start; false = nobody wants the run any more */
+  mayStart?: () => Promise<boolean>;
 }
 
 /**
@@ -55,7 +57,7 @@ export interface StartSignatureRunOptions {
  * the login too. At worst: login, upload, start, then login, withdraw and delete, 105 seconds in all.
  */
 const UPLOAD_TIMEOUT_MS = 30_000;
-const CALL_TIMEOUT_MS = 15_000;
+export const CALL_TIMEOUT_MS = 15_000;
 
 export const SIGNATURE_FIELDS_MISSING = 'signature-fields-missing';
 /** The run may have been started. Its record stays `in-progress` and carries this as `errorMessage`. */
@@ -68,7 +70,7 @@ export function signerMismatch(found: { email?: string }[], expected: string[]):
 }
 
 /** What went wrong, without anything DeepSign says about the signers. */
-function errorTextWithoutNames(err: unknown): string {
+export function errorTextWithoutNames(err: unknown): string {
   if (axios.isAxiosError(err)) return err.response ? `HTTP ${err.response.status}` : `no answer (${err.code ?? 'unknown'})`;
   if (err instanceof HttpsError) return String((err.details as { reason?: string } | undefined)?.reason ?? err.code);
   return err instanceof Error ? err.name : 'unknown';
@@ -77,6 +79,27 @@ function errorTextWithoutNames(err: unknown): string {
 /** DeepSign itself refused the request. A gateway in front of it does not know what became of the request. */
 function isRefusal(err: unknown): boolean {
   return axios.isAxiosError(err) && !!err.response && err.response.status < 500;
+}
+
+interface CallConfig { headers: { Authorization: string }; timeout: number }
+
+/** What a call with a time limit needs. The login has the same limit. */
+export async function deepSignConfig(): Promise<CallConfig> {
+  return { headers: { Authorization: `Bearer ${await getDeepSignAccessToken(CALL_TIMEOUT_MS)}` }, timeout: CALL_TIMEOUT_MS };
+}
+
+export const documentUrlOf = (documentId: string): string => `${getEsignApiBase()}/documents/${documentId}`;
+
+/** Ends a run, so that nobody signs any more. Rejects unless DeepSign confirms it. */
+export async function withdrawFromDeepSign(documentId: string, config?: CallConfig): Promise<true> {
+  await axios.put(`${documentUrlOf(documentId)}/withdraw`, {}, config ?? await deepSignConfig());
+  return true;
+}
+
+/** Deletes a document. It must not be one that was signed: the signed file would be gone too. */
+export async function deleteFromDeepSign(documentId: string, config?: CallConfig): Promise<true> {
+  await axios.delete(documentUrlOf(documentId), config ?? await deepSignConfig());
+  return true;
 }
 
 /**
@@ -92,12 +115,10 @@ async function removeFromDeepSign(esignId: string, documentId: string, mayBeStar
       return undefined;
     }
   };
-  const token = await attempt('login', () => getDeepSignAccessToken(CALL_TIMEOUT_MS));
-  if (!token) return false;
-  const url = `${getEsignApiBase()}/documents/${documentId}`;
-  const config = { headers: { Authorization: `Bearer ${token}` }, timeout: CALL_TIMEOUT_MS };
-  const isWithdrawn = mayBeStarted && !!await attempt('withdraw', () => axios.put(`${url}/withdraw`, {}, config));
-  const isDeleted = !!await attempt('delete', () => axios.delete(url, config));
+  const config = await attempt('login', deepSignConfig);
+  if (!config) return false;
+  const isWithdrawn = mayBeStarted && !!await attempt('withdraw', () => withdrawFromDeepSign(documentId, config));
+  const isDeleted = !!await attempt('delete', () => deleteFromDeepSign(documentId, config));
   return isWithdrawn || isDeleted;
 }
 
@@ -227,6 +248,8 @@ export async function startSignatureRun(
     if (expectedSigners && signerMismatch(mappedSignees, expectedSigners)) {
       throw new HttpsError('failed-precondition', `run refused: ${SIGNATURE_FIELDS_MISSING}`, { reason: SIGNATURE_FIELDS_MISSING });
     }
+
+    if (opts.mayStart && !await opts.mayStart()) throw new HttpsError('aborted', 'run withdrawn before its start');
 
     // Start the signing process
     mayBeStarted = true;

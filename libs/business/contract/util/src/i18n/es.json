@@ -42,6 +42,19 @@
     "intro": "Estas personas reciben un correo electrónico y pueden firmar el contrato en línea. Comprueba las direcciones y el documento antes de enviarlo.",
     "document": "Ver documento",
     "confirm": "Enviar",
+    "title": "Firma",
+    "notFiled": "Firmado, aún no archivado",
+    "check": "Comprobar el estado",
+    "withdraw": "Cancelar la firma",
+    "withdrawAsk": "¿Quieres cancelar la firma? Después nadie podrá firmar el contrato en línea. Puedes enviarlo de nuevo más tarde.",
+    "retry": "Archivar de nuevo",
+    "checking": "Se está comprobando el estado …",
+    "withdrawing": "Se está cancelando la firma …",
+    "filing": "Se está archivando el contrato …",
+    "stillOpen": "Aún no han firmado todas las personas.",
+    "rejected": "El contrato no se ha firmado: una persona lo ha rechazado. Puedes modificarlo y enviarlo de nuevo.",
+    "withdrawn": "La firma se ha cancelado. Puedes enviar el contrato de nuevo.",
+    "failed": "El contrato no se ha enviado para firmar. Puedes enviarlo de nuevo.",
     "error": {
       "connection": "Se ha interrumpido la conexión. Comprueba si el contrato ya está enviado. Si no, inténtalo de nuevo.",
       "busy": "Tu última solicitud aún está en curso. Espera un momento e inténtalo de nuevo.",
@@ -60,6 +73,8 @@
       "entries": "Algunos datos del contrato ya no son válidos. Crea primero una nueva versión.",
       "sendFailed": "No se ha podido enviar el contrato para firmar. Inténtalo de nuevo más tarde.",
       "unclear": "Todavía no sabemos si el contrato se ha enviado. Vuelve a comprobarlo más tarde.",
+      "noAnswer": "El servicio de firma no responde en este momento. Inténtalo de nuevo más tarde.",
+      "notWithdrawn": "No se ha podido cancelar la firma. El contrato todavía se puede firmar. Inténtalo de nuevo más tarde.",
       "gone": "Este contrato ya no existe.",
       "unknown": "No ha funcionado. Inténtalo de nuevo más tarde."
     }

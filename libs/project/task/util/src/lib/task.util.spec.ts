@@ -108,6 +108,13 @@ describe('course tasks (spec 1.132)', () => {
   it('gives no route without a course key', () => expect(getRelatedRoute('course')).toBe(''));
 });
 
+describe('contract tasks (spec 1.246)', () => {
+  it('links to the contract and has its icon', () => {
+    expect(getRelatedRoute('contract.k1')).toBe('/contract/detail/k1');
+    expect(getRelatedIcon('contract.k1')).toBe('contract');
+  });
+});
+
 describe('bill routes (spec 1.94)', () => {
   it('maps a bill to its read-only approval view', () =>
     expect(getRelatedRoute('bill.abc')).toBe('/bill-approval/bill/abc'));

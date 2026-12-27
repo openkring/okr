@@ -29,6 +29,24 @@ export interface SendForSignatureResponse {
   esignId?: string;
 }
 
+export type SigningState = SigningInfo['state'];
+
+/** `check` asks how far it is, `retry` files a signed contract that could not be filed */
+export type SigningAction = 'check' | 'withdraw' | 'retry';
+
+/** For the callable `manageContractSigning`. The run is looked up on the server. */
+export interface ManageSigningRequest {
+  contractKey: string;
+  docKey: string;
+  action: SigningAction;
+}
+
+export interface ManageSigningResponse {
+  state: SigningState;
+  /** it is still not known whether the signers were asked to sign */
+  isUnclear?: boolean;
+}
+
 /** Whether the newest file can be sent; undefined when there is none, it is signed, or its run is not over. */
 export function signatureOffer(contract: ContractModel, chain: ChainDoc[]): 'send' | 'notPdf' | undefined {
   const head = chain[0];
@@ -44,7 +62,7 @@ export function openSignature(chain: ChainDoc[]): SigningInfo | undefined {
 
 export const SIGNATURE_PROBLEMS = [
   'connection', 'busy', 'signIn', 'notAllowed', 'sameEmail', 'missingEmail', 'fieldsMissing', 'notPdf', 'signing', 'signed', 'changed',
-  'partiesChanged', 'record', 'template', 'entries', 'sendFailed', 'unclear', 'gone', 'unknown',
+  'partiesChanged', 'record', 'template', 'entries', 'sendFailed', 'unclear', 'noAnswer', 'notWithdrawn', 'gone', 'unknown',
 ] as const;
 export type SignatureProblemKind = (typeof SIGNATURE_PROBLEMS)[number];
 
@@ -74,6 +92,8 @@ const BY_REASON: Partial<Record<string, SignatureProblemKind>> = {
   'invalid-people': 'entries',
   'send-failed': 'sendFailed',
   'send-unclear': 'unclear',
+  'no-answer': 'noAnswer',
+  'not-withdrawn': 'notWithdrawn',
 };
 
 const BY_CODE: Partial<Record<string, SignatureProblemKind>> = {
@@ -89,6 +109,37 @@ export function signatureProblem(error: unknown): SignatureProblem {
   const details = detailsOf(error);
   const reason = typeof details['reason'] === 'string' ? details['reason'] : '';
   return { kind: BY_REASON[reason] ?? BY_CODE[codeOf(error)] ?? 'unknown', names: textsOf(details['names']) };
+}
+
+/** The same for `manageContractSigning`: without a connection, the user only has to try again. */
+export function manageProblem(error: unknown): SignatureProblemKind {
+  const { kind } = signatureProblem(error);
+  return kind === 'connection' ? 'noAnswer' : kind;
+}
+
+/** What the user is told after an action, besides the new state itself. */
+export type SigningNote = SignatureProblemKind | 'stillOpen';
+
+export function signingNote({ state, isUnclear }: ManageSigningResponse): SigningNote | undefined {
+  // still not filed after another attempt
+  if (state === 'signed') return 'unknown';
+  return state === 'running' && !isUnclear ? 'stillOpen' : undefined;
+}
+
+/** What the contract page says about the run of the newest file, and what the user can do about it. */
+export interface SigningView {
+  text: 'sent' | 'unclear' | 'notFiled' | 'rejected' | 'withdrawn' | 'failed';
+  actions: SigningAction[];
+}
+
+/** `isUnclear`: the server said so; it is not in the file. Undefined when there is nothing to say: no run, or the contract is filed. */
+export function signingView(signing: SigningInfo | undefined, isUnclear: boolean): SigningView | undefined {
+  switch (signing?.state) {
+    case 'running': return { text: isUnclear ? 'unclear' : 'sent', actions: ['check', 'withdraw'] };
+    case 'signed': return { text: 'notFiled', actions: ['retry'] };
+    case 'rejected': case 'withdrawn': case 'failed': return { text: signing.state, actions: [] };
+    default: return undefined;
+  }
 }
 
 /**

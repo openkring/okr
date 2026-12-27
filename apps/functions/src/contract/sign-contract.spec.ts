@@ -13,7 +13,7 @@ const state = vi.hoisted(() => ({ db: undefined as unknown, files: new Map<strin
 const defaultBucket = vi.hoisted(() => ({ writes: [] as string[], reads: [] as string[] }));
 const deepSign = vi.hoisted(() => ({
   found: [] as { email?: string }[], uploads: [] as { file: string; name: string }[], started: [] as string[], withdrawn: [] as string[], deleted: [] as string[],
-  logins: [] as { timeout?: number }[], configs: [] as { timeout?: number }[], removals: [] as { timeout?: number }[], onStart: undefined as (() => unknown) | undefined, onRemove: undefined as ((what: 'withdraw' | 'delete') => unknown) | undefined,
+  logins: [] as { timeout?: number }[], configs: [] as { timeout?: number }[], removals: [] as { timeout?: number }[], onStart: undefined as (() => unknown) | undefined, onUpload: undefined as (() => unknown) | undefined, onRemove: undefined as ((what: 'withdraw' | 'delete') => unknown) | undefined,
 }));
 const logged = vi.hoisted(() => [] as unknown[]);
 
@@ -63,6 +63,7 @@ vi.mock('axios', () => ({
       const file = (body as FormData).get('file') as File;
       deepSign.uploads.push({ file: await file.text(), name: file.name });
       deepSign.configs.push(config);
+      await deepSign.onUpload?.();
       return { data: { documentId: 'd1', documentStatus: 'draft', signees: deepSign.found, creationTime: '' } };
     },
     put: async (url: string, _body: unknown, config: { timeout?: number }) => {
@@ -171,7 +172,7 @@ beforeEach(() => {
   state.onDownload = undefined;
   defaultBucket.writes.length = 0;
   defaultBucket.reads.length = 0;
-  Object.assign(deepSign, { uploads: [], started: [], withdrawn: [], deleted: [], logins: [], configs: [], removals: [], onStart: undefined, onRemove: undefined });
+  Object.assign(deepSign, { uploads: [], started: [], withdrawn: [], deleted: [], logins: [], configs: [], removals: [], onStart: undefined, onUpload: undefined, onRemove: undefined });
   logged.length = 0;
   vi.mocked(renderDocument).mockClear();
   const version = (number: number) => ({ version: number, status: 'published', html: '<p>{{honorar}}</p>', fields: [FIELD] });
@@ -439,6 +440,12 @@ describe('a run that fails', () => {
     const answers = { honorar: 'tausend #deepsign#x@y.ch#' };
     await expect(send({ generated: { answers }, found: [...Object.values(EMAILS), 'x@y.ch'] })).rejects.toMatchObject({ details: { reason: 'signature-fields-missing' } });
     expect(deepSign.started).toEqual([]);
+  });
+  it('is not started when the user cancels it before its start', async () => {
+    const cancel = () => { store.seed('contract-documents/n1', { ...doc('n1'), signing: { ...doc('n1').signing, state: 'withdrawn' } }); };
+    await expect(send({ meanwhile: () => { deepSign.onUpload = cancel; } })).rejects.toMatchObject({ details: { reason: 'send-failed' } });
+    expect([deepSign.started.length, deepSign.deleted.length]).toEqual([0, 1]);
+    expect(doc('n1').signing['state']).toBe('withdrawn');
   });
   it('is withdrawn when the start gives no answer', async () => {
     const meanwhile = () => { deepSign.onStart = () => { throw Object.assign(new Error('timeout'), { isAxiosError: true, code: 'ECONNABORTED' }); }; };
