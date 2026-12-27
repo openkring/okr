@@ -3564,6 +3564,16 @@ service cloud.firestore {
     match /_calendarSources/{docId} {
       allow read, write: if false;
     }
+    // Calendar sync (spec 1.244): a member's Google Calendar connection, doc id '<uid>_<tenantId>'. Only the
+    // member reads it (the get also works before it exists); only the Cloud Functions write it.
+    match /calendar-syncs/{id} {
+      allow get: if signedIn() && id.matches(request.auth.uid + '_.*');
+      allow list, write: if false;
+    }
+    // Server state of the calendar sync (Google calendar id, sync token, watch channel, last written events).
+    match /_calendarSyncState/{document=**} {
+      allow read, write: if false;
+    }
     // Inbound webhook events (spec 1.142). Admin-SDK only.
     // Configure a Firestore TTL policy on `webhook-events.expiresAt`.
     match /webhook-events/{docId} {

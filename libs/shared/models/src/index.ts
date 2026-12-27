@@ -35,6 +35,7 @@ export * from './lib/vat-code.model';
 export * from './lib/boat-target.model';
 export * from './lib/calendar.model';
 export * from './lib/calEvent.model';
+export * from './lib/calendar-sync.model';
 export * from './lib/category-list.model';
 export * from './lib/category.model';
 export * from './lib/chat.model';

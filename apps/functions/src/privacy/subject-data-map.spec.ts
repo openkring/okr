@@ -265,7 +265,8 @@ describe('SUBJECT_DATA_MAP — tiers and tenant-exit disposition', () => {
     // `carddavTokens` joined 2026-11-15 (1.159): an admin's own app password for the CardDAV mirror — voluntary, revocable at any time.
     // `mandates` joined 2026-11-26 (1.180): a Vollmacht is given voluntarily and revocable at any time; it names grantor and grantee and leaves with either.
     // `userKeys` / `vaults` joined 2026-12-04 (1.196): a person's own vault keys and personal vault — set up voluntarily, owner-locked.
-    expect(SUBJECT_DATA_MAP.filter((e) => e.tier === 'T2').map((e) => e.collection)).toEqual(['avatars', 'newsletterSubscriptions', 'newsletterSignups', 'prospects', 'mandates', 'trips/tracker', 'diaries', 'diaryAlbums', 'diarySources', 'diaryImports', 'hearingQuizResults', 'chatReminders', 'ratings', 'news-subscriptions', 'marketplace-subscriptions', 'carddavTokens', 'userKeys', 'vaults']);
+    // `calendar-syncs` joined 2026-12-27 (1.244): the member's own Google Calendar connection — voluntary, disconnectable at any time.
+    expect(SUBJECT_DATA_MAP.filter((e) => e.tier === 'T2').map((e) => e.collection)).toEqual(['avatars', 'newsletterSubscriptions', 'newsletterSignups', 'prospects', 'mandates', 'trips/tracker', 'diaries', 'diaryAlbums', 'diarySources', 'diaryImports', 'hearingQuizResults', 'chatReminders', 'ratings', 'news-subscriptions', 'marketplace-subscriptions', 'carddavTokens', 'userKeys', 'vaults', 'calendar-syncs']);
   });
 
   it('names consent, not the membership, as the basis of a newsletter subscription', () => {

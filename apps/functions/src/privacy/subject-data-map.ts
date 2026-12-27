@@ -1,7 +1,7 @@
 import { FieldPath, Filter, getFirestore } from 'firebase-admin/firestore';
 import type { DocumentSnapshot, QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { ADDRESS_REGISTER_TENANT } from '@okr/shared-constants';
-import { CallCollection, ContractModel, CourseFinanceSubcollection, CourseModel, ProspectFilesSubcollection, HouseholdCollection, MandateCollection, MemberFeeCollection, PROSPECT_PARENT_PREFIX, TripModel } from '@okr/shared-models';
+import { CalendarSyncCollection, CallCollection, ContractModel, CourseFinanceSubcollection, CourseModel, ProspectFilesSubcollection, HouseholdCollection, MandateCollection, MemberFeeCollection, PROSPECT_PARENT_PREFIX, TripModel } from '@okr/shared-models';
 import type { AvatarInfo, GeneratedInfo } from '@okr/shared-models';
 import { getContractIndex } from '@okr/business-contract-util';
 import { getCourseIndex } from '@okr/calendar-course-util';
@@ -115,6 +115,11 @@ const CARDDAV_BOOK = {
 const VAULT_WHILE_USED = {
   months: 'indefinite',
   legalBasis: 'Tresor — bis du ihn nicht mehr nutzt, den Verein verlässt oder dein Konto gelöscht wird',
+} as const;
+/** Calendar sync (spec 1.244): the Google connection the member switched on themselves. */
+const CALENDAR_SYNC_UNTIL_DISCONNECTED = {
+  months: 'indefinite',
+  legalBasis: 'Kalender synchronisieren — bis du die Verbindung trennst, den Verein verlässt oder dein Konto gelöscht wird',
 } as const;
 const PASSKEY_UNTIL_REMOVED = {
   months: 'indefinite',
@@ -2607,6 +2612,22 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     anonymizeFields: ['participantKeys', 'ringingKeys'],
     recomputeDerived: (d) => callAfterErasure(d),
     retention: CALL_TTL,
+  },
+
+  // ─────────────────────────── calendar sync (spec 1.244) ───────────────────────────
+  {
+    // `CalendarSyncCollection`: doc id `<uid>_<tenantId>` — the connected Google account e-mail, state and last
+    // sync; no token. Deleting the doc alone does not revoke the Google grant or remove the server-only sync
+    // state (`_calendarSyncState`): the disconnect of spec §6.5 does that.
+    collection: CalendarSyncCollection,
+    dataClass: 'identity',
+    tier: 'T2',   // the member connects their Google account voluntarily
+    onTenantExit: 'delete',   // writes only this tenant's calendar
+    find: (c: SubjectCtx) => db().collection(CalendarSyncCollection).where('personKey', '==', c.personKey),
+    tenantScope: 'tenantsArray',
+    onExport: 'full',             // accountEmail, state, syncedAt and the keys; nothing secret
+    onErasure: 'delete',
+    retention: CALENDAR_SYNC_UNTIL_DISCONNECTED,
   },
 ];
 

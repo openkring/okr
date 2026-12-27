@@ -137,6 +137,7 @@ export const COLLECTION_LABELS: Record<string, string> = {
   docs: 'Dokumente',
   documents: 'Dokumente',
   calevents: 'Kalendereinträge',
+  'calendar-syncs': 'Kalender-Verbindung', // spec 1.244: the connected Google account
   courses: 'Kurse',
   trips: 'Fahrten', // libs/geo/trip/feature/src/i18n/de.json: trips (not "Ausfahrten")
   // recordings + crew copies (spec 1.121 / 1.123); the tracker's own word for a recording
