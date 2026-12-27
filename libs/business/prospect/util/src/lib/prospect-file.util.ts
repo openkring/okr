@@ -3,6 +3,7 @@
  */
 
 import { PROSPECT_MILESTONE_KINDS, type ProspectMilestoneKind } from '@okr/shared-models';
+import { sanitizeFileName } from '@okr/shared-util-core';
 
 /** Tag of a file that belongs to one milestone (`milestone:<kind>`); '' = a general file. */
 export const MILESTONE_TAG_PREFIX = 'milestone:';
@@ -33,16 +34,11 @@ export function activityTypeOfTags(tags: string | undefined): string {
 }
 
 /**
- * A file name that is safe inside a storage path: no slashes, no control characters, no leading dots,
- * and not empty. The extension survives.
+ * The stored name of an uploaded file: only letters, digits, `.`, `_` and `-` (see sanitizeFileName), no leading
+ * dots, and not empty. The extension survives.
  */
 export function safeFileName(name: string): string {
-  const cleaned = name
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\\/\u0000-\u001f]/g, '_')
-    .trim()
-    .replace(/^\.+/, '');
-  return cleaned === '' ? 'file' : cleaned;
+  return sanitizeFileName(name).replace(/^[.-]+/, '') || 'file';
 }
 
 /** The storage prefix of one file: everything before the (user-chosen) file name. */

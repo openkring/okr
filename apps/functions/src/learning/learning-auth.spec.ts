@@ -167,8 +167,8 @@ describe('parseUploadRequest / decideUpload', () => {
     expect(codeOf(() => up({ pageKey: '../x' }))).toBe('invalid-argument');
   });
   it('builds the folder album path with a random segment', () => {
-    expect(learningUploadPath(T, 'f1', 'Mein Clip.mov', 'r1')).toBe('tenant/scs/folder/f1/album/r1/Mein Clip.mov');
-    expect(learningUploadPath(T, 'f1', '../../evil.pdf', 'r1')).toBe('tenant/scs/folder/f1/album/r1/_.._evil.pdf');
+    expect(learningUploadPath(T, 'f1', 'Mein Clip.mov', 'r1')).toBe('tenant/scs/folder/f1/album/r1/Mein-Clip.mov');
+    expect(learningUploadPath(T, 'f1', '../../evil.pdf', 'r1')).toBe('tenant/scs/folder/f1/album/r1/evil.pdf');
   });
 });
 

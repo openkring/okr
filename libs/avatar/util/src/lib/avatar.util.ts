@@ -1,5 +1,5 @@
 import { AvatarDirectory, AvatarModel, OrgModelName, PersonModelName } from '@okr/shared-models';
-import { die, isImage, OPERATOR_TENANT_ID } from '@okr/shared-util-core';
+import { die, isImage, OPERATOR_TENANT_ID, sanitizeFileName } from '@okr/shared-util-core';
 
 export type AvatarSubjectType = 'person' | 'org' | 'location' | 'group' | 'responsibility' | 'resource';
 export type SharedExists = boolean | 'unknown';
@@ -109,17 +109,16 @@ export function getAvatarChoices(paths: string[], currentPath = ''): string[] {
 }
 
 /**
- * The avatar doc of an uploaded picture. The file keeps its name as is: a picked file may have several dots
- * (macOS: `Screenshot 2026-12-26 at 21.17.59.png`), none, or only a leading one. The extension is what follows
- * the last dot (see isImage); without one the picture is stored and shown, but not resized by imgix.
- * @param fileName the name of the picture (no directories), not empty
+ * The avatar doc of an uploaded picture. A picked file may have any name, e.g. with several dots
+ * (macOS: `Screenshot 2026-12-26 at 21.17.59.png`) or with a `#` or `?` that would cut its image url short,
+ * so the stored name is sanitized like that of every other upload.
+ * @param fileName the name of the picture (no directories)
  */
 export function newAvatarModel(tenantIds: string[], modelType: string, key: string, fileName: string): AvatarModel {
-  if (!fileName) die('newAvatarModel: the file name is empty.');
   return {
     okey: avatarDocId(tenantIds[0], `${modelType}.${key}`),
     tenants: tenantIds,
-    storagePath: `${avatarStorageDir(tenantIds[0], `${modelType}.${key}`)}/${fileName}`,
+    storagePath: `${avatarStorageDir(tenantIds[0], `${modelType}.${key}`)}/${sanitizeFileName(fileName)}`,
     isArchived: false,
   };
 }

@@ -52,6 +52,11 @@ describe('safeVideoFileName', () => {
     expect(name).not.toMatch(/[\\\u0000-\u001f]/);
     expect(name.endsWith('.mp4')).toBe(true);
   });
+
+  it('replaces special characters and falls back to a name of its own', () => {
+    expect(safeVideoFileName('Regatta #1? Zürich.mov')).toBe('Regatta-1-Zurich.mov');
+    expect(safeVideoFileName('.mov')).toBe('video.mov');
+  });
 });
 
 describe('validateChatVideoRequest', () => {

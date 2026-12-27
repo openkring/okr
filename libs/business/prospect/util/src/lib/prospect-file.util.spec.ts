@@ -6,8 +6,11 @@ describe('prospect file util', () => {
     expect(prospectFilePath('kring', 'P1', 'F1', 'Offer.pdf')).toBe('tenant/kring/prospect/P1/files/F1-Offer.pdf');
   });
   it('keeps slashes and control characters out of the name', () => {
-    expect(safeFileName('../a/b\\c.pdf')).toBe('_a_b_c.pdf');
-    expect(safeFileName('a\nb.txt')).toBe('a_b.txt');
+    expect(safeFileName('../a/b\\c.pdf')).toBe('a-b-c.pdf');
+    expect(safeFileName('a\nb.txt')).toBe('a-b.txt');
+  });
+  it('keeps special characters out of the name', () => {
+    expect(safeFileName('Offerte #3 (neu)?.pdf')).toBe('Offerte-3-neu-.pdf');
   });
   it('never returns an empty name', () => {
     expect(safeFileName('  ')).toBe('file');

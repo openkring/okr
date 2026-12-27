@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { HttpsError } from 'firebase-functions/v2/https';
 
+import { sanitizeFileName } from '@okr/shared-util-core';
+
 import { isAlbumVideoObjectPath } from './video-sign.util';
 
 /** Mirrors MAX_CHAT_VIDEO_BYTES in @okr/shared-util-core (see the comment there): the chat cap,
@@ -34,19 +36,14 @@ export function chatFolderKeys(tenantId: string, roomId: string, year: string): 
 }
 
 /**
- * A file name safe for one path segment: `/`, `\` and control characters become `_`, leading dots
- * are dropped, the extension is kept. An empty base falls back to `video`.
+ * A file name safe for one path segment and in a url: only letters, digits, `.`, `_` and `-` (see
+ * sanitizeFileName), leading dots are dropped, the extension is kept. An empty base falls back to `video`.
  */
 export function safeVideoFileName(name: string): string {
   const raw = String(name ?? '');
   const ext = /\.[A-Za-z0-9]+$/.exec(raw)?.[0] ?? '';
-  const base = raw
-    .slice(0, raw.length - ext.length)
-    // eslint-disable-next-line no-control-regex
-    .replace(/[/\\\u0000-\u001f\u007f]/g, '_')
-    .replace(/^\.+/, '')
-    .trim()
-    .slice(0, MAX_FILE_NAME - ext.length);
+  const stem = raw.slice(0, raw.length - ext.length);
+  const base = stem.trim() ? sanitizeFileName(stem).replace(/^[.-]+/, '').slice(0, MAX_FILE_NAME - ext.length) : '';
   return (base || 'video') + ext;
 }
 
