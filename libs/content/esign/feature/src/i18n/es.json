@@ -8,6 +8,9 @@
   "empty": "No se han encontrado procesos de firma.",
   "close": "Cerrar",
   "retry": "Intentar de nuevo",
+  "contract": {
+    "file": "El archivo está guardado con el contrato."
+  },
   "delete": {
     "error": "No se ha podido eliminar el proceso de firma.",
     "upload": {

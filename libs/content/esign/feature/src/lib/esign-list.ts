@@ -12,7 +12,8 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
 import { AppStore } from '@okr/shared-feature';
 import { EsignService } from '@okr/content-esign-data-access';
-import { fill } from '@okr/shared-util-core';
+import { fill, hasRole } from '@okr/shared-util-core';
+import { isContractRun } from '@okr/content-esign-util';
 import { Browser } from '@capacitor/browser';
 
 import { EsignStore } from './esign.store';
@@ -118,8 +119,11 @@ export class EsignList {
   }
 
   protected async showActions(esign: EsignRecord): Promise<void> {
+    // A contract run offers no mail or delete; its PDF is for treasurers and admins only.
+    const isContract = isContractRun(esign);
     const options: ActionSheetOptions = {
       header: esign.documentName,
+      ...(isContract ? { subHeader: this.store.i18n.contract_file() } : {}),
       buttons: [],
     };
 
@@ -128,23 +132,27 @@ export class EsignList {
       handler: () => { this.store.openViewModal(esign); },
     });
 
-    options.buttons.push({
-      text: this.store.i18n.as_doc_view(),
-      handler: () => { this.openPdf(esign); },
-    });
+    if (!isContract || hasRole('treasurer', this.appStore.currentUser())) {
+      options.buttons.push({
+        text: this.store.i18n.as_doc_view(),
+        handler: () => { this.openPdf(esign); },
+      });
+    }
 
-    if (esign.documentStatus === 'signed') {
+    if (!isContract && esign.documentStatus === 'signed') {
       options.buttons.push({
         text: this.store.i18n.as_doc_send(),
         handler: () => { this.openSendEmail(esign); },
       });
     }
 
-    options.buttons.push({
-      text: this.store.i18n.as_delete(),
-      role: 'destructive',
-      handler: () => { this.store.openDeleteConfirm(esign); },
-    });
+    if (!isContract) {
+      options.buttons.push({
+        text: this.store.i18n.as_delete(),
+        role: 'destructive',
+        handler: () => { this.store.openDeleteConfirm(esign); },
+      });
+    }
 
     options.buttons.push({ text: this.store.i18n.cancel(), role: 'cancel' });
 

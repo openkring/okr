@@ -8,6 +8,9 @@
   "empty": "Keine Signaturprozesse gefunden.",
   "close": "Schliessen",
   "retry": "Erneut versuchen",
+  "contract": {
+    "file": "Die Datei liegt beim Vertrag."
+  },
   "delete": {
     "error": "Signaturprozess konnte nicht gelöscht werden.",
     "upload": {

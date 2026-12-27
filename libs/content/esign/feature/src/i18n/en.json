@@ -8,6 +8,9 @@
   "empty": "No signature processes found.",
   "close": "Close",
   "retry": "Try again",
+  "contract": {
+    "file": "The file is kept with the contract."
+  },
   "delete": {
     "error": "Signature process could not be deleted.",
     "upload": {

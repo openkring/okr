@@ -69,6 +69,7 @@ export const ESIGN_I18N_KEYS = {
   waiting_for:               PFX + 'list.waiting_for',
   signed_of:                 PFX + 'list.signed_of',
   open_error:                PFX + 'list.open_error',
+  contract_file:             PFX + 'contract.file',
 
   // view modal
   view_preview_title:        PFX + 'view.preview_title',

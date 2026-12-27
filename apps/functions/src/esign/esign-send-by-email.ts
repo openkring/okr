@@ -7,7 +7,7 @@ import axios from 'axios';
 import { sendEmailViaProvider } from '../auth/email-transport';
 import {
   ALL_ESIGN_SECRETS, REGION,
-  getDeepSignAccessToken, getEsignApiBase, assertEsignAccess,
+  getDeepSignAccessToken, getEsignApiBase, assertEsignAccess, isContractRun,
 } from './shared';
 import { EsignCollection } from '@okr/shared-models';
 
@@ -39,8 +39,9 @@ export const esignSendByEmail = onSecureCall<{
     const db = getFirestore();
     const snap = await db.collection(EsignCollection).doc(esignId).get();
     if (!snap.exists) throw new HttpsError('not-found', 'Signing process not found');
-    const record = snap.data() as { deepsignDocumentId: string; documentName: string; tenantId?: string; ownerUserId?: string };
+    const record = snap.data() as { deepsignDocumentId: string; documentName: string; tenantId?: string; ownerUserId?: string; sourceRef?: string };
     await assertEsignAccess(request.auth.uid, record);
+    if (isContractRun(record)) throw new HttpsError('failed-precondition', 'The file is kept with the contract.');
 
     const emailHtml = body ?? `<p>Bitte finden Sie das Dokument <strong>${record.documentName}</strong> im Anhang.</p>`;
 

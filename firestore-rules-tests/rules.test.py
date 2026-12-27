@@ -4806,5 +4806,24 @@ for fn in kringdog_tests:
     passed += ok; failed += not ok
     print(f"{'PASS' if ok else 'FAIL'}  {fn.__name__}")
 
+# ------------------------------------------------------------- esignList ----
+# Spec 1.246: a contract run points at a contract file, so it follows the approval runs.
+seed("esignList/eContract", {"tenantId": "t1", "sourceRef": "contract-document.d1"})
+seed("esignList/eMeeting", {"tenantId": "t1", "sourceRef": "meeting.m1"})
+ES_A, ES_B, ES_C = jwt("uidA"), jwt("uidB"), jwt("uidC")
+esign_cases = [
+    ("esignList: member GET contract run -> DENY", False, lambda: req("GET", "esignList/eContract", token=ES_A)),
+    ("esignList: contentAdmin GET contract run -> ALLOW", True, lambda: req("GET", "esignList/eContract", token=ES_C)),
+    ("esignList: admin of other tenant GET contract run -> DENY", False, lambda: req("GET", "esignList/eContract", token=ES_B)),
+    ("esignList: contentAdmin query by tenantId -> ALLOW", True,
+     lambda: field_query("esignList", [("tenantId", "EQUAL", "t1")], token=ES_C)),
+    ("esignList: member GET meeting run -> ALLOW", True, lambda: req("GET", "esignList/eMeeting", token=ES_A)),
+]
+for label, expect, run in esign_cases:
+    code = run()
+    ok = (code in (200, 201)) == expect
+    passed += ok; failed += not ok
+    print(f"{'PASS' if ok else 'FAIL'}  [{code}]  {label}")
+
 print(f"\n{passed} passed, {failed} failed")
 raise SystemExit(1 if failed else 0)

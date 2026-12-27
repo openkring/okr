@@ -8,6 +8,9 @@
   "empty": "Aucun processus de signature trouvé.",
   "close": "Fermer",
   "retry": "Réessayer",
+  "contract": {
+    "file": "Le fichier se trouve auprès du contrat."
+  },
   "delete": {
     "error": "Le processus de signature n'a pas pu être supprimé.",
     "upload": {

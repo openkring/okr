@@ -21,7 +21,7 @@ export const esignResendInvitation = onSecureCall<{ esignId: string; signeeId: s
     const snap = await db.collection(EsignCollection).doc(esignId).get();
     if (!snap.exists) throw new HttpsError('not-found', 'Signing process not found');
 
-    const record = snap.data() as { deepsignDocumentId: string; tenantId?: string; ownerUserId?: string };
+    const record = snap.data() as { deepsignDocumentId: string; tenantId?: string; ownerUserId?: string; sourceRef?: string };
     await assertEsignAccess(request.auth.uid, record);
 
     const token = await getDeepSignAccessToken();

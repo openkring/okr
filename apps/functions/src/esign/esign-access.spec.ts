@@ -13,11 +13,15 @@ vi.mock('../auth/email-transport', () => ({ sendEmailViaProvider: mail.send }));
 
 import { clientRunOptions, esignSendDocument } from './esign-send-document';
 import { esignScanPredefined } from './esign-scan-predefined';
-import { assertStoragePathAccess } from './shared';
+import { assertEsignAccess, assertStoragePathAccess, isContractRun } from './shared';
 import { approveSignedMeeting } from './esign-archive-signed';
 import { esignSendByEmail } from './esign-send-by-email';
+import { esignDelete } from './esign-delete';
 
 type Handler = (req: unknown) => Promise<unknown>;
+const call = (callable: unknown, uid: string, data: unknown): Promise<unknown> =>
+  (callable as Handler)({ auth: { uid, token: {} }, data });
+const contractRun = { tenantId: 'scs', ownerUserId: 'formerTreasurerOwner', sourceRef: 'contract-document.d1' };
 const sendByEmail = (uid: string): Promise<unknown> => (esignSendByEmail as unknown as Handler)({
   auth: { uid, token: {} },
   data: { esignId: 'e1', recipients: ['anna@example.com'], includeSignedPdf: false },
@@ -45,6 +49,45 @@ describe('esignSendByEmail', () => {
   it('lets a user of the tenant send the document', async () => {
     await expect(sendByEmail('member')).resolves.toEqual({ success: true });
     expect(mail.send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('contract runs', () => {
+  beforeEach(() => {
+    const db = dbRef.current as FakeFirestore;
+    db.seed('users/treasurer', { tenants: ['scs'], roles: { treasurer: true } });
+    db.seed('users/formerTreasurerOwner', { tenants: ['scs'] });
+    db.seed('users/treasurerOtherTenant', { tenants: ['p13'], roles: { treasurer: true } });
+    db.seed(`${EsignCollection}/c1`, { ...contractRun, documentName: 'Vertrag', deepsignDocumentId: 'd2', documentStatus: 'signed' });
+  });
+
+  it('are recognised by their source', () => {
+    expect(isContractRun(contractRun)).toBe(true);
+    for (const sourceRef of ['meeting.m1', 'approval.ap1', 'contract-documents.d1', undefined]) {
+      expect(isContractRun({ sourceRef })).toBe(false);
+    }
+  });
+
+  it('are open to the treasurers and admins of their tenant only, not to the mere owner', async () => {
+    for (const uid of ['member', 'privileged', 'formerTreasurerOwner', 'treasurerOtherTenant', 'stranger', 'nobody']) {
+      await expect(assertEsignAccess(uid, contractRun), uid).rejects.toMatchObject({ code: 'permission-denied' });
+    }
+    for (const uid of ['treasurer', 'admin']) {
+      await expect(assertEsignAccess(uid, contractRun), uid).resolves.toBeUndefined();
+    }
+    await expect(assertEsignAccess('treasurer', { sourceRef: 'contract-document.d1' })).rejects.toMatchObject({ code: 'permission-denied' });
+  });
+
+  it('leave other runs to the members of the tenant', async () => {
+    await expect(assertEsignAccess('member', { tenantId: 'scs', sourceRef: 'meeting.m1' })).resolves.toBeUndefined();
+  });
+
+  it('are never mailed or deleted', async () => {
+    await expect(call(esignSendByEmail, 'treasurer', { esignId: 'c1', recipients: ['anna@example.com'], includeSignedPdf: false }))
+      .rejects.toMatchObject({ code: 'failed-precondition' });
+    await expect(call(esignDelete, 'admin', { esignId: 'c1' })).rejects.toMatchObject({ code: 'failed-precondition' });
+    expect(mail.send).not.toHaveBeenCalled();
+    expect((await (dbRef.current as FakeFirestore).collection(EsignCollection).doc('c1').get()).exists).toBe(true);
   });
 });
 

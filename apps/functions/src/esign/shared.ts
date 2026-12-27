@@ -4,6 +4,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import axios from 'axios';
 import { EsignSignee, EsignSignStatus } from '@okr/shared-models';
+import { canWriteContracts } from '../contract/contract-document.util';
 
 // ─── Environment switch ───────────────────────────────────────────────────────
 // Flip the entire DeepSign integration (endpoints + credentials) between the
@@ -197,18 +198,35 @@ export async function getCallerTenants(uid: string): Promise<string[]> {
   return Array.isArray(tenants) ? (tenants as string[]) : [];
 }
 
+/** `sourceRef` of a run on a contract file: `contract-document.<docKey>` (spec 1.246). */
+export const CONTRACT_RUN_PREFIX = 'contract-document.';
+
+export function isContractRun(record: { sourceRef?: string }): boolean {
+  return (record.sourceRef ?? '').startsWith(CONTRACT_RUN_PREFIX);
+}
+
 /**
  * Authorize access to an esign record loaded by esignId. Allowed when the caller
  * is the record owner, or a member of the record's tenant. Prevents reading or
  * mutating another tenant's/user's signing process by guessing the document id.
  * Owner-based access also covers legacy records whose tenantId was never set.
+ *
+ * A contract run is stricter: it needs a treasurer or admin of the record's tenant,
+ * also from its owner, who may no longer have the role.
  */
 export async function assertEsignAccess(
   uid: string,
-  record: { ownerUserId?: string; tenantId?: string },
+  record: { ownerUserId?: string; tenantId?: string; sourceRef?: string },
 ): Promise<void> {
-  if (record.ownerUserId && record.ownerUserId === uid) return;
-  if (record.tenantId && (await getCallerTenants(uid)).includes(record.tenantId)) return;
+  if (isContractRun(record)) {
+    const user = (await getFirestore().collection('users').doc(uid).get()).data();
+    const tenantIds = Array.isArray(user?.['tenants']) ? (user['tenants'] as string[]) : [];
+    const roles = (user?.['roles'] ?? {}) as Record<string, boolean>;
+    if (record.tenantId && tenantIds.includes(record.tenantId) && canWriteContracts({ tenantIds, roles, personKey: '' })) return;
+  } else {
+    if (record.ownerUserId && record.ownerUserId === uid) return;
+    if (record.tenantId && (await getCallerTenants(uid)).includes(record.tenantId)) return;
+  }
   throw new HttpsError('permission-denied', 'You do not have access to this signing process.');
 }
 

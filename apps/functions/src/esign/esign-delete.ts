@@ -6,7 +6,7 @@ import { getStorage } from 'firebase-admin/storage';
 import axios from 'axios';
 import {
   ALL_ESIGN_SECRETS, REGION,
-  getDeepSignAccessToken, getEsignApiBase, assertEsignAccess,
+  getDeepSignAccessToken, getEsignApiBase, assertEsignAccess, isContractRun,
 } from './shared';
 import { EsignCollection, EsignAuditCollection } from '@okr/shared-models';
 
@@ -31,8 +31,11 @@ export const esignDelete = onSecureCall<{ esignId: string; reason?: string }>('e
       signedPdfPath?: string;
       tenantId?: string;
       ownerUserId?: string;
+      sourceRef?: string;
     };
     await assertEsignAccess(request.auth.uid, record);
+    // Contract runs are withdrawn on the contract page, never deleted here.
+    if (isContractRun(record)) throw new HttpsError('failed-precondition', 'This signing process belongs to a contract.');
 
     const status = record.documentStatus;
     let token: string | null = null;

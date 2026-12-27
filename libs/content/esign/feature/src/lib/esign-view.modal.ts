@@ -1,5 +1,5 @@
 // libs/content/esign/feature/src/lib/esign-view.modal.ts
-import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import {
@@ -14,8 +14,9 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 import { Header } from '@okr/shared-ui';
 import { EsignService } from '@okr/content-esign-data-access';
 import { I18nService } from '@okr/shared-i18n';
-import { ESIGN_I18N_KEYS, EsignI18n } from '@okr/content-esign-util';
-import { fill } from '@okr/shared-util-core';
+import { ESIGN_I18N_KEYS, EsignI18n, isContractRun } from '@okr/content-esign-util';
+import { fill, hasRole } from '@okr/shared-util-core';
+import { AppStore } from '@okr/shared-feature';
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { activeFirebaseApp } from '@okr/shared-config';
 
@@ -79,6 +80,13 @@ import { activeFirebaseApp } from '@okr/shared-config';
                   <p class="meta-value">{{ esign().signatureMode }} ({{ esign().jurisdiction }})</p>
                 </ion-label>
               </ion-item>
+              @if(isContract()) {
+                <ion-item>
+                  <ion-label>
+                    <p class="meta-value">{{ i18n.contract_file() }}</p>
+                  </ion-label>
+                </ion-item>
+              }
             </ion-list>
           </ion-col>
         </ion-row>
@@ -129,13 +137,15 @@ import { activeFirebaseApp } from '@okr/shared-config';
 
         <!-- Actions (content buttons; a view has nothing to save, so no change-confirmation) -->
         <ion-row>
-          <ion-col size="12" size-md="4">
-            <ion-button expand="block" fill="outline" (click)="refresh()">
-              <ion-icon src="{{ 'reload' | svgIcon }}" slot="start" />
-              {{ i18n.view_refresh() }}
-            </ion-button>
-          </ion-col>
-          @if(esign().documentStatus === 'signed') {
+          @if(canUseRun()) {
+            <ion-col size="12" size-md="4">
+              <ion-button expand="block" fill="outline" (click)="refresh()">
+                <ion-icon src="{{ 'reload' | svgIcon }}" slot="start" />
+                {{ i18n.view_refresh() }}
+              </ion-button>
+            </ion-col>
+          }
+          @if(!isContract() && esign().documentStatus === 'signed') {
             <ion-col size="12" size-md="4">
               <ion-button expand="block" fill="outline" (click)="downloadSigned()">
                 <ion-icon src="{{ 'download' | svgIcon }}" slot="start" />
@@ -143,12 +153,14 @@ import { activeFirebaseApp } from '@okr/shared-config';
               </ion-button>
             </ion-col>
           }
-          <ion-col size="12" size-md="4">
-            <ion-button expand="block" fill="outline" color="danger" (click)="requestDelete()">
-              <ion-icon src="{{ 'trash' | svgIcon }}" slot="start" />
-              {{ i18n.view_delete() }}
-            </ion-button>
-          </ion-col>
+          @if(!isContract()) {
+            <ion-col size="12" size-md="4">
+              <ion-button expand="block" fill="outline" color="danger" (click)="requestDelete()">
+                <ion-icon src="{{ 'trash' | svgIcon }}" slot="start" />
+                {{ i18n.view_delete() }}
+              </ion-button>
+            </ion-col>
+          }
         </ion-row>
       </ion-grid>
     </ion-content>
@@ -161,6 +173,11 @@ export class EsignViewModal {
   private readonly modalController  = inject(ModalController);
   private readonly toastController  = inject(ToastController);
   private readonly sanitizer        = inject(DomSanitizer);
+  private readonly appStore         = inject(AppStore);
+
+  protected readonly isContract     = computed(() => isContractRun(this.esign()));
+  // preview and resend of a contract run are refused to everyone but treasurers and admins
+  protected readonly canUseRun      = computed(() => !this.isContract() || hasRole('treasurer', this.appStore.currentUser()));
 
   // Direct inject (no store): EsignStore opens this modal, importing it back would be circular.
   protected readonly i18n           = inject(I18nService).translateAll(ESIGN_I18N_KEYS) as EsignI18n;
@@ -238,7 +255,7 @@ export class EsignViewModal {
   }
 
   protected canResend(signee: EsignSignee): boolean {
-    return signee.signStatus === 'pending' || signee.signStatus === 'in-progress';
+    return this.canUseRun() && (signee.signStatus === 'pending' || signee.signStatus === 'in-progress');
   }
 
   protected signeeStatusLabel(status: EsignSignee['signStatus']): string {
