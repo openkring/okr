@@ -50,12 +50,12 @@ import { ContractWizardStore } from './contract-wizard.store';
 
         @switch (store.step()) {
           @case ('template') {
-            @if (store.isLoading()) {
+            @if (store.templateList().state === 'loading') {
               <okr-spinner />
             } @else if (store.templateList().hasFailed) {
               <ion-note class="note" color="danger" role="alert">{{ i18n.wizard_template_failed() }}</ion-note>
               <ion-button fill="clear" (click)="store.reloadTemplates()">{{ i18n.wizard_retry() }}</ion-button>
-            } @else if (store.templates().length === 0) {
+            } @else if (store.templateList().state === 'none') {
               <okr-empty-list [message]="i18n.wizard_template_none()" />
               @if (store.canManageTemplates()) {
                 <ion-button fill="clear" (click)="openTemplates()">{{ i18n.wizard_template_manage() }}</ion-button>

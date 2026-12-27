@@ -1,14 +1,14 @@
-import { computed, effect, inject, untracked } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
+import { computed, effect, inject, signal, untracked } from '@angular/core';
+import { rxResource, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 import { collection, doc } from 'firebase/firestore';
-import { catchError, combineLatest, map, Observable, of, switchMap } from 'rxjs';
+import { catchError, combineLatest, concat, filter, fromEvent, map, merge, Observable, of, switchMap, timer } from 'rxjs';
 
 import { ContractGeneratorService } from '@okr/business-contract-data-access';
 import {
   answersFor, areSameAnswers, attemptFor, callWithRetry, canLeaveStep, changeAnswers, changeRecipient, changeStandard, CONTRACT_I18N_KEYS, CONTRACT_WIZARD_I18N_KEYS,
   ContractStandardFields, ContractWizardI18n, firstStep, generateInput, hasUnsaved, invalidPeople, keepAnswers, offeredTemplates, openDetails, overlongAnswers, ContractPeople, PeopleChoices,
-  peopleFrom, problemFieldLabels, SaveAttempt, StandardChoices, standardFrom, startAnswers, stepAfter, stepBefore, TemplateAnswers, TemplateEntry, TemplateList,
+  peopleFrom, problemFieldLabels, SaveAttempt, StandardChoices, standardFrom, startAnswers, stepAfter, stepBefore, TemplateAnswers, TemplateEntry, TemplateList, TemplateRead,
   togglePerson, WizardAnswers,
   WizardData, WizardProblem, wizardProblem, WizardStep,
 } from '@okr/business-contract-util';
@@ -66,6 +66,9 @@ const initialState: ContractWizardState = {
 /** cannot be the key of a template field: those start with a letter */
 const HONEYPOT_KEY = '_wizard';
 
+/** then step 1 says that the templates could not be loaded; a later answer still shows them */
+const MAX_LOADING_MS = 10_000;
+
 const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
 /**
@@ -85,25 +88,38 @@ export const ContractWizardStore = signalStore(
   withProps((store) => ({
     i18n: store.i18nService.translateAll({ ...CONTRACT_I18N_KEYS, ...CONTRACT_WIZARD_I18N_KEYS }) as ContractWizardI18n,
     formI18n: store.i18nService.translateAll(FORM_I18N_KEYS) as FormI18n,
+    /** how often the user asked to read the templates again */
+    templateRetries: signal(0),
+  })),
+  withProps((store) => ({
+    /** the server may still answer; not when the device is offline, and not longer than `MAX_LOADING_MS` */
+    isWaitingForTemplates: toSignal(merge(
+      of(navigator.onLine !== false),
+      fromEvent(window, 'online').pipe(map(() => true)),
+      fromEvent(window, 'offline').pipe(map(() => false)),
+      toObservable(store.templateRetries).pipe(filter((count) => count > 0), map(() => true)),
+    ).pipe(switchMap((canAnswer) => (canAnswer ? concat(of(true), timer(MAX_LOADING_MS).pipe(map(() => false))) : of(false)))), { initialValue: true }),
     templatesResource: rxResource({
-      stream: (): Observable<TemplateList> => store.templateService.listWithMeta().pipe(
-        switchMap((list) => {
-          const candidates = list.items.filter((template) => template.category === 'contract' && !template.isArchived && template.currentVersion > 0);
-          if (candidates.length === 0) return of(offeredTemplates([], list));
+      params: () => store.templateRetries(),
+      stream: ({ params: retries }): Observable<TemplateRead> => (retries === 0 ? store.templateService.listWithMeta() : store.templateService.listAgainWithMeta()).pipe(
+        switchMap(({ items, fromCache, failed }) => {
+          const candidates = items.filter((template) => template.category === 'contract' && !template.isArchived && template.currentVersion > 0);
+          if (candidates.length === 0) return of({ loaded: [], fromCache, failed });
           return combineLatest(candidates.map((template) =>
             store.templateService.readVersion(template.okey, template.currentVersion).pipe(
               map((version) => ({ template, version, hasFailed: false })),
               catchError(() => of({ template, version: undefined, hasFailed: true })),
-            ))).pipe(map((loaded) => offeredTemplates(loaded, list)));
+            ))).pipe(map((loaded) => ({ loaded, fromCache, failed })));
         }),
       ),
     }),
   })),
 
   withComputed((state) => ({
-    templateList: computed<TemplateList>(() => (state.templatesResource.hasValue() ? state.templatesResource.value() : undefined)
-      ?? { entries: [], hasFailed: state.templatesResource.error() !== undefined, isConfirmed: false }),
-    isLoading: computed(() => state.templatesResource.isLoading() && !state.templatesResource.hasValue()),
+    templateList: computed<TemplateList>(() => {
+      const failedRead: TemplateRead | undefined = state.templatesResource.error() ? { loaded: [], fromCache: false, failed: true } : undefined;
+      return offeredTemplates(state.templatesResource.hasValue() ? state.templatesResource.value() : failedRead, state.isWaitingForTemplates());
+    }),
     /** something the user entered would be lost */
     hasUnsaved: computed(() => hasUnsaved({
       template: state.chosen()?.template,
@@ -267,7 +283,7 @@ export const ContractWizardStore = signalStore(
 
       /** Reads the templates again after they could not be loaded. */
       reloadTemplates(): void {
-        store.templatesResource.reload();
+        store.templateRetries.update((count) => count + 1);
       },
 
       /** Starts the wizard anew, for a new contract or for a new version of `baseContractKey`. */

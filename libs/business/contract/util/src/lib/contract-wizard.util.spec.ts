@@ -264,24 +264,39 @@ describe('the answers of several templates', () => {
 describe('offeredTemplates', () => {
   const loaded = (key: string, v: Partial<TemplateVersionModel> | undefined, hasFailed = false) =>
     ({ template: { ...template, okey: key } as TemplateModel, version: v && ({ ...version, ...v } as TemplateVersionModel), hasFailed });
-  const online = { fromCache: false, failed: false };
-  it('offers what has a form, and trusts a list of the server', () => {
-    const list = offeredTemplates([loaded('a', {}), loaded('b', { fields: [] })], online);
+  type Loaded = ReturnType<typeof loaded>[];
+  const fromServer = (...items: Loaded) => ({ loaded: items, fromCache: false, failed: false });
+  const fromCache = (...items: Loaded) => ({ loaded: items, fromCache: true, failed: false });
+
+  it('list: offers what has a form, and trusts the list of the server', () => {
+    const list = offeredTemplates(fromServer(loaded('a', {}), loaded('b', { fields: [] })), true);
     expect(list.entries.map((entry) => entry.template.okey)).toEqual(['a']);
-    expect(list).toMatchObject({ hasFailed: false, isConfirmed: true });
-    expect(offeredTemplates([], online)).toEqual({ entries: [], hasFailed: false, isConfirmed: true });
+    expect(list).toMatchObject({ state: 'list', hasFailed: false, isConfirmed: true });
   });
-  it('is not confirmed from the cache, or while a version is not known', () => {
-    expect(offeredTemplates([loaded('a', {})], { fromCache: true, failed: false })).toMatchObject({ hasFailed: false, isConfirmed: false });
-    expect(offeredTemplates([loaded('a', {}), loaded('b', undefined)], online).isConfirmed).toBe(false);
-    expect(offeredTemplates([loaded('a', {}), loaded('b', { status: 'draft' })], online).isConfirmed).toBe(false);
+  it('list: shows what the cache knows, without deciding on it', () => {
+    expect(offeredTemplates(fromCache(loaded('a', {})), true)).toMatchObject({ state: 'list', hasFailed: false, isConfirmed: false });
+    expect(offeredTemplates(fromServer(loaded('a', {}), loaded('b', { status: 'draft' })), true)).toMatchObject({ state: 'list', isConfirmed: false });
   });
-  it('says when reading failed, also when only one version could not be read', () => {
-    expect(offeredTemplates([], { fromCache: false, failed: true })).toEqual({ entries: [], hasFailed: true, isConfirmed: false });
-    expect(offeredTemplates([loaded('a', {}), loaded('b', undefined, true)], online)).toMatchObject({ hasFailed: true, isConfirmed: false });
+  it('list: says when a version is missing, whether reading failed or found nothing', () => {
+    expect(offeredTemplates(fromServer(loaded('a', {}), loaded('b', undefined)), true)).toMatchObject({ state: 'list', hasFailed: true, isConfirmed: false });
+    expect(offeredTemplates(fromServer(loaded('a', {}), loaded('b', undefined, true)), true)).toMatchObject({ state: 'list', hasFailed: true, isConfirmed: false });
   });
-  it('does not take an empty cache for an empty list', () => {
-    expect(offeredTemplates([], { fromCache: true, failed: false })).toMatchObject({ hasFailed: true, isConfirmed: false });
+  it('none: only when everything was read', () => {
+    expect(offeredTemplates(fromServer(), true)).toEqual({ state: 'none', entries: [], hasFailed: false, isConfirmed: true });
+    expect(offeredTemplates(fromServer(loaded('a', { fields: [] })), false).state).toBe('none');
+  });
+  it('loading: while the server may still answer', () => {
+    expect(offeredTemplates(undefined, true)).toEqual({ state: 'loading', entries: [], hasFailed: false, isConfirmed: false });
+    expect(offeredTemplates(fromCache(), true)).toMatchObject({ state: 'loading', hasFailed: false });
+    expect(offeredTemplates(fromCache(loaded('a', { fields: [] })), true).state).toBe('loading');
+  });
+  it('failed: when reading failed, also while waiting', () => {
+    expect(offeredTemplates({ loaded: [], fromCache: false, failed: true }, true)).toEqual({ state: 'failed', entries: [], hasFailed: true, isConfirmed: false });
+    expect(offeredTemplates(fromCache(loaded('a', undefined)), true)).toMatchObject({ state: 'failed', hasFailed: true });
+  });
+  it('failed: when there is nothing to wait for any more, so that it never loads forever', () => {
+    expect(offeredTemplates(undefined, false)).toMatchObject({ state: 'failed', hasFailed: true });
+    expect(offeredTemplates(fromCache(), false)).toMatchObject({ state: 'failed', hasFailed: true });
   });
 });
 

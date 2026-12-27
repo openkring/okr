@@ -1,6 +1,6 @@
 // libs/content/pdf-template/data-access/src/lib/template.service.ts
 import { inject, Injectable } from '@angular/core';
-import { firstValueFrom, map, Observable } from 'rxjs';
+import { catchError, combineLatest, defer, filter, firstValueFrom, map, Observable, of, startWith } from 'rxjs';
 import { collectionData, docData } from 'rxfire/firestore';
 import { collection, doc, getDoc, getDocs, query, orderBy, updateDoc } from 'firebase/firestore';
 
@@ -14,6 +14,12 @@ import {
 import { copyTemplate, copyTemplateVersion, emailCopyKey, emailCopyPlan, getTemplateIndex, isEmailTemplate, rollbackTarget, templateCopyFor, templateKindOf } from '@okr/content-pdf-template-util';
 import { getTodayStr, DateFormat, getSystemQuery } from '@okr/shared-util-core';
 import { PFX } from './scope';
+
+export interface TemplateListWithMeta {
+  items: TemplateModel[];
+  fromCache: boolean;
+  failed: boolean;
+}
 
 @Injectable({ providedIn: 'root' })
 export class TemplateService {
@@ -37,9 +43,29 @@ export class TemplateService {
   }
 
   /** {@link list}, and whether the server confirmed it or it could not be read. For a caller that acts on the number of templates. */
-  public listWithMeta(): Observable<{ items: TemplateModel[]; fromCache: boolean; failed: boolean }> {
+  public listWithMeta(): Observable<TemplateListWithMeta> {
     return this.firestoreService.searchDataWithMeta<TemplateModel>(TemplateCollection, getSystemQuery(this.env.tenantId), 'name')
       .pipe(map(list => ({ ...list, items: list.items.filter(t => templateKindOf(t) === 'pdf') })));
+  }
+
+  /**
+   * {@link listWithMeta} after it failed. The shared listener would only repeat its last state, so the server is asked
+   * directly. The listener stays: it fills in what the cache knows when that fails too, and brings what comes later.
+   */
+  public listAgainWithMeta(): Observable<TemplateListWithMeta> {
+    const asked$ = defer(() => this.firestoreService.getDataFromServerStrict<TemplateModel>(TemplateCollection, getSystemQuery(this.env.tenantId))).pipe(
+      map((templates): TemplateListWithMeta => ({
+        items: templates.filter(t => templateKindOf(t) === 'pdf').sort((a, b) => a.name.localeCompare(b.name)), fromCache: false, failed: false,
+      })),
+      catchError(() => of('failed' as const)),
+    );
+    return combineLatest([asked$.pipe(startWith(undefined)), this.listWithMeta().pipe(startWith(undefined))]).pipe(
+      map(([asked, live]): TemplateListWithMeta | undefined => {
+        if (live && !live.failed && !live.fromCache) return live;
+        return asked === 'failed' ? { items: live?.items ?? [], fromCache: true, failed: true } : asked;
+      }),
+      filter(list => list !== undefined),
+    );
   }
 
   /** The email templates (layouts and texts), the counterpart of {@link list}. */

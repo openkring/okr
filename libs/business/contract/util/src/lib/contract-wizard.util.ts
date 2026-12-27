@@ -58,7 +58,16 @@ export interface TemplateEntry {
   version: TemplateVersionModel;
 }
 
+/** What was read of the templates. */
+export interface TemplateRead {
+  /** the published templates; without a version, it could not be read */
+  loaded: { template: TemplateModel; version: TemplateVersionModel | undefined; hasFailed: boolean }[];
+  fromCache: boolean;
+  failed: boolean;
+}
+
 export interface TemplateList {
+  state: 'loading' | 'failed' | 'none' | 'list';
   entries: TemplateEntry[];
   /** something could not be read: there may be more templates than these */
   hasFailed: boolean;
@@ -99,17 +108,23 @@ export function isOffered(template: TemplateModel, version: TemplateVersionModel
     && version?.status === 'published' && (version.fields ?? []).length > 0;
 }
 
-/** What can be chosen of the templates that were read. `source` tells where their list comes from. */
-export function offeredTemplates(
-  loaded: { template: TemplateModel; version: TemplateVersionModel | undefined; hasFailed: boolean }[],
-  source: { fromCache: boolean; failed: boolean },
-): TemplateList {
+/**
+ * What step 1 shows. `read` is undefined before the first answer; `isWaiting` is false when the device is offline or the
+ * server took too long, so that loading always ends.
+ */
+export function offeredTemplates(read: TemplateRead | undefined, isWaiting: boolean): TemplateList {
+  const loaded = read?.loaded ?? [];
   const entries = loaded.flatMap(({ template, version }) => (version && isOffered(template, version) ? [{ template, version }] : []));
-  // an empty list of the cache only means that nothing was read yet
-  const hasFailed = source.failed || (source.fromCache && loaded.length === 0) || loaded.some((item) => item.hasFailed);
+  // the current version of a template exists: if there is none, it is not in the cache of an offline device
+  const isUnread = !!read?.failed || loaded.some(({ version, hasFailed }) => hasFailed || !version);
+  const isFromServer = !!read && !read.fromCache && !isUnread;
   // the current version is published; anything else is an older state of the cache
-  const isConfirmed = !hasFailed && !source.fromCache && loaded.every(({ version }) => version?.status === 'published');
-  return { entries, hasFailed, isConfirmed };
+  const isConfirmed = isFromServer && loaded.every(({ version }) => version?.status === 'published');
+  const state = entries.length > 0 ? 'list'
+    : isUnread ? 'failed'
+    : isWaiting && !isConfirmed ? 'loading'
+    : isFromServer ? 'none' : 'failed';
+  return { state, entries, hasFailed: isUnread || state === 'failed', isConfirmed };
 }
 
 // ──────────────────────────────────────────
