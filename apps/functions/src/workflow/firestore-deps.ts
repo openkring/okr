@@ -43,10 +43,12 @@ export function splitMessageKey(messageKey: string): { module: string; key: stri
  * i18n rows the CMS edits: the tenant override wins, the default catalog is the
  * fallback, and an unknown key degrades to itself (visible, not silent).
  *
- * German only — a task name is written once, for one assignee, and every tenant today
- * runs on the default language.
+ * German by default — a task name is written once, for one assignee, and every tenant today
+ * runs on the default language. A document passes the language of its template.
  */
-export async function translateMessage(tenantId: string, messageKey: string, params: Record<string, string>): Promise<string> {
+export async function translateMessage(
+  tenantId: string, messageKey: string, params: Record<string, string>, language = 'de',
+): Promise<string> {
   if (!messageKey) return '';
   const db = getFirestore();
   const { module, key } = splitMessageKey(messageKey);
@@ -56,7 +58,7 @@ export async function translateMessage(tenantId: string, messageKey: string, par
     if (extra) query = query.where(extra[0], '==', extra[1]);
     const snap = await query.limit(5).get();
     const row = snap.docs.map((d) => d.data()).find((d) => !d['isArchived']);
-    return (row?.['de'] as string | undefined) ?? '';
+    return (row?.[language] as string | undefined) ?? '';
   };
 
   const text = (await read('i18nTenantOverride', ['tenantId', tenantId])) || (await read('i18nDefault')) || messageKey;
@@ -104,6 +106,17 @@ function avatarFromUser(u: Record<string, unknown>): AvatarInfo {
   };
 }
 
+/** The current postal address of a person or an organisation; `parentKey` is 'person.<okey>' or 'org.<okey>'. */
+export async function readPostalAddress(parentKey: string, tenantId: string): Promise<PostalAddress | undefined> {
+  const snap = await getFirestore().collection('addresses').where('parentKey', '==', parentKey).get();
+  // the CURRENT favorite only — never a past or future residence (spec 1.164 §7.3)
+  const rows = snap.docs.map((d) => ({ ...d.data(), okey: d.id }) as AddressModel)
+    .filter((a) => (a.tenants ?? []).includes(tenantId));
+  const current = pickCurrentFavoritePostal(rows, zurichStoreDate());
+  const postal = formatPostalAddress(current as unknown as Record<string, unknown> | undefined);
+  return postal && { ...postal, countryCode: current?.countryCode ?? '' };
+}
+
 export function createFirestoreDeps(): WorkflowDeps {
   const db = getFirestore();
 
@@ -137,11 +150,7 @@ export function createFirestoreDeps(): WorkflowDeps {
     },
 
     async postalAddressFor(personKey, tenantId): Promise<PostalAddress | undefined> {
-      const snap = await db.collection('addresses').where('parentKey', '==', `person.${personKey}`).get();
-      // the CURRENT favorite only — never a past or future residence (spec 1.164 §7.3)
-      const postal = snap.docs.map((d) => ({ ...d.data(), okey: d.id }) as AddressModel)
-        .filter((a) => (a.tenants ?? []).includes(tenantId));
-      return formatPostalAddress(pickCurrentFavoritePostal(postal, zurichStoreDate()) as unknown as Record<string, unknown> | undefined);
+      return readPostalAddress(`person.${personKey}`, tenantId);
     },
 
     async hasEsignRun(sourceRef): Promise<boolean> {

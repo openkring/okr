@@ -6,3 +6,4 @@ export * from './lib/contract-i18n';
 export * from './lib/contract-options';
 export * from './lib/contract-dossier.util';
 export * from './lib/contract-document.validations';
+export * from './lib/contract-generated.util';

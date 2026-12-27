@@ -8,7 +8,8 @@ import { DateFormat, convertDateFormatToString } from '@okr/shared-util-core';
 export type DocData = Record<string, unknown>;
 export type EligibilityRefusal = 'notActive' | 'alreadyOwned' | 'openRequest' | 'noAddress';
 
-export interface PostalAddress { street: string; zipCity: string; }
+/** `countryCode`: ISO code, set only by `readPostalAddress`. */
+export interface PostalAddress { street: string; zipCity: string; countryCode?: string; }
 export interface ResolvedSigner { name: string; email: string; }
 export interface SignatureBlock { pattern: string; name: string; label: string; signOrder: number; }
 
@@ -187,7 +188,7 @@ export function formatPostalAddress(a: DocData | undefined): PostalAddress | und
  * (meeting minutes); the order suffix is verified in plan Task 10 — keep it in this ONE constant.
  */
 export const SIGN_ORDER_PATTERN = (email: string, order: number): string => `#deepsign#${email}#${order}#`;
-const PARALLEL_PATTERN = (email: string): string => `#deepsign#${email}#`;
+export const PARALLEL_PATTERN = (email: string): string => `#deepsign#${email}#`;
 
 export function buildSignatureBlocks(
   signers: ContractSigner[], resolved: ResolvedSigner[], opts: { ordered: boolean } = { ordered: true },

@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import { AVATAR_INFO_SHAPE, AvatarInfo, ContractParty, GeneratedInfo } from '@okr/shared-models';
+import {
+  ContractPeople, ContractStandardFields, defaultConfidentiality, invalidPeople, invalidStandardFields, MAX_SIGNERS_PER_SIDE, replaceParties,
+} from './contract-generated.util';
+
+const avatar = (key: string, modelType: AvatarInfo['modelType'] = 'person'): AvatarInfo => ({ ...AVATAR_INFO_SHAPE, key, modelType, name2: key });
+const muster = avatar('muster', 'org');
+const sender = avatar('beispiel', 'org');
+const anna = avatar('anna');
+const bruno = avatar('bruno');
+const people = (over: Partial<ContractPeople> = {}): ContractPeople => ({
+  recipient: muster, contact: anna, sender,
+  signers: [{ side: 'theirs', person: anna }, { side: 'ours', person: bruno }], ...over,
+});
+const standard = (over: Partial<ContractStandardFields> = {}): ContractStandardFields => ({
+  name: 'Mandat Muster', contractType: 'mandate', contractNumber: '', startDate: '20270101', endDate: '', confidentiality: 'internal', ...over,
+});
+
+describe('invalidStandardFields', () => {
+  it('accepts a complete contract, also without number and dates', () => {
+    expect(invalidStandardFields(standard())).toEqual([]);
+    expect(invalidStandardFields(standard({ startDate: '' }))).toEqual([]);
+    expect(invalidStandardFields(standard({ endDate: '20270101' }))).toEqual([]);
+  });
+  it('refuses an end date before the start date', () => {
+    expect(invalidStandardFields(standard({ endDate: '20261231' }))).toEqual(['endDate']);
+  });
+  it('names every field that is not valid', () => {
+    expect(invalidStandardFields(standard({ name: ' ' }))).toEqual(['name']);
+    expect(invalidStandardFields(standard({ name: 'x'.repeat(31), contractNumber: 'x'.repeat(31) }))).toEqual(['name', 'contractNumber']);
+    expect(invalidStandardFields(standard({ startDate: '20270230', endDate: '2027' }))).toEqual(['startDate', 'endDate']);
+    expect(invalidStandardFields({ ...standard(), contractType: 'x', confidentiality: 1 } as never)).toEqual(['contractType', 'confidentiality']);
+  });
+  it('does not fail on anything that is not a contract', () => {
+    const all = ['name', 'contractType', 'contractNumber', 'startDate', 'endDate', 'confidentiality'];
+    expect(invalidStandardFields(undefined as never)).toEqual(all);
+    expect(invalidStandardFields({ name: { a: 1 }, startDate: 5 } as never)).toEqual(all);
+  });
+});
+
+describe('invalidPeople', () => {
+  it('accepts an organisation with a contact, and a person without one', () => {
+    expect(invalidPeople(people())).toEqual([]);
+    expect(invalidPeople(people({ recipient: anna, contact: undefined }))).toEqual([]);
+  });
+  it('wants a contact for an organisation and none for a person', () => {
+    expect(invalidPeople(people({ contact: undefined }))).toEqual(['contact']);
+    expect(invalidPeople(people({ recipient: anna }))).toEqual(['contact']);
+  });
+  it('wants signers on both sides', () => {
+    expect(invalidPeople(people({ signers: [{ side: 'theirs', person: anna }] }))).toEqual(['signersOurs']);
+    expect(invalidPeople(people({ signers: [{ side: 'ours', person: bruno }] }))).toEqual(['signersTheirs']);
+  });
+  it('wants the right kind of record in every place', () => {
+    expect(invalidPeople(people({ recipient: avatar('r', 'resource'), contact: muster, sender: anna }))).toEqual(['recipient', 'contact', 'sender']);
+    expect(invalidPeople(people({ signers: [{ side: 'theirs', person: muster }, { side: 'ours', person: bruno }] }))).toEqual(['signersTheirs']);
+  });
+  it('refuses the same signer twice on a side, and too many', () => {
+    const ours = (keys: string[]) => people({ signers: [{ side: 'theirs', person: anna }, ...keys.map((k) => ({ side: 'ours' as const, person: avatar(k) }))] });
+    const keys = Array.from({ length: MAX_SIGNERS_PER_SIDE }, (_, i) => `p${i}`);
+    expect(invalidPeople(ours(keys))).toEqual([]);
+    expect(invalidPeople(ours([...keys, 'more']))).toEqual(['signersOurs']);
+    expect(invalidPeople(ours(['bruno', 'bruno']))).toEqual(['signersOurs']);
+  });
+  it('does not fail on anything that is not a list of people', () => {
+    expect(invalidPeople(undefined as never)).toEqual(['recipient', 'contact', 'sender', 'signersOurs', 'signersTheirs']);
+    expect(invalidPeople(people({ signers: [null, { side: 'x', person: anna }] as never }))).toEqual(['signersOurs', 'signersTheirs']);
+  });
+});
+
+describe('replaceParties', () => {
+  const guarantor: ContractParty = { role: 'guarantor', avatar: avatar('guarantor') };
+  const current: ContractParty[] = [guarantor, { role: 'counterparty', avatar: muster }, { role: 'internal', avatar: sender }];
+  const previous = { recipient: muster, sender } as GeneratedInfo;
+
+  it('sets sender and recipient of a new contract', () => {
+    expect(replaceParties([], undefined, people())).toEqual([{ role: 'internal', avatar: sender }, { role: 'counterparty', avatar: muster }]);
+  });
+  it('keeps a guarantor and the order when the recipient changes', () => {
+    const next = people({ recipient: anna, contact: undefined });
+    expect(replaceParties(current, previous, next)).toEqual([guarantor, { role: 'counterparty', avatar: anna }, { role: 'internal', avatar: sender }]);
+  });
+  it('appends when the previous party was removed by hand', () => {
+    expect(replaceParties([guarantor], previous, people()).map((p) => p.role)).toEqual(['guarantor', 'internal', 'counterparty']);
+  });
+  it('leaves a person who is a party in another role', () => {
+    const other: ContractParty[] = [{ role: 'guarantor', avatar: muster }, ...current.slice(1)];
+    expect(replaceParties(other, previous, people({ recipient: anna }))[0]).toEqual({ role: 'guarantor', avatar: muster });
+  });
+  it('does not add a party that is already there', () => {
+    expect(replaceParties(current, undefined, people())).toEqual(current);
+  });
+  it('does not change its input', () => {
+    const before = structuredClone(current);
+    replaceParties(current, previous, people({ recipient: anna }));
+    expect(current).toEqual(before);
+  });
+});
+
+describe('defaultConfidentiality', () => {
+  it('is confidential for loans and mortgages only', () => {
+    expect(defaultConfidentiality('loan')).toBe('confidential');
+    expect(defaultConfidentiality('mortgage')).toBe('confidential');
+    expect(defaultConfidentiality('mandate')).toBe('internal');
+  });
+});
