@@ -401,6 +401,7 @@
     "notFramed": "This file can't be shown here. Open it in the browser or download it."
   },
   "offline": {
+    "menu": "Offline data",
     "pin": "Make available offline",
     "unpin": "Remove offline copy",
     "confirm": "This folder needs {size} of storage ({files} files). Download anyway?",

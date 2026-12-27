@@ -401,6 +401,7 @@
     "notFramed": "Ce fichier ne peut pas être affiché ici. Ouvre-le dans le navigateur ou télécharge-le."
   },
   "offline": {
+    "menu": "Données hors ligne",
     "pin": "Rendre disponible hors ligne",
     "unpin": "Supprimer la copie hors ligne",
     "confirm": "Ce dossier nécessite {size} d’espace de stockage ({files} fichiers). Le télécharger quand même ?",

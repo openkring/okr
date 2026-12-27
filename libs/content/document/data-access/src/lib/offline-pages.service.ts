@@ -270,7 +270,8 @@ export class OfflinePagesService {
     let bytes: number;
     try {
       bytes = await this.fileStore.download(offlineImageSource(path, this.env.services.imgixBaseUrl), area, `${OFFLINE_PAGES_DIR}/${file}`);
-    } catch {
+    } catch (err) {
+      console.warn(`OfflinePagesService: ${path} not stored`, err);
       return;
     }
     // the user logged out or removed the menu while the file was loading

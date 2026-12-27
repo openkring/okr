@@ -23,6 +23,7 @@
     "@okr/content-document-util": "*",
     "@okr/shared-constants": "*",
     "@okr/cms-menu-util": "*",
+    "@okr/cms-menu-ui": "*",
     "@okr/cms-menu-data-access": "*",
     "@okr/cms-section-util": "*",
     "@okr/cms-section-data-access": "*",

@@ -101,6 +101,8 @@ and keeps them in sync. Videos and external links are not stored.
 - **Loading:** the service is imported lazily by `offline-folder.provider.ts` from the app initializer.
 - **Files:** `Directory.LibraryNoCloud` (never in the iCloud backup), per user in `offline/<tenantId>/<uid>/`, an
   `index.json` plus `files/<docKey>[.<ext>]`. `parseOfflineIndex` drops entries that do not match `OFFLINE_FILE_PATTERN`.
+- **Never `Filesystem.downloadFile()` into `LibraryNoCloud`:** it does not know that directory. iOS writes to `Documents`
+  without an error, Android refuses. The store downloads into `Cache` and moves the file.
 - **Download:** always via the Storage path (`getDownloadURL(ref(storage, path))`), never `doc.url`. Wi-Fi only by
   default, confirmation above 200 MB; the estimate counts only files not stored at their current version. Free
   space is not readable on Capacitor 8, so the browser storage estimate is used; 0 means unknown and skips the 1 GB
@@ -109,7 +111,7 @@ and keeps them in sync. Videos and external links are not stored.
   server (not from the cache). A folder that vanished is reported once as `lostFolders`.
 - **Write lock:** while offline in an enabled app, `DocumentList.writeLocked` blocks add, upload, edit and delete and
   shows `offline_writeLocked`. The pin action is hidden while offline (the size estimate needs the server).
-- **Page:** `/document/offline` (`OfflineFoldersPage`), reached from the list toolbar; it shows the pinned folders,
+- **Page:** `/document/offline` (`OfflineFoldersPage`), reached with «Offline Daten» in the list's context menu; it shows the pinned folders,
   progress and the empty state. Offline the list falls back to the stored documents and the sub-folders of the folder
   (`offlineFolderDocuments`, `offlineChildFolders`), filtered by the store's `matchesViewFilters`.
 - **Viewer:** `OfflineDocumentViewerModal` for PDF and image; other types go through the share sheet.

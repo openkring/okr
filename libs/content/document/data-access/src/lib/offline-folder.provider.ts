@@ -10,6 +10,9 @@ export function provideOfflineFolders(): EnvironmentProviders {
   return provideAppInitializer(() => {
     if (!Capacitor.isNativePlatform()) return;
     const injector = inject(Injector);
+    void import('./offline-file.store')
+      .then(m => m.removeMisplacedDownloads())
+      .catch((e: unknown) => console.warn('old offline downloads not removed', e));
     void import('./offline-pages.service')
       // starts the offline folders first (its gate and mobile-data switch), then the saved pages (spec 1.247)
       .then(m => injector.get(m.OfflinePagesService).start())

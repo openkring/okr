@@ -221,6 +221,7 @@ export const DOCUMENT_I18N_KEYS = {
   orphans_check_button:         '@content/document/feature.orphans.check.button',
 
   // offline folders (spec 1.237); params are single-brace: {size} {files} {done} {total} {date} {name}
+  offline_menu:              '@content/document/feature.offline.menu',
   offline_pin:               '@content/document/feature.offline.pin',
   offline_unpin:             '@content/document/feature.offline.unpin',
   offline_confirm:           '@content/document/feature.offline.confirm',

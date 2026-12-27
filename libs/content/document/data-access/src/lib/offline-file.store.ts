@@ -1,4 +1,7 @@
 import { InjectionToken } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
+
+import { OFFLINE_ROOT_DIR } from '@okr/shared-util-core';
 
 export type OfflineConnection = 'wifi' | 'cellular' | 'none' | 'unknown';
 
@@ -11,7 +14,7 @@ export interface OfflineFileStore {
   appId(): Promise<string | undefined>;
   readText(area: string, file: string): Promise<string | undefined>;
   writeText(area: string, file: string, text: string): Promise<void>;
-  /** Downloads to `<file>.part`, then renames. Returns the stored byte count. Throws when not stored. */
+  /** Downloads to `<file>.part` in the cache directory, then moves it into the area. Returns the stored byte count. Throws when not stored. */
   download(url: string, area: string, file: string): Promise<number>;
   /** A missing file is not an error. */
   remove(area: string, file: string): Promise<void>;
@@ -75,18 +78,26 @@ export class CapacitorOfflineFileStore implements OfflineFileStore {
     const finalPath = join(area, file);
     const partPath = `${finalPath}.part`;
     try {
-      await Filesystem.downloadFile({ url, path: partPath, directory, recursive: true });
+      // downloadFile() does not know LibraryNoCloud: iOS writes to Documents without an error, Android refuses.
+      // Every other call does, so the file is loaded into the cache and moved from there.
+      await Filesystem.downloadFile({ url, path: partPath, directory: Directory.Cache, recursive: true });
+      try {
+        // rename() does not create the target directory
+        await Filesystem.mkdir({ path: finalPath.slice(0, finalPath.lastIndexOf('/')), directory, recursive: true });
+      } catch {
+        // exists already
+      }
       try {
         await Filesystem.deleteFile({ path: finalPath, directory });
       } catch {
         // no previous copy
       }
-      await Filesystem.rename({ from: partPath, to: finalPath, directory, toDirectory: directory });
+      await Filesystem.rename({ from: partPath, to: finalPath, directory: Directory.Cache, toDirectory: directory });
       const stat = await Filesystem.stat({ path: finalPath, directory });
       return stat.size;
     } catch (e) {
       try {
-        await Filesystem.deleteFile({ path: partPath, directory });
+        await Filesystem.deleteFile({ path: partPath, directory: Directory.Cache });
       } catch {
         // best effort
       }
@@ -154,6 +165,20 @@ export class CapacitorOfflineFileStore implements OfflineFileStore {
   public onResume(cb: () => void): () => void {
     const handle = import('@capacitor/app').then(({ App }) => App.addListener('resume', () => cb()));
     return () => void handle.then((h) => h.remove()).catch(() => undefined);
+  }
+}
+
+/**
+ * Until 2026-12-27 every download landed in Documents on iOS (see `download`) and stayed there as `offline/…/*.part`,
+ * inside the iCloud backup and out of reach of the logout wipe. Nothing else uses that directory. Never throws.
+ */
+export async function removeMisplacedDownloads(): Promise<void> {
+  if (Capacitor.getPlatform() !== 'ios') return;
+  try {
+    const { Filesystem, Directory } = await import('@capacitor/filesystem');
+    await Filesystem.rmdir({ path: OFFLINE_ROOT_DIR, directory: Directory.Documents, recursive: true });
+  } catch {
+    // nothing left behind
   }
 }
 
