@@ -63,7 +63,11 @@ export class IconConfiguration {
 
   // fields
   protected name = linkedSignal(() => this.formData().name ?? DEFAULT_NAME);
-  protected size = linkedSignal(() => this.formData().size ?? DEFAULT_BUTTON_ICON_SIZE);
+  /** only a missing size shows the default: an emptied field is null and must stay empty, or the default returns while the user retypes */
+  protected size = linkedSignal(() => {
+    const size = this.formData().size;
+    return size === undefined ? DEFAULT_BUTTON_ICON_SIZE : size;
+  });
   protected slot = linkedSignal(() => this.formData().slot ?? 'start');
 
   protected iconSizeI18n = computed(() => ({ name: 'iconSize', label: this.i18n().icon_size_label(), placeholder: this.i18n().icon_size_placeholder(), helper: this.i18n().icon_size_helper() } as NumberInputI18n));

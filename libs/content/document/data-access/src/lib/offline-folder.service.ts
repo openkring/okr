@@ -431,7 +431,8 @@ export class OfflineFolderService {
         this._index.update(i => ({ ...i, documents: { ...i.documents, [target.docKey]: entry } }));
         await this.writeIndex();
         if (previous) await this.removeUnreferenced(area, offlineEntryFiles(previous));
-      } catch {
+      } catch (err) {
+        console.warn(`OfflineFolderService: document ${target.docKey} not stored`, err);
         // Not stored, left pending until the next sync trigger. The previous copy stays: download()
         // removes the old final file only once the .part is complete, so it is normally intact and its
         // differing hash makes the next sync retry. Only a failed rename after that delete loses it.

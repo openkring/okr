@@ -401,6 +401,7 @@
     "notFramed": "Diese Datei kann hier nicht angezeigt werden. Öffne sie im Browser oder lade sie herunter."
   },
   "offline": {
+    "menu": "Offline Daten",
     "pin": "Offline verfügbar machen",
     "unpin": "Offline-Kopie entfernen",
     "confirm": "Dieser Ordner braucht {size} Speicherplatz ({files} Dateien). Trotzdem laden?",

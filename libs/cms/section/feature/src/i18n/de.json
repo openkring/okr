@@ -1125,8 +1125,8 @@
     "subtitle": "Wähle ein Icon und seine Darstellung",
     "size": {
       "label": "Grösse",
-      "placeholder": "20",
-      "helper": "Grösse des Icons in Pixel. Ist keine angegeben, wird 20 verwendet."
+      "placeholder": "40",
+      "helper": "Grösse des Icons in Pixel. Ist keine angegeben, wird 40 verwendet."
     },
     "slot": {
       "label": "Slot",

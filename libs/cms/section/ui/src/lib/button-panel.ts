@@ -9,7 +9,7 @@ import { ButtonAction, ButtonConfig, EditorConfig, ViewPosition } from '@okr/sha
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ErrorNote, TextInput, TextInputI18n } from '@okr/shared-ui';
 import {
-  applyButtonAction, applyButtonPreset, applyButtonSize, applyIconPlacement, BUTTON_PRESETS, ButtonEditorI18n, ButtonPreset, buttonActionChoices,
+  applyButtonAction, applyButtonPreset, applyButtonSizeWithIcon, applyIconPlacement, BUTTON_PRESETS, ButtonEditorI18n, ButtonPreset, buttonActionChoices,
   buttonConfigOf, buttonPresetOf, ButtonSize, buttonSizeOf, buttonSizesFor, getFieldErrors, ICON_PLACEMENTS, IconPlacement, iconPlacementOf,
   SECTION_ICON_PICKER, SectionErrors,
 } from '@okr/cms-section-util';
@@ -326,7 +326,7 @@ export class ButtonPanel {
 
   protected setSize(value: unknown): void {
     const size = this.sizes().find((s) => s === value);
-    if (size && size !== this.size()) this.setConfig({ style: applyButtonSize(this.config().style, size) });
+    if (size && size !== this.size()) this.configChange.emit(applyButtonSizeWithIcon(this.config(), size));
   }
 
   protected setPlacement(value: unknown): void {

@@ -401,6 +401,7 @@
     "notFramed": "Este archivo no se puede mostrar aquí. Ábrelo en el navegador o descárgalo."
   },
   "offline": {
+    "menu": "Datos sin conexión",
     "pin": "Guardar para usar sin conexión",
     "unpin": "Quitar la copia sin conexión",
     "confirm": "Esta carpeta necesita {size} de espacio ({files} archivos). ¿Descargarla igualmente?",

@@ -12,8 +12,8 @@ import { COMMENT_LENGTH } from '@okr/shared-constants';
  */
 export const SECTION_SUBTITLE_LENGTH = COMMENT_LENGTH;
 
-/** icon size in px when a button's icon carries none */
-export const DEFAULT_BUTTON_ICON_SIZE = 20;
+/** icon size in px of a new button, and of a button whose icon carries none; same as ICON_CONFIG_SHAPE.size */
+export const DEFAULT_BUTTON_ICON_SIZE = 40;
 
 /** At most this many top-level blocks per article (spec 1.173 §10). */
 export const ARTICLE_BLOCKS_MAX = 50;

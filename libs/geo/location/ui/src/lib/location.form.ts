@@ -135,10 +135,12 @@ export interface LocationFormI18n {
                   <okr-error-note [errors]="what3wordsErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="6">
-                  <okr-number-input [i18n]="seaLevelI18n()" [value]="seaLevel()" [maxLength]=4 [showHelper]=true [readOnly]="isReadOnly()" />
+                  <okr-number-input [i18n]="seaLevelI18n()" [value]="seaLevel()" (valueChange)="onFieldChange('seaLevel', $event)" [maxLength]=4 [showHelper]=true [readOnly]="isReadOnly()" />
+                  <okr-error-note [errors]="seaLevelErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="6">
-                  <okr-number-input [i18n]="speedI18n()" [value]="speed()" [maxLength]=5 [showHelper]=true [readOnly]="isReadOnly()" />
+                  <okr-number-input [i18n]="speedI18n()" [value]="speed()" (valueChange)="onFieldChange('speed', $event)" [maxLength]=5 [showHelper]=true [readOnly]="isReadOnly()" />
+                  <okr-error-note [errors]="speedErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="6">
                   <okr-number-input [i18n]="directionI18n()" [value]="direction()" (valueChange)="onFieldChange('direction', $event)" [maxLength]=4 [readOnly]="isReadOnly()" [showHelper]=true />
@@ -214,6 +216,8 @@ export class LocationForm {
   // validation and errors
   private readonly validationResult = vestErrors(this.locationForm);
   protected typeErrors = computed(() => this.validationResult().getErrors('type'));
+  protected seaLevelErrors = computed(() => this.validationResult().getErrors('seaLevel'));
+  protected speedErrors = computed(() => this.validationResult().getErrors('speed'));
   protected directionErrors = computed(() => this.validationResult().getErrors('direction'));
   protected latitudeErrors = computed(() => this.validationResult().getErrors('latitude'));
   protected longitudeErrors = computed(() => this.validationResult().getErrors('longitude'));

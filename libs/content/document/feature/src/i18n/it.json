@@ -401,6 +401,7 @@
     "notFramed": "Questo file non può essere mostrato qui. Aprilo nel browser o scaricalo."
   },
   "offline": {
+    "menu": "Dati offline",
     "pin": "Rendi disponibile offline",
     "unpin": "Rimuovi la copia offline",
     "confirm": "Questa cartella richiede {size} di spazio ({files} file). Scaricarla comunque?",

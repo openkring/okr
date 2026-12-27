@@ -13,7 +13,7 @@ import { guestAddressDoc, guestPersonDoc, normalizeEmail as normalizeTyped, type
 import { OutboxDoc, WorkflowOutboxCollection } from '../workflow/outbox';
 import { journalMailFrame } from './journal-mail';
 import { guestMessage } from './notify.logic';
-import { isLivePerson, linkedGuestCandidates, mayRelease } from './guest-invite.logic';
+import { isLivePerson, linkedGuestCandidates, mayRelease, shutOutGuests } from './guest-invite.logic';
 
 const privateRef = (db: Firestore, jk: string, doc: string) => db.doc(`${JournalCollection}/${jk}/${JournalPrivateCollection}/${doc}`);
 const linksIn = (data: Record<string, unknown> | undefined): JournalGuestLink[] => (Array.isArray(data?.['links']) ? (data['links'] as JournalGuestLink[]) : []);
@@ -39,6 +39,23 @@ export async function findLinkedGuest(db: Firestore, journalKey: string, typedEm
     if (isLivePerson(person, tenantId)) return key;
   }
   return undefined;
+}
+
+/**
+ * Whether this email (normalized) belongs to somebody who had a link in this journal and has none that works now. Starts
+ * from the links and counts archived rows too: removing a guest archives the person and its address (`releaseGuestPerson`),
+ * so `findLinkedGuest` no longer sees them.
+ */
+export async function isShutOutEmail(db: Firestore, journalKey: string, email: string): Promise<boolean> {
+  const links = linksIn((await privateRef(db, journalKey, JournalGuestLinksDoc).get()).data());
+  const parents = shutOutGuests(links, new Date().toISOString()).map((key) => `person.${key}`);
+  const chunks: string[][] = [];
+  for (let i = 0; i < parents.length; i += 30) chunks.push(parents.slice(i, i + 30)); // `in` takes 30 values
+  const snaps = await Promise.all(chunks.map((c) => db.collection(AddressCollection).where('parentKey', 'in', c).select('email').get()));
+  return snaps.some((snap) => snap.docs.some((d) => {
+    const stored: unknown = d.data()['email'];
+    return typeof stored === 'string' && stored.trim().toLowerCase() === email;
+  }));
 }
 
 /**

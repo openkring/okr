@@ -3,16 +3,25 @@ import { IonContent, IonItem, IonLabel, IonList, IonNote, IonToggle, ModalContro
 
 import { I18nService } from '@okr/shared-i18n';
 import { Header, HeaderI18n } from '@okr/shared-ui';
-import { CURRENT_APP_VERSION } from '@okr/shared-util-angular';
+import { CURRENT_APP_VERSION, dismissOverlay } from '@okr/shared-util-angular';
 import { fill } from '@okr/shared-util-core';
 import { JOURNAL_I18N_KEYS, JournalI18n } from '@okr/travel-journal-util';
 
 /** Saves the guest's choice; false when it could not be saved (the caller has told the guest). */
 export type SaveGuestNotify = (on: boolean) => Promise<boolean>;
 
+export interface JournalGuestSettings {
+  notify: boolean;
+  save: SaveGuestNotify;
+  /** Asks for another person and invites them. */
+  invite: () => Promise<void>;
+  /** Asks, then ends the guest's access; whether the guest has left. */
+  leave: () => Promise<boolean>;
+}
+
 /**
- * The guest's settings (spec 1.243): emails about news of this journal on or off, applied on tap, the notice about
- * the recorded visits, and the version of the web app.
+ * The guest's settings (spec 1.243): emails about news of this journal on or off, applied on tap, adding another
+ * person, signing off, the notice about the recorded visits (shown only here), and the version of the web app.
  */
 @Component({
   selector: 'okr-journal-guest-settings-modal',
@@ -33,6 +42,12 @@ export type SaveGuestNotify = (on: boolean) => Promise<boolean>;
             </ion-toggle>
           }
         </ion-item>
+        <ion-item button [detail]="false" (click)="invite()()">
+          <ion-label color="primary" class="ion-text-wrap">{{ i18n.guest_invite() }}</ion-label>
+        </ion-item>
+        <ion-item button [detail]="false" (click)="signOff()">
+          <ion-label color="danger" class="ion-text-wrap">{{ i18n.guest_leave() }}</ion-label>
+        </ion-item>
       </ion-list>
       <p class="notice ion-padding-horizontal">{{ i18n.guest_visit_notice() }}</p>
       <ion-note class="version">{{ versionText() }}</ion-note>
@@ -40,10 +55,13 @@ export type SaveGuestNotify = (on: boolean) => Promise<boolean>;
   `,
 })
 export class JournalGuestSettingsModal {
+  private readonly modalController = inject(ModalController);
   protected readonly i18n = inject(I18nService).translateAll(JOURNAL_I18N_KEYS) as JournalI18n;
 
   public readonly notify = input.required<boolean>();
   public readonly save = input.required<SaveGuestNotify>();
+  public readonly invite = input.required<JournalGuestSettings['invite']>();
+  public readonly leave = input.required<JournalGuestSettings['leave']>();
 
   protected readonly on = linkedSignal(() => this.notify());
   protected readonly saving = signal(false);
@@ -59,9 +77,13 @@ export class JournalGuestSettingsModal {
     if (!saved) this.on.set(!on);
     this.saving.set(false);
   }
+
+  protected async signOff(): Promise<void> {
+    if (await this.leave()()) await dismissOverlay(this.modalController);
+  }
 }
 
-export async function openJournalGuestSettings(modalController: ModalController, notify: boolean, save: SaveGuestNotify): Promise<void> {
-  const modal = await modalController.create({ component: JournalGuestSettingsModal, componentProps: { notify, save } });
+export async function openJournalGuestSettings(modalController: ModalController, settings: JournalGuestSettings): Promise<void> {
+  const modal = await modalController.create({ component: JournalGuestSettingsModal, componentProps: { ...settings } });
   await modal.present();
 }

@@ -1,18 +1,18 @@
-import { AsyncPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import {
   AlertController, IonButton, IonContent, IonIcon, IonItem, IonLabel, IonList, IonListHeader, IonNote, IonSpinner, IonToggle,
 } from '@ionic/angular';
-import { of } from 'rxjs';
+import { combineLatest, map, of } from 'rxjs';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { AppStore } from '@okr/shared-feature';
 import { EmptyList, Header } from '@okr/shared-ui';
-import { I18nService, TranslatePipe } from '@okr/shared-i18n';
-import { confirm, notify } from '@okr/shared-util-angular';
+import { I18nService } from '@okr/shared-i18n';
+import { confirm, notify, resourceParams } from '@okr/shared-util-angular';
 import { fileSizeUnit, fill, hasRole } from '@okr/shared-util-core';
 import { MenuService } from '@okr/cms-menu-data-access';
+import { expandMenuTokens, resolveMenuLabelKey } from '@okr/cms-menu-util';
 import { OfflineFolderService, OfflinePagesService } from '@okr/content-document-data-access';
 import { DOCUMENT_I18N_KEYS, formatOfflineSyncedAt, offlineMenuCandidates, offlineMenuSize } from '@okr/content-document-util';
 
@@ -28,7 +28,9 @@ interface OfflineFolderRow {
 /** One menu of the «Seiten» area: saved on this device, or offered. */
 interface OfflineMenuRow {
   name: string;
-  /** plain text or an i18n key */
+  /** the menu item's label as stored: plain text or an i18n key */
+  labelKey: string;
+  /** the name the menu shows, in the current language */
   label: string;
   saved: boolean;
   pages: number;
@@ -46,7 +48,7 @@ interface OfflineMenuRow {
   selector: 'okr-offline-folders-page',
   standalone: true,
   imports: [
-    AsyncPipe, TranslatePipe, SvgIconPipe, EmptyList, Header,
+    SvgIconPipe, EmptyList, Header,
     IonContent, IonList, IonListHeader, IonItem, IonLabel, IonNote, IonButton, IonIcon, IonSpinner, IonToggle,
   ],
   template: `
@@ -58,7 +60,8 @@ interface OfflineMenuRow {
           @for(row of menuRows(); track row.name) {
             <ion-item>
               <ion-label class="ion-text-wrap">
-                <h2>{{ row.label | translate | async }}</h2>
+                <p><small>{{ row.name }}</small></p>
+                <h2>{{ row.label }}</h2>
                 @if(reading() === row.name) {
                   <p>{{ i18n.offline_pages_reading() }}</p>
                 } @else if(row.saved) {
@@ -152,19 +155,37 @@ export class OfflineFoldersPage {
     stream: ({ params }) => params ? this.menuService.list() : of([]),
   });
 
-  /** the menus with pages this user may see, and every saved one (also when its menu is gone) */
-  protected readonly menuRows = computed<OfflineMenuRow[]>(() => {
-    if (!this.pages.enabled()) return [];
+  /** name -> stored label of the menus with pages this user may see, and of every saved one (also when its menu is gone) */
+  private readonly labelKeys = computed<ReadonlyMap<string, string>>(() => {
+    if (!this.pages.enabled()) return new Map();
     const index = this.pages.index();
     const items = this.menuItems.hasValue() ? this.menuItems.value() : [];
     const offered = offlineMenuCandidates(items, this.appStore.tenantId())
       .filter(i => !!index.menus[i.name] || hasRole(i.roleNeeded, this.appStore.currentUser()));
     const labels = new Map(offered.map(i => [i.name, i.label]));
     for (const [name, menu] of Object.entries(index.menus)) if (!labels.has(name)) labels.set(name, menu.label);
-    return [...labels].map(([name, label]) => {
+    return labels;
+  });
+
+  /** name -> translated label. Menu labels are keys of the menu's own i18n scope and may hold tokens. */
+  private readonly labels = rxResource({
+    params: resourceParams(() => [...this.labelKeys()]),
+    stream: ({ params }) => {
+      if (params.length === 0) return of(new Map<string, string>());
+      const ctx = { version: '', tenantId: this.appStore.tenantId(), appDomain: this.appStore.appConfig()?.appDomain ?? '' };
+      return combineLatest(params.map(([name, label]) => this.i18nService.translate(resolveMenuLabelKey(label, ctx)).pipe(
+        map(text => [name, expandMenuTokens(text, ctx).trim()] as const),
+      ))).pipe(map(pairs => new Map<string, string>(pairs)));
+    },
+  });
+
+  protected readonly menuRows = computed<OfflineMenuRow[]>(() => {
+    const index = this.pages.index();
+    const labels = this.labels.hasValue() ? this.labels.value() : new Map<string, string>();
+    return [...this.labelKeys()].map(([name, labelKey]) => {
       const { bytes, ...counts } = offlineMenuSize(index, name);
       const menu = index.menus[name];
-      return { name, label, saved: !!menu, ...counts, size: fileSizeUnit(bytes, 1), syncedAt: menu?.syncedAt ?? '' };
+      return { name, labelKey, label: labels.get(name) ?? '', saved: !!menu, ...counts, size: fileSizeUnit(bytes, 1), syncedAt: menu?.syncedAt ?? '' };
     });
   });
 
@@ -195,7 +216,7 @@ export class OfflineFoldersPage {
       }
       const question = fill(this.i18n.offline_pages_confirm(), { pages: estimate.pages.length, images: estimate.images.length, size });
       if (!await confirm(this.alertController, question, this.i18n.ok(), this.i18n.cancel(), true)) return;
-      this.inBackground(this.pages.pin(estimate, row.label));
+      this.inBackground(this.pages.pin(estimate, row.labelKey));
     } catch (err) {
       console.warn('OfflineFoldersPage: reading the pages failed', err);
       await this.notifyFailed();

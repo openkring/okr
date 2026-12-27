@@ -1125,8 +1125,8 @@
     "subtitle": "Elegir un icono y su apariencia",
     "size": {
       "label": "Tamaño",
-      "placeholder": "20",
-      "helper": "Tamaño del icono en píxeles. Si no se indica ninguno, se usa 20."
+      "placeholder": "40",
+      "helper": "Tamaño del icono en píxeles. Si no se indica ninguno, se usa 40."
     },
     "slot": {
       "label": "Slot",

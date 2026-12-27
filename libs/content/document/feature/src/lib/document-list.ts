@@ -16,6 +16,7 @@ import { TranslatePipe } from '@okr/shared-i18n';
 import { fileName, fileSizeUnit, fill, getItemLabel, hasRole, contextMenuId } from '@okr/shared-util-core';
 
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
+import { MultiAvatar } from '@okr/cms-menu-ui';
 import { FolderBreadcrumb, FolderTree, ROOT_CRUMB_KEY } from '@okr/content-folder-ui';
 import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, formatOfflineSyncedAt, hasRendering, isRootListId, offeredDocumentTypes, offlineChildFolders, offlineFolderDocuments, offlineTarget, OfflineDocumentModel, parseFilesConfig, resolveRendering, ROOT_LIST_ID, toGalleryImage, toVideoInfo, videoLink } from '@okr/content-document-util';
 import { buildFolderTreeRows, canEditFolder, descendantFolderKeys, emptyFolderKeys, sortFoldersByName } from '@okr/content-folder-util';
@@ -46,7 +47,7 @@ const NO_KEYS: ReadonlySet<string> = new Set();
   imports: [
     SvgIconPipe, FileNamePipe, FileLogoPipe, FileSizePipe, PrettyDatePipe, ThumbnailUrlPipe,
     AsyncPipe, TranslatePipe,
-    Spinner, ListFilter, EmptyList, Menu, FolderBreadcrumb, FolderTree, TileControl,
+    Spinner, ListFilter, EmptyList, Menu, MultiAvatar, FolderBreadcrumb, FolderTree, TileControl,
     IonToolbar, IonGrid, IonRow, IonCol, IonButton, IonIcon, IonLabel, IonHeader, IonButtons,
     IonTitle, IonMenuButton, IonContent, IonItem, IonPopover, IonThumbnail
   ],
@@ -137,19 +138,13 @@ const NO_KEYS: ReadonlySet<string> = new Set();
               <ion-icon slot="icon-only" src="{{ (foldersAsc() ? 'arrow-up' : 'arrow-down') | svgIcon }}" />
             </ion-button>
           }
-          @if(offlineEnabled()) {
-            <!-- «Offline gespeichert» (spec 1.237 §3): the page's only entry, no menuItems row -->
-            <ion-button (click)="openOfflinePage()" [attr.title]="store.i18n.offline_page_title()" [attr.aria-label]="store.i18n.offline_page_title()">
-              <ion-icon slot="icon-only" src="{{ 'checkmark' | svgIcon }}" />
-            </ion-button>
-          }
           <!-- list/grid view toggle — available to every viewer, left of the context menu -->
           <ion-button (click)="toggleView()">
             <ion-icon slot="icon-only" src="{{ viewIcon() | svgIcon }}" />
           </ion-button>
           <!-- menuExists: a context menu that is not in menuItems (e.g. c-files before its seed) would open
                a «Missing: …» popover; the role stays decided by canChange(), see forceVisibleSelf below -->
-          @if(canChange() && menuExists()) {
+          @if(showContextMenu() || offlineEnabled()) {
             <ion-button id="{{ popupId }}">
               <ion-icon slot="icon-only" src="{{'ellipsis-vertical' | svgIcon }}" />
             </ion-button>
@@ -159,7 +154,14 @@ const NO_KEYS: ReadonlySet<string> = new Set();
                   <!-- forceVisibleSelf: the button is already gated by canChange() (contentAdmin OR privileged),
                        but c-documents needs contentAdmin, which privileged does not satisfy → empty popover.
                        The entries keep their own roleNeeded gate. -->
-                  <okr-menu [menuName]="contextMenuName()" [forceVisible]="groupAdmin()" [forceVisibleSelf]="true" [toggleStates]="{ toggleFilter: showFilter(), toggleEditMode: editMode() }"/>
+                  @if(showContextMenu()) {
+                    <okr-menu [menuName]="contextMenuName()" [forceVisible]="groupAdmin()" [forceVisibleSelf]="true" [toggleStates]="{ toggleFilter: showFilter(), toggleEditMode: editMode() }"/>
+                  }
+                  @if(offlineEnabled()) {
+                    <!-- «Offline Daten» (spec 1.237 §3): the only entry of the offline page. No menuItems row: it is
+                         for every member, but only in the native apps with the offline gate -->
+                    <okr-multi-avatar icon="download" [label]="store.i18n.offline_menu()" (click)="openOfflinePage()" />
+                  }
                 </ion-content>
               </ng-template>
             </ion-popover>
@@ -571,6 +573,8 @@ export class DocumentList {
     hasRole(this.store.appStore.appConfig().documentRootRole ?? DEFAULT_DOCUMENT_ROOT_ROLE, this.currentUser()));
   /** the context menu document exists for this tenant (its role is checked by canChange, not here) */
   protected readonly menuExists = computed(() => (this.menuItemsStore.menuItems() ?? []).some(m => m.name === this.contextMenuName()));
+  /** the context menu from menuItems; the popover may also hold «Offline Daten» alone */
+  protected readonly showContextMenu = computed(() => this.canChange() && this.menuExists());
 
   /* ---- sidebar (spec 1.189 §3.4): the folder tree below the start folder, from xl up ---- */
   /** open/closed, remembered per device */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { JOURNAL_GUEST_TAG } from '@okr/shared-constants';
 
-import { INVITES_PER_AUTHOR_PER_DAY, inviteName, isLivePerson, isReleasedGuest, linkedGuestCandidates, mayRelease, normalizeEmail } from './guest-invite.logic';
+import { INVITES_PER_AUTHOR_PER_DAY, inviteName, isLivePerson, isReleasedGuest, linkedGuestCandidates, mayRelease, normalizeEmail, parseInvite, shutOutGuests } from './guest-invite.logic';
 
 describe('normalizeEmail', () => {
   it('trims and lower-cases', () => expect(normalizeEmail('  Anna@Example.CH ')).toBe('anna@example.ch'));
@@ -10,6 +10,30 @@ describe('normalizeEmail', () => {
     expect(normalizeEmail('anna@')).toBeUndefined();
     expect(normalizeEmail('')).toBeUndefined();
     expect(normalizeEmail('a b@example.ch')).toBeUndefined();
+  });
+});
+
+describe('parseInvite', () => {
+  const ok = { email: ' Anna@Example.ch ', firstName: ' Anna ', lastName: 'Muster' };
+  it('trims, and keeps the typed spelling beside the normalized one', () => {
+    expect(parseInvite({ ...ok, tenants: ['x'] })).toEqual({ typed: 'Anna@Example.ch', email: 'anna@example.ch', firstName: 'Anna', lastName: 'Muster' });
+  });
+  it('refuses a missing or malformed field', () => {
+    for (const bad of [undefined, { ...ok, email: 'anna' }, { ...ok, firstName: ' ' }, { ...ok, lastName: 5 }]) expect(parseInvite(bad)).toBeUndefined();
+  });
+});
+
+describe('shutOutGuests', () => {
+  const now = '2026-12-27T12:00:00.000Z';
+  it('names those without a working link, once each', () => {
+    expect(shutOutGuests([
+      { personKey: 'in', linkCode: 'a' },
+      { personKey: 'blocked', linkCode: 'b', revokedAt: '2026-12-01T00:00:00.000Z' },
+      { personKey: 'blocked', linkCode: 'c', revokedAt: '2026-12-02T00:00:00.000Z' },
+      { personKey: 'expired', linkCode: 'd', expiresAt: '2026-12-26T00:00:00.000Z' },
+      { personKey: 'renewed', linkCode: 'e', revokedAt: '2026-12-01T00:00:00.000Z' },
+      { personKey: 'renewed', linkCode: 'f' },
+    ], now)).toEqual(['blocked', 'expired']);
   });
 });
 

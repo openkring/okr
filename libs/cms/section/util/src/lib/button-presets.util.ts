@@ -3,6 +3,8 @@ import {
   Slot, ViewPosition,
 } from '@okr/shared-models';
 
+import { DEFAULT_BUTTON_ICON_SIZE } from './section-limits';
+
 /**
  * The simple settings of an «Aktions-Button» in the button editor: a look (preset), a size and where the icon stands. Each one writes
  * the fields a button has always stored (`ButtonStyle`, `IconConfig`), so readers and older apps draw it as before. A button whose
@@ -31,12 +33,13 @@ export const DOWNLOAD_BUTTON_TEXT = '<p>Klicke auf das pdf Icon, um die Datei he
 /** the label the default becomes when the file uploaded into a new button is no PDF */
 export const FILE_DOWNLOAD_BUTTON_LABEL = 'Datei herunterladen';
 const PDF_ICON = 'filetypes:pdf';
-const ICON_SIZE = 24;
 
 /** height of a button with a label; width follows the label ('auto') */
 const HEIGHTS: Record<ButtonSize, string> = { s: '36', m: '44', l: '56', xl: '68' };
 /** diameter of a round button */
 const DIAMETERS: Record<ButtonSize, string> = { s: '48', m: '60', l: EMERGENCY_BUTTON_DIAMETER, xl: '92' };
+/** icon in px that goes with a size; L is the size of a new button, so it takes the default */
+const ICON_SIZES: Record<ButtonSize, number> = { s: 20, m: 24, l: DEFAULT_BUTTON_ICON_SIZE, xl: 48 };
 const AUTO = 'auto';
 
 type PresetLook = Pick<ButtonStyle, 'shape' | 'fill' | 'color'>;
@@ -137,6 +140,12 @@ export function applyButtonSize(style: ButtonStyle, size: ButtonSize): ButtonSty
   return { ...style, width: AUTO, height: HEIGHTS[size] };
 }
 
+/** What picking a size in the editor does: the button takes its width and height, the icon the size that goes with it. */
+export function applyButtonSizeWithIcon(config: Partial<ButtonConfig> | undefined, size: ButtonSize): ButtonConfig {
+  const current = buttonConfigOf(config);
+  return { ...current, style: applyButtonSize(current.style, size), icon: { ...current.icon, size: ICON_SIZES[size] } };
+}
+
 /** The sizes a button may take (the same for every shape). */
 export function buttonSizesFor(_style?: Partial<ButtonStyle>): readonly ButtonSize[] {
   return BUTTON_SIZES;
@@ -197,7 +206,7 @@ export function downloadButtonConfig(): ButtonConfig {
   const style = applyButtonSize({ ...BUTTON_STYLE_SHAPE, ...LOOKS.link, label: '' }, 'l');
   return {
     style,
-    icon: { name: PDF_ICON, size: ICON_SIZE, slot: 'start' },
+    icon: { name: PDF_ICON, size: DEFAULT_BUTTON_ICON_SIZE, slot: 'start' },
     action: { type: ButtonAction.Download, url: '', altText: '' },
   } as ButtonConfig;
 }

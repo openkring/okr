@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, model, viewChild } from '@angular/core';
+import { Component, computed, inject, input, model, signal, viewChild } from '@angular/core';
 import { IonInput, IonItem, IonNote } from '@ionic/angular';
 
 import { AutoComplete, InputMode, INT_LENGTH } from '@okr/shared-constants';
@@ -31,11 +31,12 @@ export interface NumberInputI18n {
       #input
       type="number"
       (ionFocus)="onFocus()"
+      (ionBlur)="onBlur()"
       [min]="min()"
       [max]="max()"
       [name]="i18n().name"
       [step]="step()"
-      [value]="value()"
+      [value]="shownValue()"
       (ionInput)="onValueChange(toNumber($event.detail.value))"
       (keydown)="onKeyDown($event)"
       labelPlacement="floating"
@@ -88,6 +89,14 @@ export class NumberInput {
   // view children
   private readonly inputRef = viewChild.required<IonInput>('input');
 
+  /**
+   * true while the user has emptied the field. Most forms bind `model.x ?? DEFAULT` or turn null into 0, so the
+   * default would come back at once and the user could never delete a number to type another one.
+   * Until something is typed or the field loses the focus, it stays empty whatever the form sends back.
+   */
+  private readonly isCleared = signal(false);
+  protected readonly shownValue = computed<number | null>(() => this.isCleared() ? null : this.value());
+
   // coerced boolean inputs
   protected isReadOnly = computed(() => coerceBoolean(this.readOnly()));
   protected shouldShowHelper = computed(() => this.helperVisibility.showHelpers() && coerceBoolean(this.showHelper()));
@@ -105,6 +114,7 @@ export class NumberInput {
   }
 
   protected onValueChange(value: number | null): void {
+    this.isCleared.set(value === null);
     // an emptied field yields null, as it always did under ngModel (the model type says number)
     this.value.set((this.isInteger() && value != null ? Math.trunc(value) : value) as number);
   }
@@ -112,6 +122,11 @@ export class NumberInput {
   /** Blocks the keys that would turn the value into a fraction or an exponent notation. */
   protected onKeyDown(event: KeyboardEvent): void {
     if (this.isInteger() && ['.', ',', 'e', 'E'].includes(event.key)) event.preventDefault();
+  }
+
+  /** the field shows the value of the form again, e.g. the default that now applies */
+  protected onBlur(): void {
+    this.isCleared.set(false);
   }
 
   protected async onFocus(): Promise<void> {

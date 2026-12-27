@@ -7,7 +7,7 @@ import { activeFirebaseApp } from '@okr/shared-config';
 /**
  * The guest callables of the travel journal (spec 1.113 §7, plan 7): `manageJournalGuest` for the authors
  * (links: list, create, expiry, revoke, restore, renew; notices; people, hasEmail; checkPages; invite, release), `journalGuestAccess` (their visits) and `journalGuest` for the guest page, where the link code is the
- * only credential (view, page, comment, deleteComment, react, unreact, settings, mute, unmute, visit, open; like/unlike for old pages only).
+ * only credential (view, page, comment, deleteComment, react, unreact, settings, mute, unmute, leave, invite, visit, open; like/unlike for old pages only).
  */
 export interface GuestLinkView { personKey: string; url: string; expiresAt: string; revokedAt: string; mutedAt: string }
 
@@ -239,9 +239,18 @@ export class JournalGuestService {
    * `parentKey` and `emoji`; the server finds the footprint and refuses a parent whose switch is off. `footprintKey` only
    * for the old `like`/`unlike`/footprint `comment`.
    */
-  public act(journalKey: string, code: string, action: 'comment' | 'deleteComment' | 'react' | 'unreact' | 'like' | 'unlike' | 'settings' | 'mute' | 'unmute',
+  public act(journalKey: string, code: string, action: 'comment' | 'deleteComment' | 'react' | 'unreact' | 'like' | 'unlike' | 'settings' | 'mute' | 'unmute' | 'leave',
     extra: { footprintKey?: string; parentKey?: string; emoji?: string; commentKey?: string; text?: string; channel?: GuestChannel } = {}): Promise<void> {
     return this.call<unknown>('journalGuest', { journalKey, code, action, ...extra }).then(() => undefined);
+  }
+
+  /**
+   * A guest invites another person, who gets a link of their own by email. Refused with `resource-exhausted` (`invite-limit`)
+   * after too many in a day and with `failed-precondition` for somebody whose access has ended: only an author lets them in.
+   */
+  public async inviteByGuest(journalKey: string, code: string, person: { email: string; firstName: string; lastName: string }): Promise<void> {
+    const { email, firstName, lastName } = person;
+    await this.call<unknown>('journalGuest', { journalKey, code, action: 'invite', email, firstName, lastName });
   }
 
   /**

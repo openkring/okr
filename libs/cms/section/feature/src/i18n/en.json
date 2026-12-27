@@ -1125,8 +1125,8 @@
     "subtitle": "Choose an icon and its appearance",
     "size": {
       "label": "Size",
-      "placeholder": "20",
-      "helper": "Size of the icon in pixels. If none is given, 20 is used."
+      "placeholder": "40",
+      "helper": "Size of the icon in pixels. If none is given, 40 is used."
     },
     "slot": {
       "label": "Slot",

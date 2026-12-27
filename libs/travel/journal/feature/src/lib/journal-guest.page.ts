@@ -1,7 +1,7 @@
 import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
-import { IonContent, IonHeader, IonIcon, IonSpinner, ModalController, ToastController } from '@ionic/angular';
+import { AlertController, IonContent, IonHeader, IonIcon, IonSpinner, ModalController, ToastController } from '@ionic/angular';
 
 import { COMMENT_LIST_I18N_KEYS, CommentListI18n } from '@okr/comment-util';
 import { ENV } from '@okr/shared-config';
@@ -11,7 +11,8 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { IMAGE_STYLE_SHAPE, ImageConfig, MapConfig, SectionFeedback, SectionModel } from '@okr/shared-models';
 import { googleAttributionOf, ImgDirective, MapView, RouteMap, RouteOverlay, RoutePin, showImageSlider } from '@okr/shared-ui';
-import { FlyoverMarker, FlyoverMode, FlyoverPlan, JournalCommentItem, JournalFlyover, JournalFooter, openJournalIceberg } from '@okr/travel-journal-ui';
+import { FlyoverMarker, FlyoverMode, FlyoverPlan, JournalCommentItem, JournalFlyover, JournalFooter, JournalGuestName, JournalGuestNameModal, openJournalIceberg } from '@okr/travel-journal-ui';
+import { confirm } from '@okr/shared-util-angular';
 import { fill, registerBundledIcons, sunTimesLine } from '@okr/shared-util-core';
 import { GuestChangesView, GuestCommentView, GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestPageView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
 import {
@@ -28,13 +29,12 @@ import {
   sectionImages, toggledReaction,
 } from './journal-feedback';
 import { JOURNAL_ICONS } from './journal-icons';
-import { guestBrowserId, JournalGuestNoticeChoice } from './journal-guest-browser';
+import { guestBrowserId } from './journal-guest-browser';
 import { JournalGuestAlbum } from './journal-guest-album';
 import { JournalGuestAlbumButton } from './journal-guest-album-button';
 import { JournalGuestBadge } from './journal-guest-badge';
 import { JournalGuestContent } from './journal-guest-content';
 import { JournalGuestHistory } from './journal-guest-history';
-import { JournalGuestNotice } from './journal-guest-notice';
 import { JournalGuestPages } from './journal-guest-pages';
 import { openJournalGuestSettings } from './journal-guest-settings.modal';
 import { openJournalMap3d } from './journal-map3d-open';
@@ -97,7 +97,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
  */
 @Component({
   selector: 'okr-journal-guest-page',
-  imports: [IonHeader, IonContent, IonIcon, IonSpinner, ImgDirective, NgTemplateOutlet, RouteMap, JournalFeedback, JournalFooter, JournalGuestAlbum, JournalGuestAlbumButton, JournalGuestBadge, JournalGuestContent, JournalGuestNotice, JournalGuestPages, JournalSection, JournalFlyover, SvgIconPipe],
+  imports: [IonHeader, IonContent, IonIcon, IonSpinner, ImgDirective, NgTemplateOutlet, RouteMap, JournalFeedback, JournalFooter, JournalGuestAlbum, JournalGuestAlbumButton, JournalGuestBadge, JournalGuestContent, JournalGuestPages, JournalSection, JournalFlyover, SvgIconPipe],
   styles: [`
     :host {
       --site-font: var(--okr-site-font, var(--ion-font-family));
@@ -260,14 +260,14 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
         <div class="center"><ion-spinner /><p>{{ i18n.guest_loading() }}</p></div>
       } @else if (page()) {
         @if (pageView(); as pageView) {
-          <okr-journal-guest-content [page]="pageView" [links]="pageLinks()" [style.padding-bottom.px]="noticeRoom()" />
+          <okr-journal-guest-content [page]="pageView" [links]="pageLinks()" />
         } @else {
           <div class="center"><ion-spinner /></div>
         }
       } @else if (albumOpen()) {
-        <okr-journal-guest-album [photos]="photos()" [style.padding-bottom.px]="noticeRoom()" />
+        <okr-journal-guest-album [photos]="photos()" />
       } @else if (selected(); as fp) {
-        <div class="story" [style.padding-bottom.px]="noticeRoom()">
+        <div class="story">
           @if (!hasHero()) {
             <div class="facts">{{ facts(fp) }}</div>
           }
@@ -409,14 +409,8 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
             @if (view()?.pages; as pages) {
               @if (pages.length > 0) { <okr-journal-guest-pages [title]="i18n.guest_more_title()" [pages]="pages" (opened)="openPage($event)" /> }
             }
-            <!-- the room belongs inside the scrolled list: padding of .wrap would count towards its grid row and shrink the map -->
-            <p class="hello" [style.padding-bottom.px]="noticeRoom()">{{ i18n.guest_visit_notice() }}</p>
           </div>
       </ng-template>
-      @if (notice.open() && view() && !error() && i18n.guest_visit_notice()) {
-        <okr-journal-guest-notice slot="fixed" [text]="i18n.guest_visit_notice()" [closeLabel]="i18n.guest_visit_notice_ok()"
-          [overMap]="overview() && !!timeline() && shownLayout() !== 'top'" (closed)="notice.close()" />
-      }
     </ion-content>
   `,
 })
@@ -427,6 +421,7 @@ export class JournalGuestPage {
   private readonly router = inject(Router);
   private readonly toastController = inject(ToastController);
   private readonly modalController = inject(ModalController);
+  private readonly alertController = inject(AlertController);
   private readonly googleTiles = inject(GoogleTiles);
   private readonly i18nService = inject(I18nService);
   private readonly destroyRef = inject(DestroyRef);
@@ -448,16 +443,13 @@ export class JournalGuestPage {
   /** `?show=album`: all photos of the journey. `?page=` wins, and without photos the overview is shown. */
   public readonly show = input<string>();
 
-  protected readonly notice = new JournalGuestNoticeChoice(guestStorage());
   private readonly visits = new GuestVisitCycle<GuestJournalView>({
     load: () => this.fetchView(), shown: () => this.view(), show: (view) => this.showView(view), disturbs: (view) => this.disturbs(view),
     send: (action, footprintKey, marks) => this.report(action, footprintKey, marks),
   });
-  /** Room to scroll the end of the page out from under the notice; a binding, the styles are at the build's size limit. */
-  protected readonly noticeRoom = computed(() => (this.notice.open() ? 260 : null));
   private device?: { deviceId: string; os: string; browser: string };
-  /** The notice is drawn, maybe in a tab nobody looks at yet. */
-  private noticeShown = false;
+  /** The journal is drawn, maybe in a tab nobody looks at yet. */
+  private journalShown = false;
 
   // the base-layer switch: online options only (no downloads), the choice lasts while the page is open
   private readonly google = signal<GoogleTemplates>({});
@@ -826,14 +818,14 @@ export class JournalGuestPage {
     this.watchGoogle();
   }
 
-  /** The first visit once the journal and the text of the notice are on a visible screen, then every opened footprint. */
+  /** The first visit once the journal is on a visible screen, then every opened footprint. */
   private reportVisits(): void {
     const first = effect(() => {
-      if (!this.view() || !this.i18n.guest_visit_notice()) return;
+      if (!this.view()) return;
       first.destroy();
       afterNextRender(() => {
-        this.noticeShown = true;
-        if (document.visibilityState === 'visible') this.visits.begin(true); // in a background tab nobody has seen the notice yet
+        this.journalShown = true;
+        if (document.visibilityState === 'visible') this.visits.begin(true); // in a background tab nobody has seen the journal yet
       }, { injector: this.injector });
     });
     effect(() => {
@@ -887,7 +879,7 @@ export class JournalGuestPage {
     const visible = (): void => {
       if (document.visibilityState !== 'visible') return;
       this.googleSessions.refresh(true);
-      if (this.noticeShown) this.visits.resume();
+      if (this.journalShown) this.visits.resume();
     };
     window.addEventListener('online', online);
     window.addEventListener('offline', offline);
@@ -936,7 +928,6 @@ export class JournalGuestPage {
 
   private showView(view: GuestJournalView): void {
     this.readLayout(view.me.personKey);
-    this.notice.guest(view.me.personKey);
     this.keepPlace(this.scroller);
     this.view.set(view);
     this.error.set('');
@@ -1182,7 +1173,40 @@ export class JournalGuestPage {
 
   protected async settings(): Promise<void> {
     const me = this.view()?.me;
-    if (me) await openJournalGuestSettings(this.modalController, me.channel === 'email' && !me.muted, (on) => this.setNotify(on));
+    if (!me) return;
+    await openJournalGuestSettings(this.modalController, {
+      notify: me.channel === 'email' && !me.muted, save: (on) => this.setNotify(on), invite: () => this.invite(), leave: () => this.leave(),
+    });
+  }
+
+  /** The guest names another person, who gets a link of their own by email. The link itself never comes back to this guest. */
+  private async invite(): Promise<void> {
+    const modal = await this.modalController.create({ component: JournalGuestNameModal, componentProps: { title: this.i18n.guest_invite() } });
+    await modal.present();
+    const { data, role } = await modal.onWillDismiss<JournalGuestName>();
+    if (role !== 'confirm' || !data) return;
+    try {
+      await this.guestService.inviteByGuest(this.journalKey(), this.code(), data);
+      await this.toast(fill(this.i18n.guest_invite_sent(), { name: data.firstName }));
+    } catch (error) {
+      const { code, message } = guestErrorOf(error);
+      await this.toast(message === 'invite-limit' ? this.i18n.guest_invite_limit()
+        : code === 'failed-precondition' ? this.i18n.guest_invite_refused() : this.i18n.error_generic());
+    }
+  }
+
+  /** Ends the guest's own access after a question; the authors can let them in again. Whether the guest has left. */
+  private async leave(): Promise<boolean> {
+    if (!(await confirm(this.alertController, this.i18n.guest_leave_confirm(), this.i18n.guest_leave(), this.i18n.cancel(), true))) return false;
+    try {
+      await this.guestService.act(this.journalKey(), this.code(), 'leave');
+    } catch {
+      await this.toast(this.i18n.error_generic());
+      return false;
+    }
+    this.view.set(undefined);
+    this.error.set(this.i18n.guest_left());
+    return true;
   }
 
   /** Off mutes this journal only; on also brings back the email channel when the guest had none. */
