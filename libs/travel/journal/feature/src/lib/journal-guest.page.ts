@@ -1,7 +1,7 @@
 import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ActionSheetController, IonContent, IonHeader, IonIcon, IonSpinner, ModalController, ToastController } from '@ionic/angular';
+import { IonContent, IonHeader, IonIcon, IonSpinner, ModalController, ToastController } from '@ionic/angular';
 
 import { COMMENT_LIST_I18N_KEYS, CommentListI18n } from '@okr/comment-util';
 import { ENV } from '@okr/shared-config';
@@ -36,6 +36,7 @@ import { JournalGuestContent } from './journal-guest-content';
 import { JournalGuestHistory } from './journal-guest-history';
 import { JournalGuestNotice } from './journal-guest-notice';
 import { JournalGuestPages } from './journal-guest-pages';
+import { openJournalGuestSettings } from './journal-guest-settings.modal';
 import { openJournalMap3d } from './journal-map3d-open';
 import { GoogleTemplates, JournalGoogleSessions } from './journal-google-sessions';
 import { JournalSection, JournalSectionMap, JournalSectionMapI18n, JournalSectionTrack } from './journal-section';
@@ -424,7 +425,6 @@ export class JournalGuestPage {
   private readonly appStore = inject(AppStore);
   private readonly route$ = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly actionSheetController = inject(ActionSheetController);
   private readonly toastController = inject(ToastController);
   private readonly modalController = inject(ModalController);
   private readonly googleTiles = inject(GoogleTiles);
@@ -1182,20 +1182,17 @@ export class JournalGuestPage {
 
   protected async settings(): Promise<void> {
     const me = this.view()?.me;
-    if (!me) return;
-    const mark = (on: boolean) => (on ? '✓ ' : '');
-    const sheet = await this.actionSheetController.create({
-      header: this.i18n.guest_settings_title(),
-      subHeader: this.i18n.guest_visit_notice(),
-      buttons: [
-        { text: mark(me.channel === 'email') + this.i18n.guest_channel_email(), handler: () => void this.act('settings', { channel: 'email' }) },
-        me.muted
-          ? { text: this.i18n.guest_unmute(), handler: () => void this.act('unmute').then(() => this.toast(this.i18n.guest_unmuted())) }
-          : { text: this.i18n.guest_mute(), handler: () => void this.act('mute').then(() => this.toast(this.i18n.guest_muted())) },
-        { text: this.i18n.cancel(), role: 'cancel' },
-      ],
-    });
-    await sheet.present();
+    if (me) await openJournalGuestSettings(this.modalController, me.channel === 'email' && !me.muted, (on) => this.setNotify(on));
+  }
+
+  /** Off mutes this journal only; on also brings back the email channel when the guest had none. */
+  private async setNotify(on: boolean): Promise<boolean> {
+    const me = this.view()?.me;
+    const saved = on
+      ? (me?.channel === 'email' || await this.act('settings', { channel: 'email' })) && await this.act('unmute')
+      : await this.act('mute');
+    if (saved) await this.toast(on ? this.i18n.guest_unmuted() : this.i18n.guest_muted());
+    return saved;
   }
 
   private async act(action: Parameters<JournalGuestService['act']>[2], extra: Parameters<JournalGuestService['act']>[3] = {}): Promise<boolean> {
