@@ -56,6 +56,8 @@ describe('url.util', () => {
         .toBe('https://www.openstreetmap.org/export/embed.html');
       expect(getSafeEmbedUrl('https://hlkf.panomax.com/hanseatic-inspiration?shipMap=1&cu=de-DE'))
         .toBe('https://hlkf.panomax.com/hanseatic-inspiration?shipMap=1&cu=de-DE');
+      expect(getSafeEmbedUrl('https://experience.arcgis.com/experience/c87cf5f7f5ed42649e14dc11747050fe'))
+        .toBe('https://experience.arcgis.com/experience/c87cf5f7f5ed42649e14dc11747050fe');
     });
 
     it('preserves query parameters', () => {

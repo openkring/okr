@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { ArticleBlock, IMAGE_STYLE_SHAPE } from '@okr/shared-models';
+import { ArticleBlock, IMAGE_STYLE_SHAPE, ImageActionType } from '@okr/shared-models';
 
-import { ArticleBlockView, ArticlePreviewDevice, BlockViewCache, ColumnsBlockView, articleBlockViews, articleColumnsForm, articleHeaderPlace, columnsTemplate, drawnBlockImages, previewViewport, undrawnBlockTypes } from './article-block-view.util';
+import { ArticleBlockView, ArticlePreviewDevice, BlockViewCache, ColumnsBlockView, articleBlockViews, articleColumnsForm, articleHeaderPlace, columnsTemplate, drawnBlockImages, previewViewport, sliderImages, undrawnBlockTypes } from './article-block-view.util';
 
 const img = (url: string) => ({ url, label: url, type: 0, actionUrl: '', altText: '', overlay: '' });
 const cta = { label: 'Mehr', url: '/public/welcome' };
@@ -431,5 +431,19 @@ describe('previewDevice', () => {
   ])('%s', (device, form, viewport) => {
     expect(articleColumnsForm(device)).toBe(form);
     expect(previewViewport(device)).toEqual(viewport);
+  });
+});
+
+describe('sliderImages', () => {
+  const slider = { imageStyle: { action: ImageActionType.OpenSlider } };
+
+  it('collects the single images in reading order, also those in columns', () => {
+    const blocks = [image('a', slider), columns([{ size: 6, blocks: [image('b', slider)] }, { size: 6, blocks: [text(), image('c', slider)] }]), image('d', slider)];
+    expect(sliderImages(views(...blocks)).map((i) => i.url)).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('leaves out images with another action, and galleries', () => {
+    const blocks = [image('a', slider), image('b', { imageStyle: { action: ImageActionType.Zoom } }), gallery(['c', 'd'])];
+    expect(sliderImages(views(...blocks)).map((i) => i.url)).toEqual(['a']);
   });
 });

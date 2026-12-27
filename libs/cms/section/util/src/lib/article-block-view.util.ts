@@ -1,5 +1,5 @@
 import {
-  ARTICLE_BLOCK_TYPES, BEFORE_AFTER_ORIENTATIONS, IMAGE_STYLE_SHAPE, blockImages, type BeforeAfterOrientation, type ArticleBlock, type ArticleSlideshow, type BlockAlign, type CalloutTone, type ImageConfig,
+  ARTICLE_BLOCK_TYPES, BEFORE_AFTER_ORIENTATIONS, IMAGE_STYLE_SHAPE, ImageActionType, blockImages, type BeforeAfterOrientation, type ArticleBlock, type ArticleSlideshow, type BlockAlign, type CalloutTone, type ImageConfig,
   type ImageLayoutId, type ImageStyle, type SectionCta, type SpaceSize,
 } from '@okr/shared-models';
 import { resolveImageStyle, stripHtml } from '@okr/shared-util-core';
@@ -285,6 +285,16 @@ export function previewViewport(device: ArticlePreviewDevice): { width: number; 
 /** The images that the blocks draw, in reading order, without their layout (the fallback of a free article; never the cover). */
 export function drawnBlockImages(blocks: ArticleBlock[] | undefined): ImageConfig[] {
   return blockImages(blocksOf(blocks) as unknown as ArticleBlock[]).map(drawnImage).filter((image) => image !== undefined);
+}
+
+/**
+ * The images a reader pages through in the full-screen slider: every single image of the article, also in columns, whose click
+ * opens the slider. Galleries page through their own images; an image with another action (zoom, link) stays on its own.
+ */
+export function sliderImages(views: ArticleBlockView[]): ImageConfig[] {
+  return views
+    .flatMap((view): ArticleBlockView[] => view.type === 'columns' ? view.columns.flatMap((column) => column.blocks) : [view])
+    .flatMap((view) => view.type === 'image' && view.imageStyle.action === ImageActionType.OpenSlider ? [view.image] : []);
 }
 
 /** The types that are left out because this app does not know them, or not inside a column (for a warning in development). */

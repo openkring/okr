@@ -199,6 +199,8 @@ export const AOC_STATUS_SERVICES: readonly StatusService[] = [
   linkOnly('protomaps', 'Protomaps', '', ['journal']),
   // Embedded webcam and route map of the ship (bkg Schiffscockpit). No status page: status.panomax.com is a catch-all of the webcam app (checked 2026-12-27).
   linkOnly('panomax', 'Panomax (Webcam)', '', ['journal']),
+  // Embedded map of the visited sites in Antarctica (bkg Landungsstellen). Status page checked 2026-12-27.
+  linkOnly('arcgis', 'ArcGIS Online (Esri)', 'https://status.arcgis.com', ['journal']),
 ];
 
 type IsEnabled = (block: string) => boolean;
