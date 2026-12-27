@@ -202,6 +202,9 @@ export async function getCallerTenants(uid: string): Promise<string[]> {
 /** `sourceRef` of a run on a contract file: `contract-document.<docKey>` (spec 1.246). */
 export const CONTRACT_RUN_PREFIX = 'contract-document.';
 
+/** `sourceRef` of a run that the approval workflow started. */
+const APPROVAL_RUN_PREFIX = 'approval.';
+
 export function isContractRun(record: { sourceRef?: string }): boolean {
   return (record.sourceRef ?? '').startsWith(CONTRACT_RUN_PREFIX);
 }
@@ -213,17 +216,20 @@ export function isContractRun(record: { sourceRef?: string }): boolean {
  * Owner-based access also covers legacy records whose tenantId was never set.
  *
  * A contract run is stricter: it needs a treasurer or admin of the record's tenant,
- * also from its owner, who may no longer have the role.
+ * also from its owner, who may no longer have the role. A run of the approval workflow
+ * needs a content manager of the tenant, as in firestore.rules (`esignList`).
  */
 export async function assertEsignAccess(
   uid: string,
   record: { ownerUserId?: string; tenantId?: string; sourceRef?: string },
 ): Promise<void> {
-  if (isContractRun(record)) {
+  const isApprovalRun = (record.sourceRef ?? '').startsWith(APPROVAL_RUN_PREFIX);
+  if (isContractRun(record) || isApprovalRun) {
     const user = (await getFirestore().collection('users').doc(uid).get()).data();
     const tenantIds = Array.isArray(user?.['tenants']) ? (user['tenants'] as string[]) : [];
     const roles = (user?.['roles'] ?? {}) as Record<string, boolean>;
-    if (record.tenantId && tenantIds.includes(record.tenantId) && canWriteContracts({ tenantIds, roles, personKey: '' })) return;
+    const hasRole = isApprovalRun ? ['contentAdmin', 'privileged', 'admin'].some((role) => roles[role] === true) : canWriteContracts({ tenantIds, roles, personKey: '' });
+    if (record.tenantId && tenantIds.includes(record.tenantId) && hasRole) return;
   } else {
     if (record.ownerUserId && record.ownerUserId === uid) return;
     if (record.tenantId && (await getCallerTenants(uid)).includes(record.tenantId)) return;

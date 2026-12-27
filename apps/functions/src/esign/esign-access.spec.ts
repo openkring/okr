@@ -4,6 +4,12 @@ import { FakeFirestore } from '../security/testing/firestore-fake';
 
 const dbRef = vi.hoisted(() => ({ current: undefined as unknown }));
 const mail = vi.hoisted(() => ({ send: vi.fn() }));
+/** nothing leaves this test */
+const http = vi.hoisted(() => ({ asked: [] as string[] }));
+vi.mock('axios', async (importOriginal) => {
+  const refuse = async (url: string) => { http.asked.push(url); throw new Error('no network in this test'); };
+  return { ...(await importOriginal<typeof import('axios')>()), default: { get: refuse, post: refuse, put: refuse, delete: refuse, isAxiosError: () => false } };
+});
 vi.mock('firebase-admin/firestore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('firebase-admin/firestore')>()),
   getFirestore: () => dbRef.current,
@@ -17,6 +23,8 @@ import { assertEsignAccess, assertStoragePathAccess, isContractRun } from './sha
 import { approveSignedMeeting } from './esign-archive-signed';
 import { esignSendByEmail } from './esign-send-by-email';
 import { esignDelete } from './esign-delete';
+import { esignGetDocumentDetails } from './esign-get-document-details';
+import { esignResendInvitation } from './esign-resend-invitation';
 
 type Handler = (req: unknown) => Promise<unknown>;
 const call = (callable: unknown, uid: string, data: unknown): Promise<unknown> =>
@@ -30,6 +38,7 @@ const sendByEmail = (uid: string): Promise<unknown> => (esignSendByEmail as unkn
 beforeEach(() => {
   const db = new FakeFirestore();
   dbRef.current = db;
+  http.asked = [];
   mail.send.mockReset().mockResolvedValue(undefined);
   db.seed('users/member', { tenants: ['scs'] });
   db.seed('users/privileged', { tenants: ['scs'], roles: { privileged: true } });
@@ -79,7 +88,20 @@ describe('contract runs', () => {
   });
 
   it('leave other runs to the members of the tenant', async () => {
-    await expect(assertEsignAccess('member', { tenantId: 'scs', sourceRef: 'meeting.m1' })).resolves.toBeUndefined();
+    for (const sourceRef of ['meeting.m1', 'document.d1', '', undefined]) {
+      await expect(assertEsignAccess('member', { tenantId: 'scs', sourceRef }), sourceRef).resolves.toBeUndefined();
+      await expect(assertEsignAccess('owner', { tenantId: 'other', ownerUserId: 'owner', sourceRef }), sourceRef).resolves.toBeUndefined();
+    }
+  });
+
+  it.each([
+    ['the details', esignGetDocumentDetails, { esignId: 'c1' }],
+    ['another invitation', esignResendInvitation, { esignId: 'c1', signeeId: 's1' }],
+  ])('give %s to nobody without the role', async (_what, callable, data) => {
+    for (const uid of ['member', 'privileged', 'formerTreasurerOwner', 'treasurerOtherTenant']) {
+      await expect(call(callable, uid, data), uid).rejects.toMatchObject({ code: 'permission-denied' });
+    }
+    expect(http.asked).toEqual([]);
   });
 
   it('are never mailed or deleted', async () => {
@@ -88,6 +110,32 @@ describe('contract runs', () => {
     await expect(call(esignDelete, 'admin', { esignId: 'c1' })).rejects.toMatchObject({ code: 'failed-precondition' });
     expect(mail.send).not.toHaveBeenCalled();
     expect((await (dbRef.current as FakeFirestore).collection(EsignCollection).doc('c1').get()).exists).toBe(true);
+  });
+});
+
+describe('runs of the approval workflow', () => {
+  const run = { tenantId: 'scs', ownerUserId: 'member', sourceRef: 'approval.a1', documentName: 'Antrag', deepsignDocumentId: 'd3', documentStatus: 'signed' };
+  const callables: [string, unknown, Record<string, unknown>][] = [
+    ['details', esignGetDocumentDetails, {}], ['another invitation', esignResendInvitation, { signeeId: 's1' }],
+    ['a mail', esignSendByEmail, { recipients: ['anna@example.com'], includeSignedPdf: false }], ['a deletion', esignDelete, {}],
+  ];
+  beforeEach(() => {
+    const db = dbRef.current as FakeFirestore;
+    db.seed('users/contentAdmin', { tenants: ['scs'], roles: { contentAdmin: true } });
+    db.seed('users/treasurer', { tenants: ['scs'], roles: { treasurer: true } });
+    db.seed('users/contentAdminOtherTenant', { tenants: ['p13'], roles: { contentAdmin: true } });
+    db.seed(`${EsignCollection}/a1`, run);
+  });
+  it.each(callables)('%s: refused without the role, also to the owner', async (_what, callable, data) => {
+    for (const uid of ['member', 'treasurer', 'contentAdminOtherTenant', 'stranger', 'nobody']) {
+      await expect(call(callable, uid, { esignId: 'a1', ...data }), uid).rejects.toMatchObject({ code: 'permission-denied' });
+    }
+    expect([http.asked, mail.send.mock.calls]).toEqual([[], []]);
+    expect((dbRef.current as FakeFirestore).dump(`${EsignCollection}/a1`)).toEqual(run);
+  });
+  it.each(['contentAdmin', 'privileged', 'admin'])('are open to a %s of the tenant', async (uid) => {
+    await expect(assertEsignAccess(uid, run)).resolves.toBeUndefined();
+    await expect(call(esignSendByEmail, uid, { esignId: 'a1', recipients: ['anna@example.com'], includeSignedPdf: false })).resolves.toEqual({ success: true });
   });
 });
 
