@@ -27,6 +27,10 @@ vi.mock('@sentry/angular', () => ({
   flush: (timeout?: number) => flush(timeout),
 }));
 
+type FirebaseLog = { type: string; message: string };
+let firebaseLog: (log: FirebaseLog) => void;
+vi.mock('firebase/app', () => ({ onLog: (callback: typeof firebaseLog) => { firebaseLog = callback; } }));
+
 /** The real SCS-4P event: the b815 assertion carrying the underlying fault in its CONTEXT. */
 const B815 =
   'FIRESTORE (12.16.0) INTERNAL ASSERTION FAILED: Unexpected state (ID: b815) CONTEXT: ' +
@@ -133,6 +137,16 @@ describe('recoverFromFirestoreQueueFailure', () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it('ends a failure on every start after two reloads (KRING-Q)', async () => {
+    requestMemory.mockImplementation(() => cacheMode.mockReturnValue('memory-fallback'));
+    for (const recovered of [true, true, false, false]) {
+      await loadPage();
+      expect(recoverFromFirestoreQueueFailure(new Error(B815))).toBe(recovered);
+    }
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
+    expect(requestMemory).toHaveBeenCalledOnce();
+  });
+
   it('treats a failure after the repeat window as a new incident', async () => {
     sessionStorage.setItem(FIRESTORE_QUEUE_RELOAD_KEY, String(Date.now() - 11 * 60_000));
     expect(recoverFromFirestoreQueueFailure(new Error(B815))).toBe(true);
@@ -158,5 +172,33 @@ describe('registerFirestoreQueueRecovery', () => {
     // SCS-4P's events all carry mechanism auto.browser.global_handlers.onerror.
     window.dispatchEvent(new ErrorEvent('error', { error: new Error(B815), message: B815 }));
     await vi.waitFor(() => expect(reload).toHaveBeenCalled());
+  });
+
+  const CURSOR = "UnknownError: Attempt to iterate a cursor that doesn't exist";
+  const QUEUE_LOG = { type: '@firebase/firestore', message: `Firestore (12.16.0): INTERNAL UNHANDLED ERROR:  ${CURSOR}` };
+
+  it('recovers when the SDK logs the queue failure, without waiting for the assertion (KRING-W)', async () => {
+    captureMessage.mockClear();
+    registerFirestoreQueueRecovery();
+    firebaseLog(QUEUE_LOG);
+    expect(isFirestoreQueueRecoveryInFlight()).toBe(true);
+    expect(captureMessage.mock.calls[0][1].extra.assertion).toContain(CURSOR);
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+  });
+
+  it('ignores the raw IndexedDB rejection, which may be the Matrix store\'s, and other Firebase logs', () => {
+    registerFirestoreQueueRecovery();
+    window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: new DOMException(CURSOR, 'UnknownError') }));
+    firebaseLog({ ...QUEUE_LOG, type: '@firebase/auth' });
+    firebaseLog({ ...QUEUE_LOG, message: 'Firestore (12.16.0): Could not reach Cloud Firestore backend.' });
+    expect(isFirestoreQueueRecoveryInFlight()).toBe(false);
+  });
+
+  it('leaves a queue that fails while the page is leaving alone', () => {
+    registerFirestoreQueueRecovery();
+    window.dispatchEvent(new Event('pagehide'));
+    firebaseLog(QUEUE_LOG);
+    window.dispatchEvent(new Event('pageshow'));
+    expect(isFirestoreQueueRecoveryInFlight()).toBe(false);
   });
 });

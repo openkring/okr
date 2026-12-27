@@ -169,7 +169,7 @@ export function beforeSend(event: ErrorEvent, _hint: EventHint): ErrorEvent | nu
   // A failed Firestore AsyncQueue throws its b815 assertion once per watch-stream message
   // until the tab is reloaded — dozens of identical events per incident (SCS-4P). The
   // failure is reported ONCE, explicitly and with the underlying fault attached, by
-  // recoverFromFirestoreQueueFailure; drop the flood that follows it. When the loop guard
+  // the recovery (firestore-queue-recovery.ts); drop the raw fault and the flood that follow it. When the loop guard
   // suppresses the reload (reloading did not help) the flag stays false and events go through.
   // The explicit report itself is tagged and must pass: the flag is already set when Sentry
   // runs beforeSend on it, so without the exemption the recovery silenced its own report.

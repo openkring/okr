@@ -350,10 +350,9 @@ export class FirestoreService {
       console.debug(`FirestoreService.${context}: listener closed by sign-out.`);
       return;
     }
-    // A failed AsyncQueue (the b815 assertion) reaches every open listener's error callback a few
-    // milliseconds BEFORE the global handler of registerFirestoreQueueRecovery() (@okr/shared-util-angular)
-    // reports it once and reloads — so each listener filed its own `unknown` ticket of the same dead
-    // queue (KRING-S/T/V, 20 ms ahead of the KRING-Q recovery report). Leave it to that handler.
+    // A failed AsyncQueue (the b815 assertion) reaches every open listener's error callback, and each
+    // filed its own `unknown` ticket of the same dead queue (KRING-S/T/V). Leave it to
+    // registerFirestoreQueueRecovery() (@okr/shared-util-angular), which reports it once and reloads.
     if (FirestoreService.isQueueFailure(err)) {
       console.debug(`FirestoreService.${context}: listener stopped by a failed Firestore queue.`);
       return;

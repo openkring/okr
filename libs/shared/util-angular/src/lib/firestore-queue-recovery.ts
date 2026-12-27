@@ -1,5 +1,7 @@
 import { firestoreCacheMode, requestFirestoreMemoryCache } from '@okr/shared-config';
 import { captureMessage, flush } from '@sentry/angular';
+import { onLog } from 'firebase/app';
+import { isPageLeaving } from './chunk-load-error-handler';
 
 /**
  * Recovery from a permanently failed Firestore AsyncQueue (SCS-4P).
@@ -29,9 +31,7 @@ import { captureMessage, flush } from '@sentry/angular';
  * - Multi-tab manager: "Cannot read properties of undefined (reading 'query')" (SCS-N8,
  *   @firebase/firestore 4.16.0). Same handover, other path: when a tab becomes primary,
  *   `syncEngineApplyPrimaryState` → `synchronizeViewAndComputeSnapshot` dereferences a
- *   `queryView` that this tab's sync engine never registered. It surfaces as an unhandled
- *   rejection of its own, then as the b815 flood that triggers this recovery — so expect
- *   one such event per recovery, in the same trace as the "auto-reloading" report.
+ *   `queryView` that this tab's sync engine never registered.
  * - WebKit IndexedDB: "Attempt to open a cursor in database without an in-progress
  *   transaction" (KRING-Q / KRING-P, @firebase/firestore 12.16.0, native iOS app in
  *   WKWebView, iOS 18.7). Seen ~20 s after the app resumed from a 40-minute background
@@ -41,13 +41,24 @@ import { captureMessage, flush } from '@sentry/angular';
  * - WebKit IndexedDB, persistently: "Attempt to iterate a cursor that doesn't exist" (KRING-W, native
  *   iOS app on /tracker). Every start failed again within 10–20 s, so the reload alone looped the app
  *   once a minute for over an hour. A second failure inside REPEAT_WINDOW_MS therefore restarts on
- *   the memory cache, which does not touch IndexedDB.
+ *   the memory cache, which does not touch IndexedDB. "Attempt to delete range from database without
+ *   an in-progress transaction" (KRING-1G) is the same fault on another call.
  *
  * All are SDK-internal and neither tab manager is safe, so recovery — not configuration —
- * is what actually protects the user. Matching the assertion itself covers whatever the
- * next underlying fault turns out to be.
+ * is what actually protects the user. Matching the queue's own signals rather than the fault
+ * covers whatever the next underlying fault turns out to be.
  */
 const FIRESTORE_QUEUE_FAILED_RE = /FIRESTORE \([\d.]+\) INTERNAL ASSERTION FAILED/i;
+
+/**
+ * What the SDK logs at the moment the queue fails, from the one `catch` that sets the queue's
+ * `failure`. The b815 assertion only follows with the NEXT enqueue, which on an idle page took 44 s
+ * (KRING-Q). In between there is just the raw rejection, e.g. WebKit's "UnknownError: Attempt to
+ * iterate a cursor that doesn't exist" (KRING-W), which says nothing about whose IndexedDB failed:
+ * the Matrix chat store can reject with the same text. So match this log line, never the raw error.
+ * firestore-queue-log.spec.ts checks it against the installed SDK.
+ */
+const FIRESTORE_QUEUE_FAILED_LOG = 'INTERNAL UNHANDLED ERROR';
 
 /**
  * Tag on the recovery's own report. `beforeSend` drops everything while a recovery is in flight
@@ -108,7 +119,11 @@ export function isFirestoreQueueRecoveryInFlight(): boolean {
  * that case stays reportable rather than looping the page.
  */
 export function recoverFromFirestoreQueueFailure(error: unknown): boolean {
-  if (!isFirestoreQueueFailure(error)) return false;
+  return isFirestoreQueueFailure(error) && recover(messageOf(error));
+}
+
+/** @param failure  the SDK's own description of the failure, for the report */
+function recover(failure: string): boolean {
   if (typeof window === 'undefined') return false;
   // The dying page keeps asserting; those must not count as a failure of the NEXT start.
   if (recoveryInFlight) return false;
@@ -129,9 +144,8 @@ export function recoverFromFirestoreQueueFailure(error: unknown): boolean {
   } catch { return false; }
 
   recoveryInFlight = true;
-  // The assertion message embeds the underlying fault in its CONTEXT payload — that is the
-  // only place the real cause (e.g. the isCorePipeline TypeError) is ever visible, so keep
-  // the message verbatim rather than summarising it.
+  // Both the SDK's log line and the assertion (in its CONTEXT payload) embed the underlying fault,
+  // and the raw event is dropped from here on, so keep the message verbatim rather than summarising it.
   captureMessage('Firestore AsyncQueue failed — auto-reloading', {
     level: 'error',
     tags: {
@@ -139,7 +153,7 @@ export function recoverFromFirestoreQueueFailure(error: unknown): boolean {
       firestoreCache: cache ?? 'unknown',
       firestoreMemoryFallback: String(toMemory),
     },
-    extra: { assertion: messageOf(error).slice(0, 2000), url: window.location?.href },
+    extra: { assertion: failure.slice(0, 2000), url: window.location?.href },
   });
   // The reload tears the page down; without a flush the report never leaves the client.
   void flush(FLUSH_TIMEOUT_MS).catch(() => false).then(() => window.location.reload());
@@ -155,11 +169,22 @@ export function recoverFromFirestoreQueueFailure(error: unknown): boolean {
  * `unhandledrejection` is covered too because the same `fail()` is reached from async SDK
  * paths, and which of the two fires depends on where in the queue the enqueue happened.
  *
+ * The SDK's log line comes first, before either event, and normally starts the recovery; the events
+ * remain as the fallback. `onLog` reaches only loggers that already exist: Firestore's does, because
+ * @okr/shared-config imports `firebase/firestore` statically. It also holds ONE callback — a second
+ * `onLog` call anywhere would replace this one.
+ *
  * Call this BEFORE Sentry.init so these listeners run before Sentry's own global handlers
  * and the in-flight flag is already set when `beforeSend` reads it.
  */
 export function registerFirestoreQueueRecovery(): void {
   if (typeof window === 'undefined') return;
+  onLog(({ type, message }) => {
+    if (type !== '@firebase/firestore' || !message.includes(FIRESTORE_QUEUE_FAILED_LOG)) return;
+    // Firestore's own shutdown on `pagehide` can fail too; a reload would fight that navigation.
+    // Should the page stay after all, the next assertion still recovers it.
+    if (!isPageLeaving()) recover(message);
+  }, { level: 'error' });
   window.addEventListener('error', (event) => {
     // `event.error` is absent for cross-origin script errors; fall back to the message.
     recoverFromFirestoreQueueFailure(event.error ?? event.message);
