@@ -49,6 +49,10 @@ describe('AOC_STATUS_SERVICES', () => {
     expect(service('gdrive')).toMatchObject({ statusUrl: 'https://www.google.com/appsstatus/dashboard/', featureBlocks: ['externalDocs'] });
   });
 
+  it('gives the Google Calendar row the Workspace status page and the calendarsync block (1.244)', () => {
+    expect(service('gcalendar')).toMatchObject({ source: 'none', statusUrl: 'https://www.google.com/appsstatus/dashboard/', featureBlocks: ['calendarsync'] });
+  });
+
   it('gives the internal Pingen row a verified status page, three parts and the mailing block (1.150)', () => {
     expect(service('pingen')).toMatchObject({ source: 'internal', statusUrl: 'https://status.pingen.com', featureBlocks: ['subject'] });
     expect(service('pingen').parts.map(p => p.label)).toEqual(['Guthaben', 'Letzter Webhook', 'Webhook-Selbsttest']);

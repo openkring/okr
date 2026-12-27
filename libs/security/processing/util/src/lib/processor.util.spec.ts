@@ -74,6 +74,15 @@ describe('PROCESSOR_CATALOGUE', () => {
     expect(INTEGRATION_KEYS).toContain('gdrive');
   });
 
+  it('records Google Calendar for the calendar sync, active only with the calendarsync block, with no DPA (1.244)', () => {
+    const gcalendar = PROCESSOR_CATALOGUE.find((p) => p.key === 'gcalendar');
+    expect(gcalendar).toMatchObject({ country: 'IE', role: 'jointController', dpaUrl: '' });
+    expect(activeProcessors(config({ enabledFeatures: ['calendarsync'] })).map((p) => p.key)).toContain('gcalendar');
+    expect(activeProcessors(config({ enabledFeatures: [] })).map((p) => p.key)).not.toContain('gcalendar');
+    // a beta block: a config without `enabledFeatures` does not run it
+    expect(activeProcessors(config()).map((p) => p.key)).not.toContain('gcalendar');
+  });
+
   it('records swisstopo as the federal address register, active with the subject block, with no invented DPA link', () => {
     const swisstopo = PROCESSOR_CATALOGUE.find((p) => p.key === 'swisstopo');
     expect(swisstopo).toMatchObject({ legalEntity: expect.stringContaining('Bundesamt für Landestopografie swisstopo'), country: 'CH', transferMechanism: 'domestic', dpaUrl: '' });

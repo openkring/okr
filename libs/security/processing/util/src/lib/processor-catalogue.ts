@@ -819,6 +819,42 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     memberNoticeDe:
       'Wenn du dein Google-Konto verbunden hast, speichert der Verein die E-Mail-Adresse deines Kontos und von dir gewählte Dokumente (Titel, Dateikennung) sowie PDF-Kopien davon. Mit «Trennen» löschen wir den gespeicherten Zugriff und bitten Google, ihn zu widerrufen; bereits abgelegte PDF-Kopien bleiben als Dokumente im Ordner.',
   },
+  {
+    key: 'gcalendar',
+    name: 'Google Kalender (Kalender synchronisieren)',
+    legalEntity: 'Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, IE',
+    // Das Mitglied verbindet sein eigenes, meist privates Google-Konto: Für dessen Inhalte gilt Googles eigene
+    // Datenschutzerklärung, nicht ein Auftragsverarbeitungsvertrag mit uns. Das Modell kennt keine Rolle
+    // «eigenständig Verantwortlicher»; `jointController` ist die nächste, wie bei swisstopo.
+    role: 'jointController',
+    category: 'externalParty',
+    country: 'IE',
+    transferMechanism: 'adequacyDecision',
+    purposes: [
+      'Ein Mitglied lässt seine Vereinstermine in einen von der App angelegten Kalender in seinem eigenen Google-Konto schreiben (nur in Richtung Google)',
+    ],
+    // Je Termin: Titel, Zeit, Ort, Beschreibung, Namen der Organisierenden, die 10 neuesten Kommentare mit Namen (auch
+    // anderer Mitglieder), Link in die App. Keine Teilnehmerliste. Von Google kommt die E-Mail-Adresse des Kontos.
+    dataClasses: ['identity', 'communication', 'content'],
+    retentionText:
+      'Termine der letzten 3 und nächsten 12 Monate, solange verbunden; «Trennen» löscht den angelegten Kalender. Wird der Zugriff bei Google entzogen, bleibt der Kalender im Konto des Mitglieds, bis es ihn dort löscht',
+    securityMeasures: [
+      'TLS-verschlüsselte Übertragung',
+      'Zugriffstoken mit AES-256-GCM unter einem eigenen Schlüssel verschlüsselt, nur serverseitig lesbar, nie im Client',
+      'Zugriff nur auf Kalender, die die App selbst angelegt hat (calendar.app.created), nicht auf die übrigen Kalender',
+      'Mitglieder verbinden und trennen nur ihre eigene Verbindung',
+      'Hinweis: Bei privaten Google-Konten gilt keine EU-Datenregion; Daten können auch in den USA bearbeitet werden',
+    ],
+    // Kein Auftragsverarbeitungsvertrag für private Google-Konten. Bewusst leer.
+    dpaUrl: '',
+    privacyUrl: 'https://policies.google.com/privacy',
+    contact: 'legal-notices@google.com',
+    // Der Block ist `beta` und ohne Eintrag in `enabledFeatures` aus: kein Rückfall auf «an» wie `byFeatureBlock`.
+    enabledWhen: (config) => config?.enabledFeatures?.includes('calendarsync') === true,
+    cloudFunctions: ['calendar/google-sync/*', 'nightlyMaintenance', 'halfHourlyJobs'],
+    memberNoticeDe:
+      'Wenn du «Kalender synchronisieren» benutzt hast, stehen deine Vereinstermine samt Kommentaren in einem eigenen Kalender in deinem Google-Konto. Beim Löschen trennen wir die Verbindung und versuchen, diesen Kalender zu löschen. Hattest du den Zugriff schon bei Google entzogen, lösche den Kalender dort selbst.',
+  },
 ] as const;
 
 /**
