@@ -90,11 +90,12 @@ interface OfflineMenuRow {
         </ion-list>
         <ion-note class="ion-padding" style="display:block;">{{ i18n.offline_pages_hint() }}</ion-note>
       }
-      @if(rows().length === 0) {
-        <okr-empty-list [message]="i18n.offline_page_empty()" />
-      } @else {
-        <ion-list lines="inset">
-          <ion-list-header><ion-label>{{ i18n.offline_folders_title() }}</ion-label></ion-list-header>
+      <!-- the heading stays without folders: the empty text must not read as if the saved pages above were missing -->
+      <ion-list lines="inset">
+        <ion-list-header><ion-label>{{ i18n.offline_folders_title() }}</ion-label></ion-list-header>
+        @if(rows().length === 0) {
+          <okr-empty-list [message]="i18n.offline_page_empty()" />
+        } @else {
           @for(row of rows(); track row.key) {
             <ion-item>
               <ion-label>
@@ -110,8 +111,8 @@ interface OfflineMenuRow {
               </ion-button>
             </ion-item>
           }
-        </ion-list>
-      }
+        }
+      </ion-list>
       @if(hasSaved()) {
         <ion-list lines="none">
           <ion-item>

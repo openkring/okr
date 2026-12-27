@@ -419,11 +419,11 @@
       "remove": "Quitar",
       "removeAll": "Quitar todo",
       "mobileData": "Descargar también con datos móviles",
-      "empty": "Todavía no has guardado ninguna carpeta sin conexión.",
+      "empty": "Todavía no has guardado ninguna carpeta de documentos sin conexión.",
       "hint": "Las copias sin conexión se actualizan en cuanto el dispositivo vuelve a tener conexión. Hasta entonces, ves la última versión guardada."
     },
     "folders": {
-      "title": "Carpetas"
+      "title": "Carpetas de documentos"
     },
     "pages": {
       "title": "Páginas",

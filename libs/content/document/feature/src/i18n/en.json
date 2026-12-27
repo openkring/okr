@@ -419,11 +419,11 @@
       "remove": "Remove",
       "removeAll": "Remove all",
       "mobileData": "Also download over mobile data",
-      "empty": "You have not saved any folder offline yet.",
+      "empty": "You have not saved any document folder offline yet.",
       "hint": "Offline copies are updated at the next online sync. Until then, you see the latest saved version."
     },
     "folders": {
-      "title": "Folders"
+      "title": "Document folders"
     },
     "pages": {
       "title": "Pages",

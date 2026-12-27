@@ -419,11 +419,11 @@
       "remove": "Supprimer",
       "removeAll": "Tout supprimer",
       "mobileData": "Télécharger aussi via les données mobiles",
-      "empty": "Tu n’as pas encore enregistré de dossier hors ligne.",
+      "empty": "Tu n’as pas encore enregistré de dossier de documents hors ligne.",
       "hint": "Les copies hors ligne sont mises à jour dès que l’appareil est de nouveau en ligne. D’ici là, tu vois la dernière version enregistrée."
     },
     "folders": {
-      "title": "Dossiers"
+      "title": "Dossiers de documents"
     },
     "pages": {
       "title": "Pages",

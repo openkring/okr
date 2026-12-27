@@ -419,11 +419,11 @@
       "remove": "Rimuovi",
       "removeAll": "Rimuovi tutto",
       "mobileData": "Scarica anche con i dati mobili",
-      "empty": "Non hai ancora salvato nessuna cartella offline.",
+      "empty": "Non hai ancora salvato nessuna cartella di documenti offline.",
       "hint": "Le copie offline vengono aggiornate appena il dispositivo torna online. Fino ad allora vedi l’ultima versione salvata."
     },
     "folders": {
-      "title": "Cartelle"
+      "title": "Cartelle di documenti"
     },
     "pages": {
       "title": "Pagine",

@@ -419,11 +419,11 @@
       "remove": "Entfernen",
       "removeAll": "Alle entfernen",
       "mobileData": "Auch über Mobilfunk laden",
-      "empty": "Du hast noch keinen Ordner offline gespeichert.",
+      "empty": "Du hast noch keinen Dokumentenordner offline gespeichert.",
       "hint": "Offline-Kopien werden beim nächsten Online-Abgleich aktualisiert. Bis dahin siehst du den letzten Stand."
     },
     "folders": {
-      "title": "Ordner"
+      "title": "Dokumentenordner"
     },
     "pages": {
       "title": "Seiten",
