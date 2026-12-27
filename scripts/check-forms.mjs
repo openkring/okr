@@ -158,6 +158,7 @@ for (const path of [...files('*.form.ts'), ...files('*-edit.modal.ts')]) {
 const MODAL_ALLOWLIST = {
   'libs/web-extract/feature/src/lib/web-extract-review.modal.ts': 'wizard step: review data found on a website',
   'libs/social/news-center/ui/src/lib/news-settings.modal.ts': 'list manager, saves per tap — no edit form',
+  'libs/travel/journal/feature/src/lib/journal-guest-settings.modal.ts': 'settings: the email switch applies on tap, plus notice and app version (spec 1.243)',
   'libs/travel/journal/feature/src/lib/journal-photo-sync.modal.ts': 'settings: photo mode applies on tap, plus sync status (spec 1.126 §3)',
   'libs/shared/ui/src/lib/date-time-select.modal.ts': 'picker: date (+ optional time), confirmed by OK',
   'libs/shared/ui/src/lib/date-picker.modal.ts': 'picker: ion-datetime calendar',
