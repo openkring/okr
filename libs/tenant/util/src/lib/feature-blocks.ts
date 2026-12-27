@@ -552,7 +552,7 @@ const aoc: FeatureBlock = {
       // `aoc-chat` LEFT the catalogue with spec 1.101 phase 4: Chat-Wartung is `chat-maintenance` in `contextMenuChat`.
       // `aoc-auth` and `aoc-account` LEFT the catalogue with spec 1.101 phase 4: both are «Benutzer & Zugänge» (`user-all`).
       // `aoc-allocation` (spec 1.47) LEFT the catalogue with spec 1.101 §6: tenant allocation is an
-      // operator-only tool. Its route lives in apps/bka-app (`/operator/allocation`) and its menu
+      // operator-only tool. Its route is in `OPERATOR_ROUTES` (`/operator/allocation`) and its menu
       // row is a bka-only doc written by scripts/restrict-allocation-to-bka.mjs.
       // `aoc-srv` moved to Mitglieder › Wartung as `membership-srv` (spec 1.101 phase 3).
       // Purely presentational, mirrored verbatim off the live doc (`z950dr1fob9b4eydqogq`:
