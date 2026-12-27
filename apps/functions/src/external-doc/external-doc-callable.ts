@@ -190,7 +190,8 @@ export async function connectStart(caller: Caller, data: Data, deps: CallableDep
 
 /**
  * Activates the grant the OAuth callback parked, for the signed-in user who started the flow only. A grant of
- * someone else (a forwarded consent link) is revoked at Google and dropped; every grant code works once.
+ * someone else (a forwarded consent link) is dropped, and revoked at Google unless the account is in
+ * use; every grant code works once.
  */
 export async function connectFinish(caller: Caller, data: Data, deps: CallableDeps): Promise<{ connectionKey: string }> {
   const code = data['grant'];
@@ -201,7 +202,7 @@ export async function connectFinish(caller: Caller, data: Data, deps: CallableDe
   if (grant.uid !== caller.uid || grant.tenantId !== caller.tenantId) {
     logger.warn(`${CF_NAME}: grant of another user refused`, { uid: caller.uid, connectionKey: grant.connectionKey });
     try {
-      await deps.revokeToken(openToken(grant.sealed, deps.secrets().tokenKey, grant.connectionKey));
+      await revokeUnlessShared(openToken(grant.sealed, deps.secrets().tokenKey, grant.connectionKey), grant.email, '', deps);
     } catch (err) {
       logger.warn(`${CF_NAME}: foreign grant not revoked`, { connectionKey: grant.connectionKey, error: errName(err) });
     }

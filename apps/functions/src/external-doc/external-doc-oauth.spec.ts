@@ -19,7 +19,7 @@ const ORIGIN = 'https://app.seeclub.org';
 const stateOf = (patch: Partial<OAuthState> = {}) =>
   signState({ uid: 'uid1', tenantId: 'scs', returnOrigin: ORIGIN, exp: NOW + 60_000, nonce: 'n', ...patch }, SIGNING_KEY);
 
-function setup(opts: { scopes?: string[]; exchangeFails?: boolean; user?: { tenants: string[]; personKey: string } } = {}) {
+function setup(opts: { scopes?: string[]; exchangeFails?: boolean; sharedGrant?: boolean; user?: { tenants: string[]; personKey: string } } = {}) {
   const saved: { id: string; grant: PendingGrantDoc }[] = [];
   const revoked: string[] = [];
   const exchangeCode = vi.fn(async () => {
@@ -32,6 +32,7 @@ function setup(opts: { scopes?: string[]; exchangeFails?: boolean; user?: { tena
     redirectUri: () => 'https://europe-west6-demo.cloudfunctions.net/externalDocOauth',
     exchangeCode,
     revokeToken: async (t) => { revoked.push(t); },
+    otherGrantInUse: async () => opts.sharedGrant ?? false,
     readUser: async (uid) => (uid === 'uid1' ? (opts.user ?? { tenants: ['scs'], personKey: 'person1' }) : undefined),
     newGrantCode: () => 'G'.repeat(43),
     savePendingGrant: async (id, grant) => { saved.push({ id, grant }); },
@@ -95,6 +96,12 @@ describe('handleOAuthCallback', () => {
     const s = setup({ user: { tenants: ['other'], personKey: 'person1' } });
     expect(await handleOAuthCallback({ state: stateOf(), code: 'c' }, s.deps)).toEqual(failed);
     expect(s.exchangeCode).not.toHaveBeenCalled();
+  });
+
+  it('a grant without Drive access is not revoked when the account is in use elsewhere', async () => {
+    const s = setup({ scopes: ['openid'], sharedGrant: true });
+    expect(await handleOAuthCallback({ state: stateOf(), code: 'the-code' }, s.deps)).toEqual(failed);
+    expect(s.revoked).toEqual([]);
   });
 
   it('a grant without Drive access is revoked and returns connected=0', async () => {

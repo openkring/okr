@@ -10,6 +10,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { onRequest } from 'firebase-functions/v2/https';
 import { ProviderTokenCollection } from '@okr/shared-models';
+import { otherGrantInUse, revokeUnlessShared } from '../calendar/google-sync/grant-use';
 import * as gdrive from './gdrive-client';
 import { realImportDeps, type CallerUser, type ExtDocSecrets } from './import-snapshot';
 import { newGrantCode, PENDING_GRANT_TTL_MS, pendingGrantId, type PendingGrantDoc } from './pending-grant';
@@ -42,6 +43,7 @@ export interface OAuthDeps {
   redirectUri(): string;
   exchangeCode(code: string, redirectUri: string, clientId: string, clientSecret: string): ReturnType<typeof gdrive.exchangeCode>;
   revokeToken(token: string): Promise<void>;
+  otherGrantInUse(email: string, ownPath: string): Promise<boolean>;
   readUser(uid: string): Promise<CallerUser | undefined>;
   newGrantCode(): string;
   savePendingGrant(id: string, grant: PendingGrantDoc): Promise<void>;
@@ -78,7 +80,8 @@ export async function handleOAuthCallback(query: Record<string, string>, deps: O
     const grant = await deps.exchangeCode(code, deps.redirectUri(), secrets.clientId, secrets.clientSecret);
     if (!grant.scopes.includes(DRIVE_FILE_SCOPE)) {
       // the user unticked Drive access on Google's consent screen: the grant is useless, give it back
-      await deps.revokeToken(grant.refreshToken).catch(() => undefined);
+      // unless a connection or calendar sync of the same account would be cut off with it
+      await revokeUnlessShared(grant.refreshToken, grant.email, '', deps);
       logger.info('externalDocOauth: Drive access not granted', { uid: state.uid });
       return back();
     }
@@ -110,6 +113,7 @@ export const realOAuthDeps: OAuthDeps = {
   redirectUri: () => oauthRedirectUri(),
   exchangeCode: (code, redirectUri, clientId, clientSecret) => gdrive.exchangeCode(code, redirectUri, clientId, clientSecret),
   revokeToken: (token) => gdrive.revokeToken(token),
+  otherGrantInUse,
   readUser: (uid) => realImportDeps.readUser(uid),
   newGrantCode,
   savePendingGrant: async (id, grant) => { await getFirestore().collection(ProviderTokenCollection).doc(id).set(grant); },

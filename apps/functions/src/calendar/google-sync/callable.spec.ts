@@ -9,6 +9,7 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
 }));
 vi.mock('firebase-functions/v2', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
+import { TokenRevokedError } from '../../external-doc/gdrive-client';
 import { pendingGrantId, takePendingGrant } from '../../external-doc/pending-grant';
 import { verifyState } from '../../external-doc/signing';
 import { openToken, sealToken } from '../../external-doc/token-crypto';
@@ -188,6 +189,29 @@ describe('connectFinish', () => {
     expect(syncDoc()).toMatchObject({ accountEmail: 'anna@example.com' });
   });
 
+  it('refuses when the feature block is off, and keeps the grant', async () => {
+    db.seed('app-config/t1', { enabledFeatures: ['calevent'] });
+    grant();
+    await expect(connectFinish(caller, { grant: CODE }, deps)).rejects.toMatchObject({ code: 'permission-denied', message: CALSYNC_ERROR.notAllowed });
+    expect(db.dump(`provider-tokens/${GRANT}`)).toBeDefined();
+    expect(syncDoc()).toBeUndefined();
+  });
+
+  it('leaves the grant usable while the sync is busy', async () => {
+    grant();
+    vi.useFakeTimers();
+    try {
+      db.seed(`_calendarSyncState/${SYNC}`, { lockOwner: 'other', lockedUntil: Date.now() + 120_000 });
+      const result = expect(connectFinish(caller, { grant: CODE }, deps)).rejects.toMatchObject({ code: 'aborted', message: CALSYNC_ERROR.busy });
+      await vi.advanceTimersByTimeAsync(46_000);
+      await result;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(db.dump(`provider-tokens/${GRANT}`)).toBeDefined();
+    expect(syncDoc()).toBeUndefined();
+  });
+
   it('keeps the connection when the first run fails', async () => {
     grant();
     pushDeps.google.createCalendar = async () => { throw new Error('google calendar create failed: 500'); };
@@ -213,6 +237,24 @@ describe('syncNow', () => {
   });
 });
 
+describe('syncNow gates', () => {
+  it('refuses when the feature block is off', async () => {
+    connected();
+    db.seed('app-config/t1', { enabledFeatures: ['calevent'] });
+    deps.syncAll = vi.fn(async () => ({ written: 0, removed: 0 }));
+    await expect(syncNow(caller, {}, deps)).rejects.toMatchObject({ code: 'permission-denied', message: CALSYNC_ERROR.notAllowed });
+    expect(deps.syncAll).not.toHaveBeenCalled();
+    expect(await disconnect(caller, {}, deps)).toEqual({ ok: true });
+  });
+
+  it('answers reconnect when the run finds the access revoked', async () => {
+    connected();
+    pushDeps.google.refreshAccess = async () => { throw new TokenRevokedError(); };
+    await expect(syncNow(caller, {}, deps)).rejects.toMatchObject({ code: 'failed-precondition', message: CALSYNC_ERROR.reconnect });
+    expect(syncDoc()).toMatchObject({ state: 'revoked' });
+  });
+});
+
 describe('disconnectSync', () => {
   const gone = () => {
     expect(syncDoc()).toBeUndefined();
@@ -230,6 +272,25 @@ describe('disconnectSync', () => {
     await disconnectSync(SYNC, undefined, deps);
     gone();
     expect(revoked).toEqual(['old-refresh']);
+  });
+
+  it('throws SyncBusyError and deletes nothing while another run holds the sync', async () => {
+    connected();
+    vi.useFakeTimers();
+    try {
+      db.seed(`_calendarSyncState/${SYNC}`, { calendarId: 'old-cal', lockOwner: 'other', lockedUntil: Date.now() + 120_000 });
+      const result = expect(disconnectSync(SYNC, undefined, deps)).rejects.toBeInstanceOf(SyncBusyError);
+      await vi.advanceTimersByTimeAsync(46_000);
+      await result;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(syncDoc()).toBeDefined();
+    expect(tokenDoc()).toBeDefined();
+    expect(stateDoc()).toMatchObject({ calendarId: 'old-cal' });
+    expect(db.dump(`_calendarSyncState/${SYNC}/events/e1`)).toBeDefined();
+    expect(log).toEqual([]);
+    expect(revoked).toEqual([]);
   });
 
   it('removes the local data when Google fails', async () => {

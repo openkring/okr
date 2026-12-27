@@ -172,6 +172,14 @@ describe('connectFinish', () => {
     expect(s.savedConnections).toEqual([]);
   });
 
+  it('does not revoke a foreign grant of an account that is in use', async () => {
+    const s = withGrant({ uid: 'attacker' });
+    s.deps.otherGrantInUse = async () => true;
+    expect((await rejection(connectFinish(caller, { grant: CODE }, s.deps))).code).toBe('permission-denied');
+    expect(s.revoked).toEqual([]);
+    expect(s.pending.size).toBe(0);
+  });
+
   it('refuses a grant of another tenant', async () => {
     const s = withGrant({ tenantId: 'other' });
     expect((await rejection(connectFinish(caller, { grant: CODE }, s.deps))).code).toBe('permission-denied');

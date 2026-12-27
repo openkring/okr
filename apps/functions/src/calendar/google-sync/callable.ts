@@ -141,9 +141,15 @@ export async function disconnectSync(syncId: string, accountEmail?: string, deps
 
 type Data = Record<string, unknown>;
 
-export async function connectStart(caller: Caller, data: Data, deps: CalendarSyncDeps): Promise<{ url: string }> {
+/** The app config of a tenant that has the feature block; refuses every other one. */
+async function enabledConfig(caller: Caller, deps: CalendarSyncDeps): Promise<{ appDomain: string }> {
   const config = await deps.readAppConfig(caller.tenantId);
   if (!config.enabledFeatures.includes(FEATURE_BLOCK)) return refuse('permission-denied', CALSYNC_ERROR.notAllowed);
+  return config;
+}
+
+export async function connectStart(caller: Caller, data: Data, deps: CalendarSyncDeps): Promise<{ url: string }> {
+  const config = await enabledConfig(caller, deps);
   const allowed = allowedReturnOrigins(config.appDomain, caller.tenantId, deps.isEmulator());
   const origin = returnOrigin(typeof data['returnOrigin'] === 'string' ? data['returnOrigin'] : '', allowed);
   if (!origin) return refuse('invalid-argument', CALSYNC_ERROR.notAllowed);
@@ -185,6 +191,7 @@ async function replaceSync(syncId: string, grant: PendingGrantDoc, deps: Calenda
 export async function connectFinish(caller: Caller, data: Data, deps: CalendarSyncDeps): Promise<{ ok: true }> {
   const code = data['grant'];
   if (!isGrantCode(code)) return refuse('invalid-argument', CALSYNC_ERROR.invalid);
+  await enabledConfig(caller, deps);
   const syncId = syncIdOf(caller);
   try {
     // the grant is taken inside the lock: a busy sync leaves the code usable
@@ -211,14 +218,24 @@ export async function connectFinish(caller: Caller, data: Data, deps: CalendarSy
 }
 
 export async function syncNow(caller: Caller, _data: Data, deps: CalendarSyncDeps): Promise<{ written: number; removed: number }> {
+  await enabledConfig(caller, deps);
   const syncId = syncIdOf(caller);
-  const sync = await store.readSync(syncId);
-  if (!sync || sync.state === 'revoked') return refuse('failed-precondition', CALSYNC_ERROR.reconnect);
+  await liveSync(syncId);
+  let counts: { written: number; removed: number };
   try {
-    return await deps.syncAll(syncId);
+    counts = await deps.syncAll(syncId);
   } catch (err) {
     throw toHttpsError(err, syncId);
   }
+  // the run itself may have found the access taken back: it then ends without an error
+  await liveSync(syncId);
+  return counts;
+}
+
+/** Refuses with «reconnect» when there is no connection to run. */
+async function liveSync(syncId: string): Promise<void> {
+  const sync = await store.readSync(syncId);
+  if (!sync || sync.state === 'revoked') refuse('failed-precondition', CALSYNC_ERROR.reconnect);
 }
 
 export async function disconnect(caller: Caller, _data: Data, deps: CalendarSyncDeps): Promise<{ ok: true }> {
