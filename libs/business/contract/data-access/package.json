@@ -12,6 +12,7 @@
     "@okr/shared-data-access": "*",
     "@okr/shared-i18n": "*",
     "@okr/shared-models": "*",
+    "@okr/shared-util-angular": "*",
     "@okr/shared-util-core": "*",
     "@okr/business-contract-util": "*",
     "@angular/core": "*",

@@ -36,16 +36,6 @@ export const SERVER_OWNED_CONTRACT_FIELDS = ['documents', 'remindersSent'] as co
 export const CLEARABLE_CONTRACT_FIELDS = ['responsible', 'notice', 'value', 'loan', 'subscription'] as const;
 export type ClearableContractField = typeof CLEARABLE_CONTRACT_FIELDS[number];
 
-/**
- * The client update payload: the model minus the server-owned fields, so a stale modal copy never
- * overwrites files registered or reminders recorded meanwhile (updateDoc leaves absent fields alone).
- */
-export function toContractUpdatePayload(c: ContractModel): Omit<ContractModel, 'documents' | 'remindersSent'> {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { documents, remindersSent, ...rest } = c;
-  return rest;
-}
-
 /** The client create payload: a fresh contract starts with no files and no reminders sent. */
 export function toContractCreatePayload(c: ContractModel): ContractModel {
   return { ...c, documents: [], remindersSent: [] };
@@ -54,6 +44,36 @@ export function toContractCreatePayload(c: ContractModel): ContractModel {
 /** Clearable fields that are unset on the model and therefore must be deleted from the stored doc. */
 export function clearedContractFields(c: ContractModel): ClearableContractField[] {
   return CLEARABLE_CONTRACT_FIELDS.filter((f) => c[f] === undefined || c[f] === null);
+}
+
+const DERIVED_CONTRACT_FIELDS = ['partyPersonKeys', 'isStrictlyConfidential', 'nextDeadline', 'nextDeadlineKind', 'index'] as const;
+
+/**
+ * What the user changed since the contract was opened, for a partial update: everything else stays as it is stored now, for
+ * example an activation by a signature. The derived fields fit the contract as it is after the update.
+ * `cleared` names the optional fields that the user emptied; they must be deleted explicitly.
+ */
+export function contractChanges(
+  opened: ContractModel, edited: ContractModel, stored: ContractModel, today: string,
+): { fields: Partial<ContractModel>; cleared: ClearableContractField[] } {
+  const before = coalesceContract(opened) as unknown as Record<string, unknown>;
+  const after = edited as unknown as Record<string, unknown>;
+  const kept: readonly string[] = ['okey', ...SERVER_OWNED_CONTRACT_FIELDS, ...DERIVED_CONTRACT_FIELDS];
+  const changed = Object.keys({ ...before, ...after }).filter((field) => !kept.includes(field) && !isSameValue(before[field], after[field]));
+  const cleared = clearedContractFields(edited).filter((field) => changed.includes(field));
+  const changes = Object.fromEntries(changed.map((field) => [field, after[field]]));
+  const next = applyDerivedFields({ ...stored, ...changes }, today);
+  const derived = Object.fromEntries(DERIVED_CONTRACT_FIELDS.map((field) => [field, next[field]]));
+  const fields = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined && value !== null));
+  return { fields: { ...fields, ...derived }, cleared };
+}
+
+/** An empty entry and one that is missing are the same: old documents lack the newer fields. */
+function isSameValue(a: unknown, b: unknown): boolean {
+  if ((a ?? undefined) === (b ?? undefined)) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b || Array.isArray(a) !== Array.isArray(b)) return false;
+  const [left, right] = [a, b] as Record<string, unknown>[];
+  return Object.keys({ ...left, ...right }).every((key) => isSameValue(left[key], right[key]));
 }
 
 /** Contract types that carry loan terms (the form's Darlehen section). */

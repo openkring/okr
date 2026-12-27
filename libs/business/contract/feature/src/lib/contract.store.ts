@@ -5,7 +5,7 @@ import { patchState, signalStore, withComputed, withMethods, withProps, withStat
 import { of } from 'rxjs';
 
 import { isContractReader } from '@okr/auth-feature';
-import { ContractListResult, ContractService } from '@okr/business-contract-data-access';
+import { ContractDocumentService, ContractListResult, ContractService } from '@okr/business-contract-data-access';
 // Static on purpose: contract.page imports this ui lib statically anyway (no chunk to save), and
 // mixing static + dynamic imports of one lib breaks @nx/enforce-module-boundaries. The modals
 // take callbacks instead of injecting ContractStore, so the SCS-12 store↔modal cycle cannot occur.
@@ -55,6 +55,7 @@ export const ContractStore = signalStore(
     modalController: inject(ModalController),
     alertService: inject(AlertService),
     contractService: inject(ContractService),
+    documentService: inject(ContractDocumentService),
     modelSelectService: inject(ModelSelectService),
     i18nService: inject(I18nService),
   })),
@@ -145,7 +146,7 @@ export const ContractStore = signalStore(
       if (role !== 'confirm' || !data || isReadOnly) return;
       const edited = data as ContractModel;
       if (!edited.okey) await store.contractService.create(edited, store.currentUser());
-      else await store.contractService.update(edited, store.currentUser());
+      else await store.contractService.update(edited, contract, store.currentUser());
       this.reload();
     },
 
@@ -159,13 +160,22 @@ export const ContractStore = signalStore(
       await modal.present();
       const { data, role } = await modal.onDidDismiss();
       if (role !== 'confirm' || !data) return;
-      await store.contractService.update({ ...contract, ...data }, store.currentUser());
+      await store.contractService.update({ ...contract, ...data }, contract, store.currentUser());
       this.reload();
     },
 
     /** Contracts are archived, never deleted (spec §3.4). */
     async archive(contract: ContractModel): Promise<void> {
       if (!store.canEdit()) return;
+      try {
+        // the list and the page do not know the state of a signature, or only an older one
+        if (await store.documentService.hasOpenSignature(contract.okey)) {
+          return await store.alertService.notify(store.i18n.sign_title(), store.i18n.archive_blocked());
+        }
+      } catch (error) {
+        console.error('ContractStore.archive: could not read the files of the contract', error);
+        return store.alertService.error(store.i18n.update_error());
+      }
       if (!(await store.alertService.confirm(store.i18n.archive_confirm(), true))) return;
       await store.contractService.archive(contract, store.currentUser());
       this.reload();

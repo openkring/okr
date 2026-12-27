@@ -1,11 +1,11 @@
 import { inject, Injectable } from '@angular/core';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 
-import { ChainDoc, collectChainDocs, findGeneratedChain } from '@okr/business-contract-util';
+import { ChainDoc, collectChainDocs, findGeneratedChain, hasOpenSignature } from '@okr/business-contract-util';
 import { activeFirebaseApp } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import {
-  ContractDocState, ContractDocumentCollection, ContractDocumentModel, ContractDocumentRef, ContractDocumentRole, ContractModel,
+  ContractCollection, ContractDocState, ContractDocumentCollection, ContractDocumentModel, ContractDocumentRef, ContractDocumentRole, ContractModel,
 } from '@okr/shared-models';
 
 export interface SignedContractDocument {
@@ -29,6 +29,12 @@ export class ContractDocumentService {
   public async readGeneratedChain(contract: ContractModel): Promise<ChainDoc[]> {
     const refs = contract.documents ?? [];
     return findGeneratedChain(refs, await collectChainDocs(refs, (docKey) => this.readChainDoc(docKey)));
+  }
+
+  /** Whether a file of the contract is out for signature or not filed yet. Asks the server, and rejects when it cannot be asked. */
+  public async hasOpenSignature(contractKey: string): Promise<boolean> {
+    const stored = await this.firestoreService.readObjectStrict<ContractModel>(`${ContractCollection}/${contractKey}`);
+    return hasOpenSignature((await collectChainDocs(stored?.documents ?? [], (docKey) => this.readChainDoc(docKey))).values());
   }
 
   /** Signed-PUT upload. The same `file.name` goes to both callables; the PUT sends `file.type` exactly as declared. */

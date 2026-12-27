@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { AVATAR_INFO_SHAPE, ContractModel } from '@okr/shared-models';
 import {
-  applyContractTypeChange, applyDerivedFields, coalesceContract, withoutForeignTerms, newSubscriptionTerms, clearedContractFields, derivePartyPersonKeys, formatLeadDays, getContractIndex, isLoanType, newContractModel, newLoanTerms,
-  parseLeadDays, sumLoans, toContractCreatePayload, toContractUpdatePayload, yearlyOrOncePrice, sortContracts,
+  applyContractTypeChange, contractChanges, applyDerivedFields, coalesceContract, withoutForeignTerms, newSubscriptionTerms, clearedContractFields, derivePartyPersonKeys, formatLeadDays, getContractIndex, isLoanType, newContractModel, newLoanTerms,
+  parseLeadDays, sumLoans, toContractCreatePayload, yearlyOrOncePrice, sortContracts,
 } from './contract.util';
 
 const av = (key: string, modelType: 'person' | 'org', name2 = 'X') => ({ ...AVATAR_INFO_SHAPE, key, modelType, name1: 'A', name2 });
@@ -15,6 +15,54 @@ describe('derivePartyPersonKeys', () => {
       { role: 'internal', avatar: av('o1', 'org') },
       { role: 'counterparty', avatar: av('', 'person') },
     ])).toEqual(['p1']);
+  });
+});
+
+describe('contractChanges', () => {
+  const opened = Object.assign(new ContractModel('t1'), {
+    okey: 'c1', name: 'Mandat', contractType: 'mandate', state: 'negotiating', notes: 'alt', startDate: '20270101', endDate: '20301231',
+    parties: [{ role: 'counterparty', avatar: av('p1', 'person') }], documents: [{ docKey: 'd1' }],
+  }) as ContractModel;
+  const activated = { ...opened, okey: '', state: 'active', signingDate: '20270105', documents: [{ docKey: 'd1_signed' }], nextDeadline: '20301231', nextDeadlineKind: 'end' } as ContractModel;
+
+  it('has only what the user changed, so that an activation meanwhile stays', () => {
+    const { fields, cleared } = contractChanges(opened, { ...opened, notes: 'neu' }, activated, '20270110');
+    for (const key of ['state', 'signingDate', 'documents', 'remindersSent', 'name', 'okey']) expect(fields, key).not.toHaveProperty(key);
+    expect(fields.notes).toBe('neu');
+    expect(cleared).toEqual([]);
+  });
+  it('fits the deadline to the contract that is stored now', () => {
+    const expected = applyDerivedFields({ ...activated, endDate: '20291231' }, '20270110');
+    expect(contractChanges(opened, { ...opened, endDate: '20291231' }, activated, '20270110').fields).toMatchObject({
+      endDate: '20291231', nextDeadline: expected.nextDeadline, nextDeadlineKind: expected.nextDeadlineKind,
+    });
+    expect(expected.nextDeadline).toBe('20291231');
+  });
+  it('takes parties that somebody else has added since', () => {
+    const stored = { ...activated, parties: [...opened.parties, { role: 'guarantor', avatar: av('p2', 'person') }] } as ContractModel;
+    const { fields } = contractChanges(opened, { ...opened, name: 'Neu' }, stored, '20270110');
+    expect(fields).toMatchObject({ name: 'Neu', partyPersonKeys: ['p1', 'p2'] });
+    expect(fields).not.toHaveProperty('parties');
+    expect(fields.index).toContain('n:Neu');
+  });
+  it('writes a notice and an archiving over any state', () => {
+    expect(contractChanges(opened, { ...opened, state: 'noticeGiven', noticeGivenDate: '20270109' } as ContractModel, activated, '20270110').fields)
+      .toMatchObject({ state: 'noticeGiven', noticeGivenDate: '20270109' });
+    const { fields } = contractChanges(opened, { ...opened, isArchived: true }, activated, '20270110');
+    expect(fields.isArchived).toBe(true);
+    expect(fields).not.toHaveProperty('state');
+  });
+  it('names a cleared field only when the user cleared it', () => {
+    const withValue = { ...opened, value: newLoanTerms().principal, responsible: undefined } as ContractModel;
+    const stored = { ...activated, value: withValue.value, responsible: av('p3', 'person') } as ContractModel;
+    const { fields, cleared } = contractChanges(withValue, { ...withValue, value: undefined }, stored, '20270110');
+    expect(cleared).toEqual(['value']);
+    expect(fields).not.toHaveProperty('value');
+  });
+  it('does not take the defaults of an old contract for a change', () => {
+    const old = { ...opened, billKeys: undefined, responsible: null } as unknown as ContractModel;
+    const { fields } = contractChanges(old, structuredClone({ ...coalesceContract(old), responsible: undefined }), old, '20270110');
+    expect(Object.keys(fields).sort()).toEqual(['index', 'isStrictlyConfidential', 'nextDeadline', 'nextDeadlineKind', 'partyPersonKeys']);
   });
 });
 
@@ -93,14 +141,6 @@ describe('sumLoans', () => {
 
 describe('client write payloads', () => {
   const ref = { docKey: 'd1', role: 'contract' as const, title: 'V', docState: 'signed' as const };
-  it('update never carries the server-owned documents / remindersSent', () => {
-    const c = Object.assign(new ContractModel('t1'), { okey: 'c1', name: 'N', documents: [ref], remindersSent: ['end:20300101:30'] });
-    const p = toContractUpdatePayload(c) as Record<string, unknown>;
-    expect('documents' in p).toBe(false);
-    expect('remindersSent' in p).toBe(false);
-    expect(p['name']).toBe('N');
-    expect(c.documents).toEqual([ref]);
-  });
   it('create starts with no files and no reminders, whatever the modal held', () => {
     const c = Object.assign(new ContractModel('t1'), { documents: [ref], remindersSent: ['x'] });
     const p = toContractCreatePayload(c);

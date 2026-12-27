@@ -6,9 +6,10 @@ import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
 import { ContractCollection, ContractModel, DbQuery, UserModel } from '@okr/shared-models';
+import { AlertService } from '@okr/shared-util-angular';
 import { getTodayStr } from '@okr/shared-util-core';
 
-import { applyDerivedFields, clearedContractFields, toContractCreatePayload, toContractUpdatePayload } from '@okr/business-contract-util';
+import { applyDerivedFields, contractChanges, toContractCreatePayload } from '@okr/business-contract-util';
 import { PFX } from './scope';
 
 /** A contract list plus whether its listener failed (denied, missing index) — `[]` alone cannot tell. */
@@ -34,6 +35,7 @@ function stickyFailure(pick: (items: ContractModel[]) => ContractModel[]) {
 export class ContractService {
   private readonly env = inject(ENV);
   private readonly firestoreService = inject(FirestoreService);
+  private readonly alertService = inject(AlertService);
   private readonly i18n = inject(I18nService).translateAll({
     create_conf: PFX + 'create.conf',
     create_error: PFX + 'create.error',
@@ -52,21 +54,23 @@ export class ContractService {
   }
 
   /**
-   * documents[] and remindersSent are server-owned (register callable, scanner) and never sent — a
-   * stale modal copy would wipe files registered meanwhile. updateModel drops undefined fields, so a
+   * Writes only what differs from `opened`, the copy the user started from: a signature can activate the contract
+   * meanwhile. Needs a connection, as the deadline is computed from the contract that is stored now. documents[] and
+   * remindersSent are server-owned (register callable, scanner) and never sent. updateModel drops undefined fields, so a
    * cleared optional field (responsible, notice, value, loan) is deleted in a second, merge-safe write.
    */
-  public async update(c: ContractModel, currentUser?: UserModel): Promise<string | undefined> {
-    const payload = toContractUpdatePayload(applyDerivedFields(c, getTodayStr()));
+  public async update(c: ContractModel, opened: ContractModel, currentUser?: UserModel): Promise<string | undefined> {
+    const stored = await this.readStored(c.okey);
+    if (!stored) return this.alertService.error(this.i18n.update_error());
+    const { fields, cleared } = contractChanges(opened, c, stored, getTodayStr());
     const key = await this.firestoreService.updateModel<ContractModel>(
       ContractCollection,
-      payload as ContractModel,
+      { ...fields, okey: c.okey, tenants: stored.tenants } as ContractModel,
       false,
       this.i18n.update_conf(),
       this.i18n.update_error(),
       currentUser
     );
-    const cleared = clearedContractFields(c);
     if (!key || cleared.length === 0) return key;
     // updateObject (not updateModel): the deleteField() sentinel must reach updateDoc un-cloned.
     const deletes = Object.fromEntries(cleared.map((f) => [f, deleteField()]));
@@ -75,7 +79,16 @@ export class ContractService {
 
   /** Archive only — contracts are never deleted (GeBüV, spec §3.4). */
   public async archive(c: ContractModel, currentUser?: UserModel): Promise<string | undefined> {
-    return await this.update({ ...c, isArchived: true }, currentUser);
+    return await this.update({ ...c, isArchived: true }, c, currentUser);
+  }
+
+  private async readStored(key: string): Promise<ContractModel | null> {
+    try {
+      return await this.firestoreService.readObjectStrict<ContractModel>(`${ContractCollection}/${key}`);
+    } catch (error) {
+      console.error('ContractService.readStored: could not read the contract', error);
+      return null;
+    }
   }
 
   /**
