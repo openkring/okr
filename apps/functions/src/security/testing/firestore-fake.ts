@@ -3,7 +3,7 @@
 //
 // Covers: collection/doc (nested subcollections), doc get/set(merge)/update/create/delete,
 // collection get (ordered by document id, like a real query without orderBy), where('==' | '<' |
-// '<=' | '>' | '>=' | 'in' | 'array-contains'; a dotted field path reads nested maps), orderBy(field, dir), startAfter(snapshot), limit, batch() (applied at
+// '<=' | '>' | '>=' | 'in' | 'array-contains' | 'array-contains-any'; a dotted field path reads nested maps), orderBy(field, dir), startAfter(snapshot), limit, batch() (applied at
 // commit, all or nothing per commit; the 500-write cap is enforced), getAll, and runTransaction
 // with OPTIMISTIC retry: every doc read in a transaction is versioned, and the commit fails and the
 // whole callback reruns when one of them changed in the meantime (a concurrent commit). The real
@@ -22,7 +22,7 @@
 import { randomBytes } from 'node:crypto';
 
 type Data = Record<string, unknown>;
-type Op = '==' | '<' | '<=' | '>' | '>=' | 'in' | 'array-contains';
+type Op = '==' | '<' | '<=' | '>' | '>=' | 'in' | 'array-contains' | 'array-contains-any';
 
 interface Stored { data: Data; version: number; updateTime: FakeUpdateTime }
 
@@ -60,13 +60,15 @@ function fieldOf(data: Data, field: string): unknown {
 
 function matches(value: unknown, op: Op, expected: unknown): boolean {
   switch (op) {
-    case '==': return value === expected;
+    // arrays compare by content, as on the server
+    case '==': return Array.isArray(expected) ? JSON.stringify(value) === JSON.stringify(expected) : value === expected;
     case '<': return value !== undefined && compare(value, expected) < 0;
     case '<=': return value !== undefined && compare(value, expected) <= 0;
     case '>': return value !== undefined && compare(value, expected) > 0;
     case '>=': return value !== undefined && compare(value, expected) >= 0;
     case 'in': return (expected as unknown[]).includes(value);
     case 'array-contains': return Array.isArray(value) && value.includes(expected);
+    case 'array-contains-any': return Array.isArray(value) && (expected as unknown[]).some((x) => value.includes(x));
   }
 }
 

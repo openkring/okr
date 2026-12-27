@@ -7,6 +7,7 @@ import { buildICS } from './index';
 import { computeWindow, filterMyFeed, isCalendarSubscribable, isEventVisibleTo, resolveListId, toPartstat } from './feed.util';
 import { isSyntheticLoginEmail } from '@okr/user-util';
 import { appBaseUrl } from '../alias/tenant-domains';
+import { loadMembershipCalendars } from './membership-calendars';
 import { hash16 } from '../security/counters';
 import { originOf, recordServerExport } from '../security/server-export';
 
@@ -112,32 +113,8 @@ export const calendarFeed = onRequest(
       // archiviert wurde.
       if (!user?.tenants?.includes(feed.tenantId)) { res.status(404).send('Not found'); return; }
 
-      // Mitgliedschaften → erlaubte Kalender. Wird bei JEDEM Abruf neu aufgelöst, damit ein
-      // Mitgliedschaftsentzug ohne Zutun wirkt (es gibt keinen zwischengespeicherten Satz).
-      // Personen sind tenant-übergreifend geteilt — Nachfilterung auf `tenants`, denn Firestore
-      // erlaubt kein zweites array-contains in derselben Query (vgl. public-calevents.ts).
-      const memberships = await db.collection('memberships')
-        .where('memberKey', '==', feed.personKey)
-        .where('memberModelType', '==', 'person')
-        .where('isArchived', '==', false)
-        .get();
-      const orgKeys = memberships.docs
-        .filter(d => {
-          const t = d.data()['tenants'];
-          return Array.isArray(t) && t.includes(feed.tenantId);
-        })
-        .map(d => {
-          const m = d.data() as { orgKey: string; orgModelType: string };
-          return `${m.orgModelType}.${m.orgKey}`;
-        });
-
-      const calendarsSnap = await db.collection('calendars')
-        .where('isArchived', '==', false)
-        .where('tenants', 'array-contains', feed.tenantId)
-        .get();
-      const calendars = calendarsSnap.docs
-        .map(d => ({ okey: d.id, ...(d.data() as { owner?: string; title?: string; name?: string; isPublic?: boolean; defaultIsOpen?: boolean }) }));
-      const allowedCalendarKeys = calendars.filter(c => orgKeys.includes(c.owner ?? '')).map(c => c.okey);
+      // Mitgliedschaften → erlaubte Kalender, bei JEDEM Abruf neu aufgelöst.
+      const { calendars, allowedCalendarKeys } = await loadMembershipCalendars(feed.tenantId, feed.personKey);
 
       const mode: 'my' | 'calendar' | 'event' =
         rawCalendar === 'my' ? 'my' : rawCalendar.startsWith('e:') ? 'event' : 'calendar';
