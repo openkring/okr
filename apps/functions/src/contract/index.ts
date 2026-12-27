@@ -4,6 +4,7 @@ import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { createHash } from 'crypto';
 
+import { signatureBlock } from '@okr/business-contract-util';
 import { ContractCollection, ContractDocumentCollection, ContractDocumentRef, ContractModel, SigningInfo } from '@okr/shared-models';
 import { getTodayStr } from '@okr/shared-util-core';
 
@@ -115,21 +116,34 @@ export const registerContractDocument = onSecureCall('registerContractDocument',
   const contractKey = String(d.contractKey ?? '');
   const docKey = String(d.docKey ?? '');
   const fileName = String(d.fileName ?? '');
-  const { ref: contractRef } = await loadWritableContract(viewer, contractKey, cf);
+  const { ref: contractRef, data: contractData } = await loadWritableContract(viewer, contractKey, cf);
   if (!DOC_ROLES.includes(d.role ?? '') || !DOC_STATES.includes(d.docState ?? '')) throw new HttpsError('invalid-argument', `${cf}: role/docState`);
   const path = filePath(viewer.tenantId, contractKey, docKey, fileName, cf);
+  const title = String(d.title ?? '').slice(0, 120) || fileName;
+  const newRef: ContractDocumentRef = {
+    docKey, role: d.role as ContractDocumentRef['role'], title, docState: d.docState as ContractDocumentRef['docState'],
+  };
   const db = getFirestore();
   const prior = String(d.priorVersionKey ?? '');
+  const docRef = db.collection(ContractDocumentCollection).doc(docKey);
   const priorRef = prior ? db.collection(ContractDocumentCollection).doc(prior) : undefined;
-  /** The version number of the new file. Also checked in the transaction: a signature may have been started meanwhile. */
+  // Both are also checked in the transaction: another request may have changed them meanwhile.
+  /** The stored entry when this file is already registered; its record is never written again. */
+  const registeredRef = (stored: DocData | undefined, contract: DocData): ContractDocumentRef | undefined => {
+    if (!stored) return undefined;
+    if (stored['contractKey'] !== contractKey) throw new HttpsError('not-found', `${cf}: document not found`);
+    return ((contract['documents'] as ContractDocumentRef[] | undefined) ?? []).find((ref) => ref.docKey === docKey) ?? newRef;
+  };
+  /** The version number of the new file. A signed scan that was uploaded by hand can be replaced. */
   const versionAfter = (priorData: DocData | undefined): string => {
     if (!prior) return '1';
     if (priorData?.['contractKey'] !== contractKey) throw new HttpsError('invalid-argument', `${cf}: prior version not in this contract`);
-    if ((priorData['signing'] as SigningInfo | undefined)?.state === 'running') {
-      throw new HttpsError('failed-precondition', `${cf}: the prior version is being signed`, { reason: 'signing' });
-    }
+    const reason = signatureBlock(priorData['signing'] as SigningInfo | undefined);
+    if (reason) throw new HttpsError('failed-precondition', `${cf}: the prior version takes no new version`, { reason });
     return nextVersionOf(priorData);
   };
+  const known = registeredRef((await docRef.get()).data(), contractData);
+  if (known) return { ref: known };
   versionAfter((await priorRef?.get())?.data());
   const file = privateBucket().file(path);
   const [exists] = await file.exists();
@@ -147,24 +161,23 @@ export const registerContractDocument = onSecureCall('registerContractDocument',
     file.createReadStream().on('data', (c) => h.update(c)).on('end', () => resolve(h.digest('hex'))).on('error', reject);
   });
   const today = getTodayStr();
-  const title = String(d.title ?? '').slice(0, 120) || fileName;
-  const newRef: ContractDocumentRef = {
-    docKey, role: d.role as ContractDocumentRef['role'], title, docState: d.docState as ContractDocumentRef['docState'],
-  };
-  await db.runTransaction(async (tx) => {
+  const ref = await db.runTransaction(async (tx) => {
     const fresh = (await tx.get(contractRef)).data();
-    const version = versionAfter(priorRef && (await tx.get(priorRef)).data());
     if (!fresh) throw new HttpsError('not-found', `${cf}: contract not found`);
+    const registered = registeredRef((await tx.get(docRef)).data(), fresh);
+    if (registered) return registered;
+    const version = versionAfter(priorRef && (await tx.get(priorRef)).data());
     // Access fields come from the strict-safe stamp of the contract as read INSIDE the transaction
     // (exactly as onContractWritten restamps them): a party removed or a confidentiality raised
     // since the pre-check read must not leak into the new file's access fields.
     const docData = buildContractDocument(
       { contractKey, title, path, mimeType, size, hash, authorKey: viewer.personKey, priorVersionKey: prior, version }, fresh, today);
-    tx.set(db.collection(ContractDocumentCollection).doc(docKey), docData);
+    tx.create(docRef, docData);
     tx.update(contractRef, { documents: upsertDocumentRef((fresh['documents'] as ContractDocumentRef[]) ?? [], newRef, prior) });
+    return newRef;
   });
   logger.info(`${cf}: registered ${docKey} on contract ${contractKey} (tenant ${viewer.tenantId})`);
-  return { ref: newRef };
+  return { ref };
 });
 
 /**

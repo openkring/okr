@@ -28,11 +28,12 @@ export function canReadContractData(v: ContractViewer, d: DocData | undefined): 
   return !!v.personKey && arr(d['partyPersonKeys']).includes(v.personKey);
 }
 
-export function contractDocumentPath(tenantId: string, contractKey: string, docKey: string, fileName: string): string {
+/** `attempt` keeps the files apart that are written for the same document. Read a stored path from `fullPath` only. */
+export function contractDocumentPath(tenantId: string, contractKey: string, docKey: string, fileName: string, attempt = ''): string {
   for (const k of [tenantId, contractKey, docKey]) if (!KEY_RE.test(k)) throw new Error(`invalid key: ${k}`);
   const m = /\.([A-Za-z0-9]{1,8})$/.exec(fileName ?? '');
   const ext = m ? m[1].toLowerCase() : 'bin';
-  return `tenant/${tenantId}/contracts/${contractKey}/${docKey}.${ext}`;
+  return `tenant/${tenantId}/contracts/${contractKey}/${docKey}${attempt && `-${attempt}`}.${ext}`;
 }
 
 /**

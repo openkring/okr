@@ -133,9 +133,13 @@ export function lastGenerated(chain: ChainDoc[]): ChainDoc | undefined {
 
 /** Why the newest file, listed in the contract as `ref`, takes no new version. */
 export function versionBlock(ref: ContractDocumentRef | undefined, head: ChainDoc | undefined): 'signed' | 'signing' | undefined {
-  const signing = head?.signing?.state;
-  if (ref?.docState === 'signed' || signing === 'signed' || signing === 'filed') return 'signed';
-  return signing === 'running' ? 'signing' : undefined;
+  return ref?.docState === 'signed' ? 'signed' : signatureBlock(head?.signing);
+}
+
+/** The same for a file with a DeepSign run alone; a file that was signed on paper has none. */
+export function signatureBlock(signing: SigningInfo | undefined): 'signed' | 'signing' | undefined {
+  if (signing?.state === 'signed' || signing?.state === 'filed') return 'signed';
+  return signing?.state === 'running' ? 'signing' : undefined;
 }
 
 export function defaultConfidentiality(type: ContractType): Confidentiality {

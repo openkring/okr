@@ -2,7 +2,7 @@ import { FieldPath, Filter, getFirestore } from 'firebase-admin/firestore';
 import type { DocumentSnapshot, QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { ADDRESS_REGISTER_TENANT } from '@okr/shared-constants';
 import { CallCollection, ContractModel, CourseFinanceSubcollection, CourseModel, ProspectFilesSubcollection, HouseholdCollection, MandateCollection, MemberFeeCollection, PROSPECT_PARENT_PREFIX, TripModel } from '@okr/shared-models';
-import type { AvatarInfo } from '@okr/shared-models';
+import type { AvatarInfo, GeneratedInfo } from '@okr/shared-models';
 import { getContractIndex } from '@okr/business-contract-util';
 import { getCourseIndex } from '@okr/calendar-course-util';
 import { getTripIndex } from '@okr/trip-util';
@@ -159,6 +159,43 @@ function nestedAvatarArrayHolds(doc: DocumentSnapshot, field: string, prop: stri
  */
 function avatarPaths(field: string): string[] {
   return ['key', 'name1', 'name2', 'label', 'type', 'subType'].map((p) => `${field}.${p}`);
+}
+
+/**
+ * The entries `<name>` of a map that name the subject: their key is in the entry `<name><suffix>`
+ * (the picked records in the answers of a form, `coach` + `coachKey`).
+ */
+export function namesOfKey(map: unknown, suffix: string, personKey: string): string[] {
+  if (!personKey || map === null || typeof map !== 'object') return [];
+  const entries = map as Record<string, unknown>;
+  return Object.keys(entries).filter((name) => typeof entries[name] === 'string' && entries[`${name}${suffix}`] === personKey);
+}
+
+/** What a generated contract file (spec 1.246) says about the subject; undefined = nothing. */
+function generatedAbout(generated: Partial<GeneratedInfo> | undefined, personKey: string): Partial<GeneratedInfo> | undefined {
+  if (!generated || !personKey) return undefined;
+  const isSubject = (avatar: AvatarInfo | undefined) => avatar?.key === personKey && (avatar.modelType ?? 'person') === 'person';
+  const { recipient, contact } = generated;
+  const signers = (generated.signers ?? []).filter((signer) => isSubject(signer?.person));
+  const answers = namesOfKey(generated.answers, 'Key', personKey)
+    .flatMap((name) => [name, `${name}Key`]).map((key) => [key, generated.answers?.[key]]);
+  const about: Partial<GeneratedInfo> = {
+    ...(isSubject(recipient) && { recipient }),
+    ...(isSubject(contact) && { contact }),
+    ...(signers.length > 0 && { signers }),
+    ...(answers.length > 0 && { answers: Object.fromEntries(answers) }),
+  };
+  return Object.keys(about).length > 0 ? about : undefined;
+}
+
+const isContractParty = (partyPersonKeys: unknown, personKey: string) =>
+  !!personKey && Array.isArray(partyPersonKeys) && partyPersonKeys.includes(personKey);
+
+/** A party gets the whole record. Anybody else named in the file gets only what it says about them. */
+function contractDocumentExport(doc: Record<string, unknown>, { personKey }: SubjectCtx): Record<string, unknown> {
+  if (isContractParty(doc['partyPersonKeys'], personKey)) return doc;
+  const { okey, title, version, dateOfDocCreation } = doc;
+  return { okey, title, version, dateOfDocCreation, generated: generatedAbout(doc['generated'] as GeneratedInfo | undefined, personKey) };
 }
 
 /**
@@ -957,16 +994,28 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     // 'anonymize' like `contracts`: party read access follows `partyPersonKeys`, so a
     // departing member's key must leave it at tenant exit too.
     onTenantExit: 'anonymize',
-    find: (c: SubjectCtx) => db().collection('contract-documents').where('partyPersonKeys', 'array-contains', c.personKey),
+    // A scan of the tenant: a contact, a signer or a person picked in an answer of a generated file
+    // (spec 1.246) is not in `partyPersonKeys` unless they are a party too. An answer does not store
+    // whether a person, an organisation or a resource was picked; the key alone identifies the person.
+    find: (c: SubjectCtx) => db().collection('contract-documents').where('tenants', 'array-contains', c.tenantId),
+    matches: (doc, c) => isContractParty(doc.get('partyPersonKeys'), c.personKey)
+      || generatedAbout(doc.get('generated') as GeneratedInfo | undefined, c.personKey) !== undefined,
     tenantScope: 'tenantsArray',
     // 'full', not 'index': a financial row is a full record (map invariant), the subject
     // is a party and may read these metadata records anyway (canReadContractData), and an
     // index route would link `/contract/<docKey>` — the wrong id. File bytes never travel.
+    // Somebody who is no party may not read the record: see `contractDocumentExport`.
     onExport: 'full',
+    projectExport: contractDocumentExport,
     // The signed files and their metadata are the contract's evidence and stay with the
-    // dossier; only the subject's key leaves the derived key list (string-array branch).
+    // dossier; the subject's key leaves the derived key list (string-array branch), and their
+    // entries in `generated` are pseudonymised. A name that somebody typed into the title or into
+    // a text answer stays, like the name printed in the file itself.
     onErasure: 'anonymize',
-    anonymizeFields: ['partyPersonKeys'],
+    anonymizeFields: [
+      'partyPersonKeys', ...avatarPaths('generated.recipient'), ...avatarPaths('generated.contact'),
+      'generated.signers[].person', 'generated.answers{*Key}',
+    ],
     retention: RETAIN_10Y,
   },
   {

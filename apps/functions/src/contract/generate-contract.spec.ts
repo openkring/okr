@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { Readable } from 'node:stream';
 import Handlebars from 'handlebars';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ContractPeople, ContractStandardFields, GenerateContractResponse } from '@okr/business-contract-util';
@@ -12,26 +13,37 @@ import { firestoreGenerateDeps, generateContractDocument, GenerateDeps, prepareC
 import { registerContractDocument } from './index';
 
 // ── Firestore and the private bucket in memory ──
-const state = vi.hoisted(() => ({ db: undefined as unknown, files: new Map<string, string>(), onRender: undefined as (() => unknown) | undefined }));
+const state = vi.hoisted(() => ({
+  db: undefined as unknown, files: new Map<string, string>(), renderings: 0,
+  onRender: undefined as (() => unknown) | undefined,
+  onMetadata: undefined as (() => unknown) | undefined,
+}));
 vi.mock('firebase-admin/firestore', async (original) =>
   ({ ...(await original<typeof import('firebase-admin/firestore')>()), getFirestore: () => state.db }));
 vi.mock('../security/denials', () => ({ recordDenial: async () => undefined }));
 vi.mock('../_storage/private-bucket', () => ({
   privateBucket: () => ({
-    upload: async (_temp: string, { destination }: { destination: string }) => { state.files.set(destination, 'content'); },
+    upload: async (content: string, { destination }: { destination: string }) => { state.files.set(destination, content); },
     file: (path: string) => ({
       exists: async () => [state.files.has(path)],
       download: async () => [Buffer.from(state.files.get(path) ?? '')],
       delete: async () => { state.files.delete(path); },
+      getMetadata: async () => {
+        await state.onMetadata?.();
+        return [{ contentType: 'application/pdf', size: state.files.get(path)?.length }];
+      },
+      createReadStream: () => Readable.from([Buffer.from(state.files.get(path) ?? '')]),
       getSignedUrl: async (options: object) => [JSON.stringify({ path, ...options })],
     }),
   }),
 }));
 vi.mock('../pdf/render-document', () => ({
   renderDocument: vi.fn(async (_req: unknown, _uid: string, _tenantId: string, sink: RenderSink) => {
-    await sink.bucket.upload('temp', { destination: sink.path });
+    // as with real files, no two renderings are equal
+    const content = 'x'.repeat(10 + ++state.renderings);
+    await sink.bucket.upload(content, { destination: sink.path });
     await state.onRender?.();
-    return { sizeBytes: 7 };
+    return { sizeBytes: content.length };
   }),
 }));
 
@@ -391,7 +403,6 @@ const PEOPLE: ContractPeople = {
 const STANDARD: ContractStandardFields = {
   name: 'Mandat', contractType: 'mandate', contractNumber: '2027-1', startDate: '20270201', endDate: '', confidentiality: 'internal',
 };
-const c1File = (docKey: string) => `tenant/bkg/contracts/c1/${docKey}.pdf`;
 
 interface Call { uid?: string; roles?: Record<string, boolean>; callerTenant?: string; [field: string]: unknown }
 
@@ -415,6 +426,18 @@ async function saveVersion({ head, headState, contract, ...over }: Call & { head
 }
 const contract = () => store.dump('contracts/c1') as Record<string, unknown> & { documents: Record<string, unknown>[]; parties: { role: string; avatar: AvatarInfo }[] };
 const file = (key: string) => store.dump(`contract-documents/${key}`) as Record<string, unknown>;
+/** Every record has its own file, whose size and hash it names, and no other file is there. */
+function expectFilesToMatch(...docKeys: string[]) {
+  expect(store.ids('contract-documents')).toEqual(docKeys);
+  const paths = docKeys.map((key) => {
+    const { fullPath, size, hash } = file(key) as { fullPath: string; size: number; hash: string };
+    expect(fullPath).toMatch(new RegExp(`^tenant/bkg/contracts/c1/${key}-[0-9a-f-]{36}\\.pdf$`));
+    const content = state.files.get(fullPath) ?? '';
+    expect({ size, hash }).toEqual({ size: content.length, hash: createHash('sha256').update(content).digest('hex') });
+    return fullPath;
+  });
+  expect([...state.files.keys()].sort()).toEqual(paths.sort());
+}
 const rendered = () => vi.mocked(renderDocument).mock.calls.at(-1)?.[0];
 
 describe('generateContractDocument', () => {
@@ -518,11 +541,11 @@ describe('generateContractDocument', () => {
       expect(contract()['index']).toContain('Muster AG');
       expect(contract()).not.toHaveProperty('okey');
       expect(file('n1')).toMatchObject({
-        contractKey: 'c1', fullPath: c1File('n1'), title: 'Mandat', mimeType: 'application/pdf', size: 7, version: '1', priorVersionKey: '',
-        authorKey: 'bruno', hash: createHash('sha256').update('content').digest('hex'), tenants: ['bkg'], partyPersonKeys: [], isStrictlyConfidential: false,
+        contractKey: 'c1', title: 'Mandat', mimeType: 'application/pdf', version: '1', priorVersionKey: '',
+        authorKey: 'bruno', tenants: ['bkg'], partyPersonKeys: [], isStrictlyConfidential: false,
         generated: { templateKey: 't1', templateVersion: 1, answers: { honorar: 1000 } },
       });
-      expect([...state.files.keys()]).toEqual([c1File('n1')]);
+      expectFilesToMatch('n1');
     });
     it('stores the contact person with the file, not as a party', async () => {
       await save();
@@ -547,7 +570,7 @@ describe('generateContractDocument', () => {
       expect(store.count('contracts')).toBe(1);
       expect(store.count('contract-documents')).toBe(1);
     });
-    it('keeps the file when two equal requests run at the same time', async () => {
+    it('keeps one record and its own file when two equal requests run at the same time', async () => {
       let waiting = 0;
       let release: () => void = () => undefined;
       const both = new Promise<void>((resolve) => { release = resolve; });
@@ -558,9 +581,37 @@ describe('generateContractDocument', () => {
       const results = await Promise.all([save(), save({ uid: 'u2' })]);
       expect(results.map((r) => r.docKey)).toEqual(['n1', 'n1']);
       expect(store.retries).toBe(1);
-      expect(store.count('contract-documents')).toBe(1);
       expect(contract().documents).toHaveLength(1);
-      expect(state.files.has(c1File('n1'))).toBe(true);
+      expectFilesToMatch('n1');
+    });
+    it('keeps the file of the request that saved first', async () => {
+      state.onRender = async () => {
+        state.onRender = undefined;
+        await save({ uid: 'u2' });
+      };
+      await expect(save()).resolves.toMatchObject({ docKey: 'n1' });
+      expect(renderDocument).toHaveBeenCalledTimes(2);
+      expectFilesToMatch('n1');
+    });
+    it('removes only its own file when it fails before an equal request has saved', async () => {
+      const gate = () => {
+        let open: () => void = () => undefined;
+        return { passed: new Promise<void>((resolve) => { open = resolve; }), open: () => open() };
+      };
+      const [otherRendered, firstFailed] = [gate(), gate()];
+      let other: Promise<unknown> | undefined;
+      state.onRender = async () => {
+        if (other) { otherRendered.open(); return firstFailed.passed; }
+        other = Promise.resolve();
+        other = save({ uid: 'u2' });
+        await otherRendered.passed;
+        const run = store.runTransaction.bind(store);
+        store.runTransaction = async () => { store.runTransaction = run; throw new Error('unavailable'); };
+      };
+      await expect(save()).rejects.toThrow('unavailable');
+      firstFailed.open();
+      await expect(other).resolves.toMatchObject({ docKey: 'n1' });
+      expectFilesToMatch('n1');
     });
     it('refuses the key of a file in another contract', async () => {
       await save();
@@ -580,14 +631,27 @@ describe('generateContractDocument', () => {
       expect(contract()['name']).toBe('schneller');
       expect(store.count('contract-documents')).toBe(0);
     });
+    it('leaves nothing behind when the rendering breaks off', async () => {
+      state.onRender = () => { throw new Error('timeout'); };
+      await expect(save()).rejects.toThrow('timeout');
+      expect(state.files.size).toBe(0);
+      expect(store.count('contracts') + store.count('contract-documents')).toBe(0);
+    });
     it('keeps the file when it was saved but the answer got lost', async () => {
       state.onRender = () => {
         const run = store.runTransaction.bind(store);
         store.runTransaction = async (fn) => { await run(fn); throw new Error('unavailable'); };
       };
       await expect(save()).rejects.toThrow();
-      expect(file('n1')['fullPath']).toBe(c1File('n1'));
-      expect(state.files.has(c1File('n1'))).toBe(true);
+      expectFilesToMatch('n1');
+    });
+    it('keeps the file when the transaction runs again after it was saved', async () => {
+      state.onRender = () => {
+        const run = store.runTransaction.bind(store);
+        store.runTransaction = async (fn) => { await run(fn); return run(fn); };
+      };
+      await expect(save()).resolves.toMatchObject({ docKey: 'n1' });
+      expectFilesToMatch('n1');
     });
   });
 
@@ -599,7 +663,7 @@ describe('generateContractDocument', () => {
       expect(contract().documents.map((d) => d['docKey'])).toEqual(['n2']);
       expect(file('n2')).toMatchObject({ version: '2', priorVersionKey: 'n1' });
       expect(rendered()?.payload?.['document']).toMatchObject({ version: '2' });
-      expect([...state.files.keys()]).toEqual([c1File('n1'), c1File('n2')]);
+      expectFilesToMatch('n1', 'n2');
     });
     it('changes the standard fields and the recipient, and keeps everything else', async () => {
       await save();
@@ -649,25 +713,75 @@ describe('generateContractDocument', () => {
       await save();
       state.onRender = change;
       await expect(save({ docKey: 'n2', baseDocKey: 'n1' })).rejects.toMatchObject(refused);
-      expect(store.dump('contract-documents/n2')).toBeUndefined();
-      expect([...state.files.keys()]).toEqual([c1File('n1')]);
+      expectFilesToMatch('n1');
     });
   });
 });
 
 describe('registerContractDocument', () => {
-  it('refuses a new version of a file that is being signed', async () => {
-    seed({
-      'users/u1': { tenants: ['bkg'], roles: { treasurer: true }, personKey: 'bruno' },
-      'contracts/c1': { tenants: ['bkg'], documents: [{ docKey: 'n1', role: 'contract', title: 'Mandat', docState: 'final' }] },
-      'contract-documents/n1': { contractKey: 'c1', version: '1', signing: RUNNING },
-    });
-    const before = contract();
-    const register = () => registerContractDocument.run({
-      auth: { uid: 'u1', token: {} }, app: { appId: 'app' }, rawRequest: { headers: {} },
-      data: { contractKey: 'c1', docKey: 'n2', fileName: 'a.pdf', role: 'contract', docState: 'redline', title: 'Word', priorVersionKey: 'n1' },
-    } as never);
-    await expect(register()).rejects.toMatchObject({ code: 'failed-precondition', details: { reason: 'signing' } });
-    expect(contract()).toEqual(before);
+  const PATH = 'tenant/bkg/contracts/c1/n2.pdf';
+  const START = {
+    'users/u1': { tenants: ['bkg'], roles: { treasurer: true }, personKey: 'bruno' },
+    'contracts/c1': { tenants: ['bkg'], documents: [{ docKey: 'n1', role: 'contract', title: 'Mandat', docState: 'final' }] },
+    'contract-documents/n1': { contractKey: 'c1', version: '1', generated: { templateKey: 't1' } },
+  };
+  const register = (over: object = {}) => registerContractDocument.run({
+    auth: { uid: 'u1', token: {} }, app: { appId: 'app' }, rawRequest: { headers: {} },
+    data: { contractKey: 'c1', docKey: 'n2', fileName: 'a.pdf', role: 'contract', docState: 'redline', title: 'Word', priorVersionKey: 'n1', ...over },
+  } as never);
+  const everything = () => ['contracts', 'contract-documents'].flatMap((name) => store.ids(name).map((id) => [id, store.dump(`${name}/${id}`)]));
+
+  beforeEach(() => {
+    seed(START);
+    state.files.clear();
+    state.files.set(PATH, 'uploaded');
+    state.onMetadata = undefined;
+  });
+
+  it('adds an uploaded version after a generated one', async () => {
+    await expect(register()).resolves.toEqual({ ref: { docKey: 'n2', role: 'contract', title: 'Word', docState: 'redline' } });
+    expect(contract().documents.map((d) => d['docKey'])).toEqual(['n2']);
+    expect(file('n2')).toMatchObject({ version: '2', priorVersionKey: 'n1', fullPath: PATH, size: 8 });
+  });
+  it.each([['running', 'signing'], ['signed', 'signed'], ['filed', 'signed']])('refuses a version after a file whose signature is %s', async (signing, reason) => {
+    const refused = { code: 'failed-precondition', details: { reason } };
+    const change = () => store.tamper('contract-documents/n1', { signing: { ...RUNNING, state: signing } });
+    // also when it gets there while the upload is checked
+    state.onMetadata = change;
+    await expect(register()).rejects.toMatchObject(refused);
+    state.onMetadata = undefined;
+    const before = everything();
+    await expect(register()).rejects.toMatchObject(refused);
+    expect(everything()).toEqual(before);
+    expect(store.ids('contract-documents')).toEqual(['n1']);
+  });
+  it('replaces a signed file that was uploaded by hand, and one whose signature was withdrawn', async () => {
+    store.tamper('contracts/c1', { documents: [{ docKey: 'n1', role: 'contract', title: 'Scan', docState: 'signed' }] });
+    store.tamper('contract-documents/n1', { signing: { ...RUNNING, state: 'withdrawn' } });
+    await expect(register()).resolves.toMatchObject({ ref: { docKey: 'n2' } });
+  });
+  it('answers a repeated request with the stored entry and changes nothing', async () => {
+    const before = everything();
+    const stored = { ref: { docKey: 'n1', role: 'contract', title: 'Mandat', docState: 'final' } };
+    await expect(register({ docKey: 'n1', priorVersionKey: '' })).resolves.toEqual(stored);
+    expect(everything()).toEqual(before);
+    // registered by another request while the upload is checked
+    state.onMetadata = () => {
+      store.seed('contract-documents/n2', { contractKey: 'c1', version: '2', title: 'schneller' });
+      store.tamper('contracts/c1', { documents: [{ docKey: 'n2', role: 'annex', title: 'schneller', docState: 'final' }] });
+    };
+    await expect(register()).resolves.toEqual({ ref: { docKey: 'n2', role: 'annex', title: 'schneller', docState: 'final' } });
+    expect(file('n2')).toEqual({ contractKey: 'c1', version: '2', title: 'schneller' });
+    expect(contract().documents).toHaveLength(1);
+  });
+  it('does not find the key of a file in another contract', async () => {
+    const foreign = () => store.seed('contract-documents/n2', { contractKey: 'c9', version: '1' });
+    state.onMetadata = foreign;
+    await expect(register()).rejects.toMatchObject({ code: 'not-found' });
+    state.onMetadata = undefined;
+    await expect(register()).rejects.toMatchObject({ code: 'not-found' });
+    expect(file('n2')).toEqual({ contractKey: 'c9', version: '1' });
+    expect(contract().documents.map((d) => d['docKey'])).toEqual(['n1']);
+    expect(state.files.has(PATH)).toBe(true);
   });
 });

@@ -129,7 +129,10 @@ export interface RetentionRule {
  *    `'<array>[].<prop>='` path keeps every element and clears only `<prop>` (a person-key
  *    stamp) on the elements where it equals the subject's key
  *    (`calevents.attendees[].actedByKey=`: the grantee who signed someone else up under a
- *    Vollmacht, spec 1.180 — the attendee's entry stays).
+ *    Vollmacht, spec 1.180 — the attendee's entry stays). A `'<map>{*<suffix>}'` path is a map
+ *    where the entry `<name><suffix>` holds the key of the record that the entry `<name>` names:
+ *    both are overwritten where that key is the subject's, every other entry stays
+ *    (`contract-documents.generated.answers{*Key}`, spec 1.246).
  */
 export interface SubjectDataEntry {
   readonly collection: string;
@@ -165,6 +168,11 @@ export interface SubjectDataEntry {
   /** How to keep this row's documents inside `ctx.tenantId`. See contract step 2. */
   readonly tenantScope: TenantScope;
   readonly onExport: 'full' | 'index' | 'none';
+  /**
+   * For a `'full'` row whose documents also name people who may not read them: what the subject gets
+   * of one document. Absent = the document as stored.
+   */
+  readonly projectExport?: (doc: Record<string, unknown>, ctx: SubjectCtx) => Record<string, unknown>;
   readonly onErasure: 'delete' | 'anonymize' | 'retain';
   /** Fields overwritten with the pseudonym when onErasure === 'anonymize'. */
   readonly anonymizeFields?: readonly string[];

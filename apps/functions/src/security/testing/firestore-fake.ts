@@ -157,7 +157,8 @@ export class FakeDocSnapshot {
   public get exists(): boolean { return this.stored !== undefined; }
   public get updateTime(): FakeUpdateTime | undefined { return this.stored?.updateTime; }
   public data(): Data | undefined { return this.stored ? cloneValue(this.stored.data) : undefined; }
-  public get(field: string): unknown { return this.stored?.data[field]; }
+  /** A dotted path reads nested maps, like the server's snapshot. */
+  public get(field: string): unknown { return this.stored ? fieldOf(this.stored.data, field) : undefined; }
 }
 
 export class FakeQuerySnapshot {

@@ -158,13 +158,14 @@ describe('find() query shapes', () => {
 
   // spec 1.5 §5.2: a contract reaches the subject as a party (derived key list) OR as the
   // internal responsible person — a responsible-only contract must be found too.
-  it('finds contracts by party key and by responsible person, contract documents by party key', () => {
+  it('finds contracts by party key and by responsible person, contract documents by tenant', () => {
     const c = record('contracts');
     expect(c.predicates).toContainEqual({ field: 'partyPersonKeys', op: 'array-contains', value: CTX.personKey });
     expect(c.predicates).toContainEqual({ field: 'responsible.key', op: '==', value: CTX.personKey });
     expect(c.predicates).toContainEqual({ field: 'responsible.modelType', op: '==', value: 'person' });
     const d = record('contract-documents');
-    expect(d.predicates).toEqual([{ field: 'partyPersonKeys', op: 'array-contains', value: CTX.personKey }]);
+    // a scan of the tenant: a contact or a signer is not in `partyPersonKeys` (spec 1.246)
+    expect(d.predicates).toEqual([{ field: 'tenants', op: 'array-contains', value: CTX.tenantId }]);
   });
 
   it('queries the uid-linked collections with the uid', () => {

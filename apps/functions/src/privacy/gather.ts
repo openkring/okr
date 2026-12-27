@@ -9,7 +9,8 @@ import type { SubjectCtx, SubjectDataEntry } from './types';
  * bundle. A later task turns this bundle into a downloadable ZIP.
  *
  * Two shapes per row, driven by `SubjectDataEntry.onExport` (see types.ts):
- * - `'full'`  the row's documents go verbatim into `bundle.full[collection]`.
+ * - `'full'`  the row's documents go verbatim into `bundle.full[collection]`, or reduced by the
+ *             row's `projectExport`.
  * - `'index'` the row's documents are reduced to `{ title, date, route }` only — this
  *             is what keeps a member's authored content (docs, calevents, tasks,
  *             comments, …) a list of links rather than a wholesale dump. Any field not
@@ -102,7 +103,8 @@ export async function buildBundle(
     const docs = await fetch(entry, ctx);
 
     if (entry.onExport === 'full') {
-      bundle.full[entry.collection] = docs;
+      const { projectExport } = entry;
+      bundle.full[entry.collection] = projectExport ? docs.map((d) => projectExport(d, ctx)) : docs;
       continue;
     }
 

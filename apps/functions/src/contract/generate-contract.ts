@@ -4,7 +4,7 @@
 // The request names the template, the records and the answers; what is printed about a person or an organisation is
 // read here. `prepareContractDocument` reads through `GenerateDeps` only, `firestoreGenerateDeps` is the real one.
 // The callable `generateContractDocument` renders what was prepared, for a preview or to save it in a contract.
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { getFirestore, type DocumentReference, type DocumentSnapshot, type Transaction } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
 import { HttpsError, type FunctionsErrorCode } from 'firebase-functions/v2/https';
@@ -514,13 +514,13 @@ export function saveGeneratedDocument(tx: Transaction, args: SaveArgs): 'saved' 
   return 'saved';
 }
 
-/** Deletes a file that was not saved. It stays when its document exists: a parallel request, or a lost answer, saved it. */
+/** Deletes the file of an attempt, unless its document names it: the answer to a successful commit can get lost. */
 async function discardFile(path: string, docKey: string): Promise<void> {
   try {
-    if ((await documentRefOf(docKey).get()).exists) return;
+    if ((await documentRefOf(docKey).get()).get('fullPath') === path) return;
     await privateBucket().file(path).delete({ ignoreNotFound: true });
   } catch {
-    logger.warn(`${CF}: could not remove the file of ${docKey}`);
+    logger.warn(`${CF}: could not remove an unused file of ${docKey}`);
   }
 }
 
@@ -592,17 +592,18 @@ async function saveDocument(input: GenerateInput, target: SaveTarget, viewer: Co
   const { payload, generated, missingAddress, missingEmail } = await prepareContractDocument(input, tenantId, {
     patterns: 'none', documentVersion: nextVersionOf(before.chain[0]), today,
   }, firestoreGenerateDeps());
-  const size = await render(input, payload, 'pdf', path, uid, tenantId);
   try {
+    await render(input, payload, 'pdf', path, uid, tenantId);
     const [content] = await privateBucket().file(path).download();
     const hash = createHash('sha256').update(content).digest('hex');
     const outcome = await getFirestore().runTransaction(async (tx) => {
       const saved = await readSavedState(target, (...refs) => tx.getAll(...refs));
       return saveGeneratedDocument(tx, {
         ...target, saved, standard: input.standard, generated, today,
-        file: { path, mimeType: 'application/pdf', size, hash, authorKey: viewer.personKey },
+        file: { path, mimeType: 'application/pdf', size: content.length, hash, authorKey: viewer.personKey },
       });
     });
+    if (outcome === 'repeated') await discardFile(path, docKey);
     logger.info(`${CF}: ${outcome} ${docKey} in contract ${contractKey} (tenant ${tenantId})`);
   } catch (error) {
     await discardFile(path, docKey);
@@ -611,20 +612,19 @@ async function saveDocument(input: GenerateInput, target: SaveTarget, viewer: Co
   return { contractKey, docKey, missingAddress, missingEmail };
 }
 
-/** The path of the file; refuses keys that cannot be part of one. */
+/** A new path for every attempt; refuses keys that cannot be part of one. */
 function savedPath({ tenantId, contractKey, docKey }: SaveTarget): string {
   try {
-    return contractDocumentPath(tenantId, contractKey, docKey, 'contract.pdf');
+    return contractDocumentPath(tenantId, contractKey, docKey, 'contract.pdf', randomUUID());
   } catch {
     throw new HttpsError('invalid-argument', `${CF}: contractKey or docKey`);
   }
 }
 
-/** Renders the version of the template that `prepareContractDocument` has checked. Returns the size of the file. */
+/** Renders the version of the template that `prepareContractDocument` has checked. */
 async function render(
   input: GenerateInput, payload: Record<string, unknown>, outputFormat: 'pdf' | 'docx', path: string, uid: string, tenantId: string,
-): Promise<number> {
+): Promise<void> {
   const { templateKey: templateId, templateVersion } = input;
-  const { sizeBytes } = await renderDocument({ templateId, templateVersion, payload, options: { outputFormat } }, uid, tenantId, { bucket: privateBucket(), path });
-  return sizeBytes;
+  await renderDocument({ templateId, templateVersion, payload, options: { outputFormat } }, uid, tenantId, { bucket: privateBucket(), path });
 }

@@ -14,7 +14,7 @@ import { DateFormat, getTodayStr } from '@okr/shared-util-core';
 
 import { isPersonAvatarPath } from '../_storage/person-avatar-path';
 import { privateBucket } from '../_storage/private-bucket';
-import { resolveArrayItemDocs, resolveDocs } from './subject-data-map';
+import { namesOfKey, resolveArrayItemDocs, resolveDocs } from './subject-data-map';
 import type { ErasurePreview } from './erasure-preview';
 import type { SubjectCtx, SubjectDataEntry } from './types';
 
@@ -163,6 +163,19 @@ function attendancePatch(field: string, value: unknown, personKey: string): Reco
   return patch;
 }
 
+/**
+ * `'generated.answers{*Key}'` — a map where the entry `<name>Key` holds the key of the record that the
+ * entry `<name>` names (spec 1.246). Where that key is the subject's, the name becomes the pseudonym and
+ * the key is cleared. The map is rewritten as a whole.
+ */
+const NAMED_KEY_PATH = /^([^[\]{}]+)\{\*([A-Za-z]+)\}$/;
+
+function pseudonymiseNamedKeys(value: unknown, suffix: string, personKey: string, pseudonym: string): Record<string, unknown> | undefined {
+  const names = namesOfKey(value, suffix, personKey);
+  if (names.length === 0) return undefined;
+  return { ...(value as Record<string, unknown>), ...Object.fromEntries(names.flatMap((name) => [[name, pseudonym], [`${name}${suffix}`, '']])) };
+}
+
 function clearElementStamps(value: unknown, prop: string, personKey: string): unknown[] | undefined {
   if (!personKey || !Array.isArray(value)) return undefined;
   let changed = false;
@@ -204,7 +217,8 @@ const PARENT_OWNED = new Set(['persons', 'users', 'addresses', 'avatars']);
  * `'<array>[].<prop>'` keeps the element and pseudonymises its embedded avatar instead
  * (see `ELEMENT_AVATAR_PATH`); `'<map>{}'` drops the subject's entry from a map keyed by person
  * key (see `MAP_BY_PERSON_PATH`); `'<array>[].<prop>='` clears a second party's person-key stamp
- * on the elements and keeps them (see `ELEMENT_STAMP_PATH`).
+ * on the elements and keeps them (see `ELEMENT_STAMP_PATH`); `'<map>{*<suffix>}'` pseudonymises the
+ * names a map holds next to the subject's key (see `NAMED_KEY_PATH`).
  *
  * Returns `{ anonymizedAt }` alone when the subject appears in none of the row's fields;
  * the executor treats that as "nothing to do" and does not write it.
@@ -245,6 +259,14 @@ export function anonymizePatch(
       continue;
     }
 
+    const namedKeys = NAMED_KEY_PATH.exec(field);
+    if (namedKeys) {
+      const [, mapPath, suffix] = namedKeys;
+      const next = pseudonymiseNamedKeys(current(mapPath), suffix, ctx.personKey, pseudonym);
+      if (next) patch[mapPath] = next;
+      continue;
+    }
+
     const value = current(field);
 
     if (Array.isArray(value)) {
@@ -258,8 +280,10 @@ export function anonymizePatch(
     // gets anonymized along with them.
     const segments = field.split('.');
     if (segments.length > 1) {
-      const groupKey = [...segments.slice(0, -1), 'key'].join('.');
-      if (doc.get(groupKey) !== ctx.personKey) continue;
+      const group = segments.slice(0, -1).join('.');
+      if (doc.get(`${group}.key`) !== ctx.personKey) continue;
+      // an organisation or a resource can have the same key
+      if (['org', 'resource'].includes(String(doc.get(`${group}.modelType`)))) continue;
     }
 
     // Flat fields are safe to write unconditionally: the row's query already established

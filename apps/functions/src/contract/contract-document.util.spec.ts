@@ -29,6 +29,7 @@ describe('canWriteContracts', () => {
 describe('contractDocumentPath', () => {
   it('lower-cases a sane extension', () => expect(contractDocumentPath('scs', 'c1', 'd1', 'Vertrag.PDF')).toBe('tenant/scs/contracts/c1/d1.pdf'));
   it('no extension → bin', () => expect(contractDocumentPath('scs', 'c1', 'd1', 'README')).toBe('tenant/scs/contracts/c1/d1.bin'));
+  it('names the attempt', () => expect(contractDocumentPath('scs', 'c1', 'd1', 'a.pdf', 'x-1')).toBe('tenant/scs/contracts/c1/d1-x-1.pdf'));
   it('rejects path tricks in keys', () => expect(() => contractDocumentPath('scs', '../x', 'd1', 'a.pdf')).toThrow());
 });
 
