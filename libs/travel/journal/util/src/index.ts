@@ -13,6 +13,7 @@ export * from './lib/journal-guest-focus.util';
 export * from './lib/journal-guest-visit-cycle.util';
 export * from './lib/journal-guest-edit.util';
 export * from './lib/journal-section.util';
+export * from './lib/journal-section-move.util';
 export * from './lib/journal-track.util';
 export * from './lib/journal-track-pick.util';
 export * from './lib/journal-outbox.util';

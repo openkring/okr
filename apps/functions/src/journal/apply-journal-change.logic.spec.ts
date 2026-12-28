@@ -24,6 +24,26 @@ describe('applyJournalChange logic', () => {
     });
   });
 
+  it('a moved section is written with its new footprint, and every footprint it left is named', () => {
+    const records = [
+      rec({ entity: 'section', entityKey: 's1', op: 'create', fields: { footprintKey: 'f1', type: 'article', order: 'V' } }),
+      rec({ entity: 'section', entityKey: 's1', op: 'set', fields: { footprintKey: 'f2', order: 'k' } }),
+      rec({ entity: 'section', entityKey: 's1', op: 'set', fields: { footprintKey: 'f3', order: 'l' } }),
+    ];
+    const plan = planSectionWrites(records, 'j1', 's1', ['bkg'], []);
+    expect(plan.writes.map((w) => w.data)).toMatchObject([{ okey: 's1', footprintKey: 'f3', order: 'l', isArchived: false }]);
+    expect(plan.footprintKey).toBe('f3');
+    expect(plan.leftFootprintKeys).toEqual(['f1', 'f2']);
+  });
+
+  it('a section that never moved, or came back, names no wrong footprint; an unsafe key is dropped', () => {
+    const create = rec({ entity: 'section', entityKey: 's1', op: 'create', fields: { footprintKey: 'f1', type: 'article', order: 'V' } });
+    expect(planSectionWrites([create], 'j1', 's1', ['bkg'], []).leftFootprintKeys).toBeUndefined();
+    const bad = rec({ entity: 'section', entityKey: 's1', op: 'set', fields: { footprintKey: 'x/../y' } });
+    const back = rec({ entity: 'section', entityKey: 's1', op: 'set', fields: { footprintKey: 'f1' } });
+    expect(planSectionWrites([create, bad, back], 'j1', 's1', ['bkg'], []).leftFootprintKeys).toBeUndefined();
+  });
+
   it('an archived footprint becomes isArchived', () => {
     const records = [
       rec({ entity: 'footprint', entityKey: 'f1', op: 'create', fields: { journalKey: 'j1', title: 'Neko' } }),

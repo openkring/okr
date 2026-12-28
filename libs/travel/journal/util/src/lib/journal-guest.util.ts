@@ -1,6 +1,6 @@
 import { DateFormat, convertDateFormatToString } from '@okr/shared-util-core';
 import { AvatarInfo, JournalChange, JournalChangeOp, JournalEntity, JournalGuestLink } from '@okr/shared-models';
-import type { CommentRecordFields, ReactionRecordFields } from './journal-feedback.util';
+import { CommentRecordFields, feedbackFootprints, ReactionRecordFields } from './journal-feedback.util';
 import { formatHlc } from './journal-hlc.util';
 import { entityStateKey, JournalState, viewOf } from './journal-merge.util';
 import { isJournalSectionType, sectionClipKeys, sectionImageKeys } from './journal-section.util';
@@ -68,11 +68,12 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /** The live comments of a footprint, oldest first. */
 export function commentsOf(state: JournalState, footprintKey: string): CommentView[] {
+  const footprintOf = feedbackFootprints(state);
   const out: CommentView[] = [];
   for (const entity of Object.values(state)) {
     if (entity.entity !== 'comment') continue;
     const v = viewOf(entity);
-    if (!v || v['footprintKey'] !== footprintKey) continue;
+    if (!v || footprintOf(v) !== footprintKey) continue;
     out.push({
       key: entity.entityKey, footprintKey, authorKey: entity.ownerKey ?? '', authorName: str(v['authorName']),
       text: str(v['text']), createdAt: str(v['createdAt']),
@@ -106,6 +107,7 @@ export function digestOf(records: JournalChange[], state: JournalState, journalK
       for (const key of [...sectionImageKeys(section), ...sectionClipKeys(section)]) imageToFootprints.set(key, [...(imageToFootprints.get(key) ?? []), fp.key]);
     }
   }
+  const footprintOf = feedbackFootprints(state);
   const items = new Map<string, DigestItem>();
   const touch = (footprintKey: string, comment: boolean): void => {
     const fp = published.get(footprintKey);
@@ -130,7 +132,7 @@ export function digestOf(records: JournalChange[], state: JournalState, journalK
         for (const fk of imageToFootprints.get(r.entityKey) ?? []) touch(fk, false);
         break;
       case 'comment':
-        if (r.op === 'create' && typeof r.fields['footprintKey'] === 'string') touch(r.fields['footprintKey'], true);
+        if (r.op === 'create') touch(footprintOf(r.fields), true);
         break;
       default:
         break; // likes and journal settings are not news

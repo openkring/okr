@@ -9,15 +9,15 @@ import type { HeroOverlayText } from '@okr/cms-section-util';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { RouteBaseLayer, RoutePin, showImageSlider } from '@okr/shared-ui';
-import { fill, registerBundledIcons } from '@okr/shared-util-core';
-import { FootprintEditModal, JournalFeedbackAction, JournalSectionSortModal, JournalVideoBlock, SortableSection, VideoClip } from '@okr/travel-journal-ui';
+import { convertDateFormatToString, DateFormat, fill, registerBundledIcons } from '@okr/shared-util-core';
+import { FootprintEditModal, JournalFeedbackAction, JournalFootprintPickModal, JournalSectionSortModal, JournalVideoBlock, PickableFootprint, SortableSection, VideoClip } from '@okr/travel-journal-ui';
 import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { CategoryItemModel, CategoryListModel, IMAGE_STYLE_SHAPE, ImageConfig, MapConfig, SectionFeedback, SectionModel, UserModel } from '@okr/shared-models';
 import {
   addableSectionTypes, Bbox, boundsOf, clipViewsOf, filledHero, footprintMenu, FootprintFormModel, FootprintView, footprintOverlayText, heroHasCover, plannedStopChoices, htmlToPlainText,
   ImageView, journalMapData, sectionTrackKey, trackPointsOf, trackSummary, trackTileSources,
-  isJournalSectionType, JournalSectionType, lostValueText, photoFileName, sectionActions, sectionModelOf, SectionView, sortByOrder,
+  isJournalSectionType, JournalSectionType, lostValueText, moveTargets, photoFileName, sectionActions, sectionModelOf, SectionView, sortByOrder,
   shownPhotoPath, travelStartDate, weatherLine,
 } from '@okr/travel-journal-util';
 import { weatherCodeToIcon, WEATHER_ICON_SET } from '@okr/weather-util';
@@ -206,8 +206,8 @@ export class JournalStoryPage {
    * The story as the CMS sections render it. The footprint's first hero leads and carries the footprint's lines; any
    * other hero (two added offline at the same time, a conflict copy) takes its place by `order` among the others.
    * Image urls are resolved from the journal image keys; in the browser a photo that is signed but not in the bucket
-   * (still a draft photo on the iPad) is left out and counted for a note. A leading hero without a cover to show (none
-   * chosen yet, or not loadable here) is not drawn outside edit mode: the plain title stands instead. In edit mode it
+   * (still a draft photo on the iPad) is left out and counted for a note. A hero without a cover to show (none
+   * chosen yet, or not loadable here) is not drawn outside edit mode: the plain title stands instead of a leading one. In edit mode it
    * stays, so the author can tap it and choose a cover. The records keep their keys as they are.
    */
   protected readonly sections = computed<StorySection[]>(() => {
@@ -229,7 +229,7 @@ export class JournalStoryPage {
         map: view.type === 'map' ? this.mapOf(model, fp) : undefined,
         track: view.type === 'track' ? this.trackOf(view, images) : undefined,
       };
-    }).filter((item) => !item.lead || editMode || heroHasCover(item.section));
+    }).filter((item) => item.view.type !== 'hero' || editMode || heroHasCover(item.section));
   });
 
   /** The footprint's lines over its leading hero. */
@@ -530,6 +530,7 @@ export class JournalStoryPage {
     const imgix = this.appStore.services.imgixBaseUrl();
     const texts: Record<string, [string, string]> = {
       'section.edit': [i18n.section_edit_action(), 'edit'],
+      'section.move': [i18n.section_move_action(), 'arrow-forward-circle'],
       'section.delete': [i18n.section_delete_action(), 'trash'],
     };
     const actions = sectionActions({ type: view.type, editable: this.canEdit() });
@@ -548,6 +549,7 @@ export class JournalStoryPage {
   private sectionAction(opened: SectionView, action: string | undefined): Promise<void> | undefined {
     switch (action) {
       case 'section.edit': return this.withLock(opened.key, () => this.editSection(opened));
+      case 'section.move': return this.withLock(opened.key, () => this.moveSection(opened));
       case 'section.delete': return this.confirmDeleteSection(opened.key);
     }
     return undefined;
@@ -567,6 +569,7 @@ export class JournalStoryPage {
     const i18n = this.store.i18n;
     const texts: Record<string, [string, string]> = {
       'section.edit': [i18n.section_edit_action(), 'edit'],
+      'section.move': [i18n.section_move_action(), 'arrow-forward-circle'],
       'section.delete': [i18n.section_delete_action(), 'trash'],
     };
     const extra: JournalFeedbackAction[] = sectionActions({ type: opened.type, editable: this.canEdit() })
@@ -577,12 +580,36 @@ export class JournalStoryPage {
     switch (choice.id) {
       case IMAGE_ACTION.slider: return showImageSlider(this.modalController, item.images, { ...IMAGE_STYLE_SHAPE }, index);
       case 'section.edit':
+      case 'section.move':
       case 'section.delete': {
         const name = this.lockedBy(opened);
         if (name) return this.toastText(this.fillName(name));
         return this.sectionAction(opened, choice.id);
       }
     }
+  }
+
+  /** «In anderen Footprint verschieben»: the author picks the target, the section goes to its end; drafts are offered too. */
+  private async moveSection(opened: SectionView): Promise<void> {
+    const i18n = this.store.i18n;
+    const targets = moveTargets(this.footprints(), this.footprintKey());
+    if (targets.length === 0) return this.toastText(i18n.section_move_none());
+    const footprints: PickableFootprint[] = targets.map((f) => ({
+      key: f.key, title: f.title || i18n.untitled(), published: f.publishState === 'published',
+      facts: [f.date ? convertDateFormatToString(f.date, DateFormat.StoreDate, DateFormat.ViewDate, false) : '', f.placeName].filter((x) => x !== '').join(' · '),
+    }));
+    const modal = await this.modalController.create({
+      component: JournalFootprintPickModal,
+      componentProps: { footprints, i18n: { title: i18n.section_move_title(), draft: i18n.story_draft(), published: i18n.story_published() } },
+    });
+    await modal.present();
+    const { data, role } = await modal.onWillDismiss<string>();
+    const target = role === 'confirm' ? footprints.find((f) => f.key === data) : undefined;
+    if (!target) return;
+    await this.run(async () => {
+      await this.store.moveSection(opened.key, target.key);
+      await this.toastText(fill(i18n.section_moved(), { title: target.title }));
+    });
   }
 
   /** Edits a section as it was shown when the sheet opened; only the fields the author changed are written. */

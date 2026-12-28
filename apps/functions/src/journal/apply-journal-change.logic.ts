@@ -56,12 +56,14 @@ export function planEntityWrite(records: StoredRecord[], journalKey: string, ent
  * already. A stored copy that is not live now — archived, or its value is no longer lost — is
  * written `{ isArchived: true }`. Nothing is written before the original's create arrived.
  * `footprintKey` is read from the unarchived state: the footprint of an archived section is still wanted.
+ * `leftFootprintKeys`: the footprints the section was moved away from; their `sections` list must drop it.
  * A record without a known `type` — an old block from an older build — writes nothing (spec 1.154 decision 4).
  */
 export function planSectionWrites(
   records: StoredRecord[], journalKey: string, sectionKey: string, tenants: string[], existingCopyKeys: string[],
-): { writes: JournalWrite[]; footprintKey?: string } {
-  const state = materialize(records.filter((r) => acceptRecord(r.change, r.uploadedAtMs)).map((r) => r.change));
+): { writes: JournalWrite[]; footprintKey?: string; leftFootprintKeys?: string[] } {
+  const accepted = records.filter((r) => acceptRecord(r.change, r.uploadedAtMs)).map((r) => r.change);
+  const state = materialize(accepted);
   const entity = state[entityStateKey('section', sectionKey)];
   const unarchived = entity && { ...entity, fields: Object.fromEntries(Object.entries(entity.fields).filter(([field]) => field !== 'archived')) };
   const unarchivedView = viewOf(unarchived);
@@ -86,7 +88,9 @@ export function planSectionWrites(
       writes.push({ path: journalPath(journalKey, JournalSectionCollection, key), data: ARCHIVED });
     }
   }
-  return { writes, footprintKey: footprint };
+  const left = accepted.filter((change) => change.entityKey === sectionKey).map((change) => change.fields['footprintKey'])
+    .filter((key): key is string => isJournalKey(key) && key !== footprint);
+  return { writes, footprintKey: footprint, ...(left.length > 0 ? { leftFootprintKeys: [...new Set(left)] } : {}) };
 }
 
 /** The footprint's `sections` list: its live sections in their fractional order, a hero first (as `sectionsOf`). */

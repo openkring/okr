@@ -1,6 +1,8 @@
 import { ImageConfig, SECTION_FEEDBACK_DEFAULT, SectionFeedback, SectionModel } from '@okr/shared-models';
 import { entityStateKey, JournalState, reactionKeyPerson, viewOf } from './journal-merge.util';
-import { storedFeedback } from './journal-section.util';
+import { sectionClipKeys, storedFeedback } from './journal-section.util';
+import { sectionImageKeysIn } from './journal-track.util';
+import { sectionFootprintKey, sectionsOf } from './journal-view.util';
 
 /**
  * Comments and emoji reactions on journal sections and images (spec 1.154 §7, phase-4 plan decisions 1–3, 6).
@@ -10,7 +12,8 @@ import { storedFeedback } from './journal-section.util';
  * - reaction `{ parentKey, footprintKey, emoji, active, createdAt }` (key: `reactionKey`; toggled with `active`, never
  *   archived — an archive is a one-way tombstone, so a removed emoji could never come back).
  * `parentKey` is `section.<sectionKey>` or `image.<imageKey>`; `footprintKey` keeps the author notifications, the guest
- * digest and the photo book grouping by footprint. Both entities are owned: only the creator's values count.
+ * digest and the photo book grouping by footprint. Both entities are owned: only the creator's values count, so nobody
+ * can rewrite the `footprintKey` when a section moves to another footprint: readers take it from `feedbackFootprints`.
  */
 export type FeedbackParentKind = 'section' | 'image';
 export interface FeedbackParent { kind: FeedbackParentKind; id: string }
@@ -128,9 +131,43 @@ export function reactionsOf(state: JournalState, parentKey: string, me: string):
   return summarizeReactions(activeReactions(state, (v) => v['parentKey'] === parentKey), me);
 }
 
+/**
+ * Where a comment or reaction belongs now. A section can move to another footprint after somebody commented on it
+ * (journal-section-move.util), so the stored `footprintKey` is only where it was written: feedback on a section follows
+ * the section; feedback on an image stays while its footprint still shows the image, else it follows the image to a
+ * footprint that does. Feedback without a section or image (an old footprint comment) stays where it was written.
+ */
+export function feedbackFootprints(state: JournalState): (fields: Record<string, unknown>) => string {
+  let byImage: Map<string, Set<string>> | undefined; // image key → the footprints showing it, built when first needed
+  const showing = (imageKey: string): Set<string> => {
+    if (!byImage) {
+      byImage = new Map();
+      for (const entity of Object.values(state)) {
+        const footprint = entity.entity === 'footprint' ? viewOf(entity) : undefined;
+        if (!footprint) continue;
+        for (const section of sectionsOf(state, entity.entityKey)) {
+          for (const key of [...sectionImageKeysIn(state, str(footprint['journalKey']), section), ...sectionClipKeys(section)]) {
+            byImage.set(key, (byImage.get(key) ?? new Set()).add(entity.entityKey));
+          }
+        }
+      }
+    }
+    return byImage.get(imageKey) ?? new Set();
+  };
+  return (fields) => {
+    const written = str(fields['footprintKey']);
+    const parent = parseParentKey(fields['parentKey']);
+    if (!parent) return written;
+    if (parent.kind === 'section') return sectionFootprintKey(state, parent.id) ?? written;
+    const footprints = showing(parent.id);
+    return footprints.has(written) ? written : [...footprints].sort()[0] ?? written;
+  };
+}
+
 /** How many active reactions a footprint has, any emoji, on any of its sections and images (the photo book's «♥ n»). */
 export function footprintReactionCount(state: JournalState, footprintKey: string): number {
-  return activeReactions(state, (v) => v['footprintKey'] === footprintKey).length;
+  const footprintOf = feedbackFootprints(state);
+  return activeReactions(state, (v) => footprintOf(v) === footprintKey).length;
 }
 
 export interface FeedbackComment {

@@ -21,7 +21,7 @@ import {
 } from '@okr/travel-journal-data-access';
 import {
   BOOK_I18N_KEYS, BOOK_LABEL_MAX, journalPeriod, JournalFormModel, removableAuthorKeys, authorsWithout, bookLabelsOf, JournalBookI18n, bookPrintCandidates, entityStateKey, hasOthersSections, pagesOf, PRINT_FILL_LONG_PX, PRINT_FILL_SHORT_PX, FootprintFormModel, JOURNAL_I18N_KEYS, JournalI18n, FootprintView, footprintPosition, footprintsOf, ImageView, imagesOf, JournalState,
-  allPhotoFiles, commentsOf, CommentView, COMMENT_MAX, commentsOfParent, FeedbackComment, isReactionActive, parseParentKey, reactionKey, reactionsOf, ReactionSummary, reactionWrite, JournalPhotoMode, JournalTileSource, journalsOf, journalTilePlan, MapArea, mapLayers, MapPlace, mapPlaces, parseMapAreas, parsePhotoMode, TileJob, JournalWriteRefused, lastSectionOrder, materialize, orderBetween, reorderedOrders, CONFLICT_FIELDS, dismissedField, isConflictCopyKey, originalOfCopy, SectionView, publishedPhotoFiles, viewOf, MAX_VIDEOS_PER_BLOCK, isVideoFile, coalesced, filesOnDevice, filesToCheckOnDevice,
+  allPhotoFiles, feedbackFootprints, sectionFootprintKey, sectionMoveRecords, commentsOf, CommentView, COMMENT_MAX, commentsOfParent, FeedbackComment, isReactionActive, parseParentKey, reactionKey, reactionsOf, ReactionSummary, reactionWrite, JournalPhotoMode, JournalTileSource, journalsOf, journalTilePlan, MapArea, mapLayers, MapPlace, mapPlaces, parseMapAreas, parsePhotoMode, TileJob, JournalWriteRefused, lastSectionOrder, materialize, orderBetween, reorderedOrders, CONFLICT_FIELDS, dismissedField, SectionView, publishedPhotoFiles, viewOf, MAX_VIDEOS_PER_BLOCK, isVideoFile, coalesced, filesOnDevice, filesToCheckOnDevice,
   changedSectionFields, heroCoverPatch, JournalSectionType, newFootprintSections, sectionClipKeys, sectionImageKeys, stripUndefined,
   JournalLock, LOCK_HEARTBEAT_MS, LOCK_TTL_MS, lockedBy, mergeLocks, BoundAuthor, JournalWriteSlow, mergePending,
   AreaLayer, areaForWrite, areaLayerTilePlan, BaseLayerOption, baseLayerOptions, Bbox, finishRun, isUsable, layerDetailLevels, layerKindsFor,
@@ -473,15 +473,11 @@ export const JournalStore = signalStore(
     /**
      * Where a section (or a conflict copy of one) lives — existence check only: every author may edit any
      * section (spec 1.126 §6); the merge, not the store, resolves a clash. A copy has no entity of its own,
-     * so its footprint comes from the original's raw fields (the original may be archived by now).
+     * so its footprint comes from the original (which may be archived by now).
      */
     function sectionOf(sectionKey: string): { footprint: FootprintView; journalKey: string; section: SectionView } {
-      const entityKey = isConflictCopyKey(sectionKey) ? originalOfCopy(sectionKey) : sectionKey;
-      const state = store.journalState()[entityStateKey('section', entityKey)];
-      const footprintKey = isConflictCopyKey(sectionKey)
-        ? Object.values(state?.fields['footprintKey'] ?? {})[0]?.value
-        : viewOf(state)?.['footprintKey'];
-      const fp = typeof footprintKey === 'string' ? footprint(footprintKey) : undefined;
+      const footprintKey = sectionFootprintKey(store.journalState(), sectionKey);
+      const fp = footprintKey ? footprint(footprintKey) : undefined;
       const section = fp?.sections.find((b) => b.key === sectionKey);
       if (!fp || !section) throw new Error(`unknown section ${sectionKey}`);
       return { footprint: fp, journalKey: fp.journalKey, section };
@@ -1307,7 +1303,7 @@ export const JournalStore = signalStore(
       /** Deletes one's own comment (owned entity: another author's archive would not count anyway). */
       async archiveComment(commentKey: string): Promise<void> {
         const comment = viewOf(store.journalState()[entityStateKey('comment', commentKey)]);
-        const fp = typeof comment?.['footprintKey'] === 'string' ? footprint(comment['footprintKey']) : undefined;
+        const fp = comment ? footprint(feedbackFootprints(store.journalState())(comment)) : undefined; // its section may have moved
         if (!fp) return;
         if (store.journalState()[entityStateKey('comment', commentKey)]?.ownerKey !== store.author()?.personKey) {
           throw new JournalWriteRefused('notOwner');
@@ -1885,6 +1881,19 @@ export const JournalStore = signalStore(
           slow = true;
         }
         return { trackKey, skipped: imported.skipped, slow };
+      },
+
+      /**
+       * Moves a section to the end of another footprint of the same journal (journal-section-move.util): one `set` on
+       * the section, in one write with its sorted conflict copies, so it never is in both footprints or in none.
+       */
+      async moveSection(sectionKey: string, targetFootprintKey: string): Promise<void> {
+        const { footprint: from, journalKey, section } = sectionOf(sectionKey);
+        const target = footprint(targetFootprintKey);
+        if (!target || target.journalKey !== journalKey) throw new Error(`unknown footprint ${targetFootprintKey}`);
+        if (target.key === from.key) return;
+        await write(sectionMoveRecords(store.journalState(), section, target)
+          .map((record): ChangeDraft => ({ journalKey, entity: 'section', op: 'set', ...record })));
       },
 
       /** Archives the section only: a track section's `track` entity stays (never archived — the trip stays attachable). */

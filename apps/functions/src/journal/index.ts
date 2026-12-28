@@ -60,6 +60,8 @@ export const applyJournalChange = onDocumentCreated(
       await batch.commit();
       // the footprint comes from the unarchived state: the stored doc of an archived block no longer has it
       if (plan.footprintKey) await writeFootprintSections(change.journalKey, plan.footprintKey, tenants);
+      // a moved section also leaves the list of the footprint it came from
+      for (const left of plan.leftFootprintKeys ?? []) await writeFootprintSections(change.journalKey, left, tenants);
       return;
     }
     const snaps = await ofEntity().where('entityKey', '==', change.entityKey).get();

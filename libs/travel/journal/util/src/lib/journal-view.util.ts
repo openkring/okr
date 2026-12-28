@@ -1,6 +1,6 @@
 import { DiaryWeather, JournalEntity, PlannedStop, SectionFeedback, TRANSPORT_MODES, TransportMode } from '@okr/shared-models';
 import { planOf } from './journal-plan.util';
-import { conflictCopyKey, dismissedField, isConflictCopyKey, lostValues, winningHlcs } from './journal-conflict.util';
+import { conflictCopyKey, dismissedField, isConflictCopyKey, lostValues, originalOfCopy, winningHlcs } from './journal-conflict.util';
 import { CONFLICT_FIELDS, EntityState, entityStateKey, JournalState, viewOf } from './journal-merge.util';
 import { guestPagePaths } from './journal-guest-link.util';
 import { sortByOrder } from './journal-order.util';
@@ -193,6 +193,16 @@ function sectionFromView(entity: EntityState, view: Record<string, unknown>): Se
     { key: entity.entityKey, type, title: '', htmlContent: '', properties: {}, order: '', authorKey: entity.ownerKey ?? '', hlcs: winningHlcs(entity), conflict: false },
     view,
   );
+}
+
+/**
+ * The footprint a section is in now: the winning `footprintKey`, also for an archived section (its conflict copies live
+ * on). A conflict copy has no footprint of its own, it is where its original is. `undefined` when unknown.
+ */
+export function sectionFootprintKey(state: JournalState, sectionKey: string): string | undefined {
+  const entity = state[entityStateKey('section', isConflictCopyKey(sectionKey) ? originalOfCopy(sectionKey) : sectionKey)];
+  const value = entity && viewOf(unarchived(entity))?.['footprintKey'];
+  return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
 /**

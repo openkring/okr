@@ -12,7 +12,7 @@ export type JournalMenuAction =
   | 'toggleEditMode' | 'addSection' | 'sortSections' | 'editFootprint' | 'setPosition' | 'deleteFootprint'
   | 'editJournal' | 'manageAuthors' | 'manageGuests' | 'guestAccess' | 'notifyGuests';
 
-export type JournalSectionAction = 'section.edit' | 'section.delete';
+export type JournalSectionAction = 'section.edit' | 'section.move' | 'section.delete';
 
 export type JournalMenuItem =
   | { action: JournalMenuAction; label: keyof typeof JOURNAL_I18N_KEYS; icon: string; destructive?: boolean }
@@ -81,10 +81,10 @@ export function footprintMenu(ctx: { native: boolean; canWrite: boolean; editMod
 
 /**
  * The section ActionSheet's actions; every author may edit every section, `editable` = `canWrite`. Photos and
- * clips are picked inside the section editor, so every type offers the same two actions.
+ * clips are picked inside the section editor, so every type offers the same actions.
  */
 export function sectionActions(ctx: { type: JournalSectionType; editable: boolean }): JournalSectionAction[] {
-  return ctx.editable ? ['section.edit', 'section.delete'] : [];
+  return ctx.editable ? ['section.edit', 'section.move', 'section.delete'] : [];
 }
 
 export type JournalListAction = 'journal.open' | 'journal.edit' | 'journal.delete' | 'journal.authors' | 'journal.guests' | 'journal.notice';

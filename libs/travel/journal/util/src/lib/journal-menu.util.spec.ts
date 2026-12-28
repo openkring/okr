@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { footprintMenu, sectionActions, JournalMenuItem, journalListMenu, journalListSheet, journalOverviewMenu } from './journal-menu.util';
+import { JOURNAL_SECTION_TYPES } from './journal-section.util';
 
 const actions = (items: JournalMenuItem[]) => items.map((i) => i.action);
 
@@ -74,8 +75,8 @@ describe('journal menus (spec 1.126 phase 3: write entries follow canWrite)', ()
   });
 
   it('section actions follow editability, the same for every type', () => {
-    for (const type of ['hero', 'article', 'album', 'video'] as const) {
-      expect(sectionActions({ type, editable: true })).toEqual(['section.edit', 'section.delete']);
+    for (const type of JOURNAL_SECTION_TYPES) {
+      expect(sectionActions({ type, editable: true })).toEqual(['section.edit', 'section.move', 'section.delete']);
       expect(sectionActions({ type, editable: false })).toEqual([]);
     }
   });
