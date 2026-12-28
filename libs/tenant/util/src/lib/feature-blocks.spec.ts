@@ -86,6 +86,10 @@ describe('FEATURE_BLOCKS Wartung rows (1.101 phase 2)', () => {
     expect(roles).toEqual(Array(count).fill('memberAdmin'));
   });
 
+  it('org-add needs memberAdmin, the role OrgStore.add asks for', () => {
+    expect(findContext('c-orgs')?.children?.find((c) => c.key === 'org-add')?.roleNeeded).toBe('memberAdmin');
+  });
+
   it('c-persons ends with the divider, the favourite-address check and the Bexio contacts page, all admin', () => {
     const tail = (findContext('c-persons')?.children ?? []).slice(-3);
     expect(tail.map(c => c.name)).toEqual(['maint-divider', 'person-check-favaddress', 'person-bexio-contacts']);

@@ -1234,7 +1234,7 @@ const subject: FeatureBlock = {
       { key: 'person-bexio-contacts', name: 'person-bexio-contacts', url: '/person/bexio-contacts', action: 'navigate', roleNeeded: 'admin', icon: 'bank', label: '@item.person-bexio-contacts' },
     ] },
     { key: 'c-orgs', name: 'c-orgs', url: '', action: 'context', roleNeeded: 'memberAdmin', icon: 'help-circle', label: '', children: [
-      { key: 'org-add', name: 'org-add', url: 'add', action: 'call', roleNeeded: 'contentAdmin', icon: 'add-circle', label: '@item.org-add' },
+      { key: 'org-add', name: 'org-add', url: 'add', action: 'call', roleNeeded: 'memberAdmin', icon: 'add-circle', label: '@item.org-add' },
       { key: 'org-export-addresses', name: 'org-export-addresses', url: 'exportAddresses', action: 'call', roleNeeded: 'contentAdmin', icon: 'download', label: '@item.org-export-addresses' },
       { key: 'org-copy-emails', name: 'org-copy-emails', url: 'copyEmailAddresses', action: 'call', roleNeeded: 'memberAdmin', icon: 'copy', label: '@item.org-copy-emails' },
       { key: 'comm-center', name: 'comm-center', url: 'commCenter', action: 'call', roleNeeded: 'memberAdmin', icon: 'send', label: '@item.comm-center' },
