@@ -29,7 +29,8 @@
     "clear": "Annuler la sélection"
   },
   "recipient": {
-    "select": "Choisir les destinataires"
+    "select": "Choisir les destinataires",
+    "contacts": "Contacts"
   },
   "resource": {
     "select": "Choisir la ressource",

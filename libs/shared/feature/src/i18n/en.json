@@ -29,7 +29,8 @@
     "clear": "Clear selection"
   },
   "recipient": {
-    "select": "Select recipients"
+    "select": "Select recipients",
+    "contacts": "Contacts"
   },
   "resource": {
     "select": "Select resource",

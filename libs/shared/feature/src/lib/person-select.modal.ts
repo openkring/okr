@@ -1,4 +1,4 @@
-import { NgTemplateOutlet } from '@angular/common';
+import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import {
   IonAvatar, IonCheckbox, IonContent, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonItemDivider,
@@ -6,6 +6,7 @@ import {
 } from '@ionic/angular';
 
 import { OrgModel, OrgModelName, PersonModel, PersonModelName, UserModel } from '@okr/shared-models';
+import { TranslatePipe } from '@okr/shared-i18n';
 import { FullNamePipe, SvgIconPipe } from '@okr/shared-pipes';
 import { ChangeConfirmation, ChangeConfirmationI18n, EmptyList, Header, Spinner, ImgDirective } from '@okr/shared-ui';
 
@@ -13,6 +14,7 @@ import { AvatarPipe } from '@okr/avatar-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { orgRecipientKey, PersonCustomAs } from '@okr/shared-util-core';
 
+import { groupOrgContacts, OrgContact } from './org-contacts.util';
 import { OrgSelectStore } from './org-select.store';
 import { PersonSelectStore } from './person-select.store';
 
@@ -33,7 +35,7 @@ const PAGE_SIZE = 50;
   standalone: true,
   imports: [
     ImgDirective, Header, Spinner, NgTemplateOutlet,
-    FullNamePipe, AvatarPipe, EmptyList, SvgIconPipe,
+    AsyncPipe, TranslatePipe, FullNamePipe, AvatarPipe, EmptyList, SvgIconPipe,
     IonContent, IonItem, IonItemDivider, IonLabel, IonAvatar, IonList, IonIcon,
     IonSelect, IonSelectOption, IonCheckbox, ChangeConfirmation,
     IonInfiniteScroll, IonInfiniteScrollContent, IonSegment, IonSegmentButton,
@@ -44,6 +46,7 @@ const PAGE_SIZE = 50;
     ion-avatar { margin-top: 0px; margin-bottom: 0px; }
     ion-list { padding: 0px; }
     ion-checkbox.row-check { margin-inline-end: 12px; }
+    .contacts-toggle, .contact { --padding-start: 48px; }
     ion-segment { margin: 8px 0; }
     /* the modal sets --border-* (modals.scss); ion-segment-button reads the same variables */
     ion-segment-button { --border-width: 0; --border-style: none; min-width: 0; }
@@ -112,6 +115,33 @@ const PAGE_SIZE = 50;
                 </ion-avatar>
                 <ion-label>{{ org.name }}</ion-label>
               </ion-item>
+              @let contacts = orgContacts().get(org.okey) ?? [];
+              @if(contacts.length > 0) {
+                <!-- the org's checkbox is its own address; the persons who work there are checked one by one -->
+                <ion-item class="item contacts-toggle" button [detail]="false"
+                  [attr.aria-expanded]="openOrgKeys().has(org.okey)" (click)="toggleContacts(org.okey)">
+                  <ion-label>{{ store.i18n.recipient_contacts() }} ({{ contactCount(contacts) }})</ion-label>
+                  <ion-icon slot="end" src="{{ (openOrgKeys().has(org.okey) ? 'chevron-up' : 'chevron-down') | svgIcon }}" aria-hidden="true" />
+                </ion-item>
+                @if(openOrgKeys().has(org.okey)) {
+                  @for(contact of contacts; track contact.person.okey) {
+                    <ion-item class="item contact">
+                      <ion-checkbox slot="start" class="row-check"
+                        [attr.aria-label]="contact.person.firstName | fullName:contact.person.lastName"
+                        [checked]="checkedKeys().has(contact.person.okey)"
+                        (ionChange)="toggle(contact.person.okey, $any($event).detail.checked)" />
+                      <ion-avatar slot="start">
+                        <img okrImg src="{{ 'person.' + contact.person.okey | avatar:defaultIcon }}" alt="Avatar Logo" />
+                      </ion-avatar>
+                      <ion-label>
+                        {{ contact.person.firstName | fullName:contact.person.lastName }}
+                        <!-- data-driven: the function as typed, or the key of the relationship's type -->
+                        @for(name of contact.functions; track name) { <p>{{ name | translate | async }}</p> }
+                      </ion-label>
+                    </ion-item>
+                  }
+                }
+              }
             }
           </ion-list>
           <ion-infinite-scroll [disabled]="renderLimit() >= filteredOrgs().length" (ionInfinite)="onInfinite($event)">
@@ -236,6 +266,12 @@ export class PersonSelectModal {
     this.otherSection().slice(0, Math.max(0, this.renderLimit() - this.memberSection().length)));
   protected readonly filteredOrgs = computed(() => this.orgStore.filteredOrgs() ?? []);
   protected readonly renderedOrgs = computed(() => this.filteredOrgs().slice(0, this.renderLimit()));
+  /** The persons who work for an org today, by org okey. A contact is checked under its person okey, so nobody counts twice. */
+  protected readonly orgContacts = computed(() => this.hasOrgSegment()
+    ? groupOrgContacts(this.orgStore.workrels(), this.store.persons(), this.store.appStore.tryGetCategory('workrel_type'))
+    : new Map<string, OrgContact[]>());
+  /** okeys of the orgs whose contacts are shown */
+  protected readonly openOrgKeys = signal<Set<string>>(new Set());
   protected isLoading = computed(() => this.store.isLoading());
 
   protected groups = computed(() => this.store.appStore.allGroups() ?? []);
@@ -274,6 +310,10 @@ export class PersonSelectModal {
     effect(() => {
       this.store.setSelectedTag(this.selectedTag());
       this.orgStore.setSelectedTag(this.selectedTag());
+    });
+    effect(() => {
+      // only once the orgs are looked at; most Versands go to persons and never need the relationships
+      if (this.hasOrgSegment() && this.segment() === 'org') this.orgStore.setWithContacts(true);
     });
     effect(() => {
       this.store.setCurrentUser(this.currentUser());
@@ -320,6 +360,20 @@ export class PersonSelectModal {
 
   protected orgKey(org: OrgModel): string {
     return orgRecipientKey(org.okey);
+  }
+
+  protected toggleContacts(orgKey: string): void {
+    this.openOrgKeys.update(keys => {
+      const updated = new Set(keys);
+      if (!updated.delete(orgKey)) updated.add(orgKey);
+      return updated;
+    });
+  }
+
+  /** «3», or «1/3» once a contact is checked, so that a check stays visible while the contacts are closed. */
+  protected contactCount(contacts: OrgContact[]): string {
+    const checked = contacts.filter(contact => this.checkedKeys().has(contact.person.okey)).length;
+    return checked > 0 ? `${checked}/${contacts.length}` : `${contacts.length}`;
   }
 
   protected toggle(key: string, checked: boolean): void {
