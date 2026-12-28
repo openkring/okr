@@ -7,7 +7,7 @@ import { CategoryListModel, City, RoleName, UserModel } from '@okr/shared-models
 import { CategorySelect, Chips, CountrySelect, CountrySelectI18n, DateInput, DateInputI18n, EmailInput, EmailInputI18n, ErrorNote, TextareaInput, TextareaInputI18n, PhoneInput, PhoneInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, hasRole, isFieldShown, NO_HIDDEN_FIELDS } from '@okr/shared-util-core';
-import { CITY_LENGTH, DEFAULT_DATE, DEFAULT_EMAIL, DEFAULT_ID, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_ORG_TYPE, DEFAULT_PHONE, DEFAULT_TAGS, DEFAULT_URL, DESCRIPTION_LENGTH, EMAIL_LENGTH, NAME_LENGTH, NUMBER_LENGTH, PHONE_LENGTH, SHORT_NAME_LENGTH, ZIP_LENGTH } from '@okr/shared-constants';
+import { CITY_LENGTH, DEFAULT_DATE, DEFAULT_EMAIL, DEFAULT_ID, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_ORG_TYPE, DEFAULT_PHONE, DEFAULT_TAGS, DEFAULT_URL, DESCRIPTION_LENGTH, EMAIL_LENGTH, LONG_NAME_LENGTH, NUMBER_LENGTH, PHONE_LENGTH, SHORT_NAME_LENGTH, ZIP_LENGTH } from '@okr/shared-constants';
 
 import { CitySearch } from '@okr/subject-swisscities-ui';
 import { OrgI18n, OrgNewFormModel, orgNewFormValidations } from '@okr/subject-org-util';
@@ -157,7 +157,7 @@ export class OrgNewForm {
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly phoneLength = PHONE_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
-  protected readonly nameLength = NAME_LENGTH;
+  protected readonly nameLength = LONG_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly shortNameLength = SHORT_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
