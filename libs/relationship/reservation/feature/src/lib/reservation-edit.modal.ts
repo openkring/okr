@@ -3,7 +3,7 @@ import { IonAccordionGroup, IonCard, IonCardContent, IonContent, ModalController
 
 import { AvatarInfo, CalEventModel, CategoryListModel, PersonModelName, ReservationModel, ReservationModelName, ResourceModelName, RoleName, UserModel } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
-import { coerceBoolean, getAvatarName, hasRole, safeStructuredClone } from '@okr/shared-util-core';
+import { coerceBoolean, getAvatarInfo, getAvatarName, hasRole, safeStructuredClone } from '@okr/shared-util-core';
 
 import { CommentsAccordion } from '@okr/comment-feature';
 import { ReservationForm } from '@okr/relationship-reservation-ui';
@@ -111,7 +111,7 @@ export class ReservationEditModal {
   protected readonly reservationKey = computed(() => this.reservation().okey ?? '');
   protected reserverAvatar = computed<AvatarInfo | undefined>(() => this.formData()?.reserver);
   protected readonly reserverName = computed(() => this.reserverAvatar() ? getAvatarName(this.reserverAvatar(), this.currentUser()?.nameDisplay) : '');
-  protected readonly resourceAvatar = computed<AvatarInfo | undefined>(() => this.reservation().resource);
+  protected readonly resourceAvatar = computed<AvatarInfo | undefined>(() => this.formData()?.resource);
   protected readonly resourceName = computed(() => this.resourceAvatar()?.name2 ?? '');
   protected readonly defaultIcon = computed(() => this.store.appStore.getDefaultIcon(ResourceModelName, this.resourceAvatar()?.type, this.resourceAvatar()?.subType));
   protected readonly tenantId = computed(() => this.store.tenantId());
@@ -184,16 +184,8 @@ export class ReservationEditModal {
   protected async selectResource(): Promise<void> {
     const resource = await this.store.selectResource();
     if (!resource) return;
-    this.formData.update((vm) => {
-      if (!vm) return vm;
-      return {
-        ...vm,
-        resourceKey: resource.okey,
-        resourceName: resource.name,
-        resourceModelType: 'resource',
-        resourceType: resource.type,
-        resourceSubType: resource.subType,
-      };
-    });      
+
+    this.formDirty.set(true);
+    this.formData.update((vm) => vm ? { ...vm, resource: getAvatarInfo(resource, 'resource') } : vm);
   }
 }
