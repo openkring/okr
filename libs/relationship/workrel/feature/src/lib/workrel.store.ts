@@ -90,7 +90,6 @@ export const WorkrelStore = signalStore(
 
       currentUser: computed(() => state.appStore.currentUser()),
       currentPerson: computed(() => state.appStore.currentPerson() ?? die('WorkrelStore:: current person not found')),
-      currentOrg: computed(() => state.appStore.defaultOrg() ?? die('WorkrelStore: default org not found')),
       tenantId: computed(() => state.appStore.tenantId()),
 
       filteredWorkrels: computed(() => {
@@ -171,14 +170,15 @@ export const WorkrelStore = signalStore(
        * @param subject person that has a work relationship with an org
        * @param object org that has a work relationship with a person
        * The parent of an accordion (personKey or orgKey) is prefilled; the other side falls back to the
-       * current person resp. the tenant's default org.
+       * current person resp. the tenant's default org. A tenant without an org of its own has none: the user picks it.
        */
       async add(readOnly = true): Promise<void> {
         if (readOnly) return;
         const personKey = store.personKey();
         const orgKey = store.orgKey();
         const person = (personKey ? store.appStore.getPerson(personKey) : undefined) ?? store.currentPerson();
-        const org = (orgKey ? store.appStore.getOrg(orgKey) : undefined) ?? store.currentOrg();
+        const org = (orgKey ? store.appStore.getOrg(orgKey) : undefined) ?? store.appStore.defaultOrg() ?? await this.selectOrg();
+        if (!org) return;   // the user closed the org selection
         const newWorkrel = new WorkrelModel(store.appStore.tenantId());
         newWorkrel.subjectKey = person.okey;
         newWorkrel.subjectName1 = person.firstName;

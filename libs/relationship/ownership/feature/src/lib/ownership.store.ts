@@ -5,7 +5,7 @@ import { patchState, signalStore, withComputed, withMethods, withProps, withStat
 import { firstValueFrom } from 'rxjs';
 
 import { ownerTypeMatches } from '@okr/shared-categories';
-import { AppStore } from '@okr/shared-feature';
+import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { OrgModel, OwnershipModel, PersonModel, PersonModelName, ResourceModel } from '@okr/shared-models';
 import { selectDate } from '@okr/shared-ui';
 import { confirm, exportCsv, getExportFileName, okrPrompt, selectNestedAction, showToast } from '@okr/shared-util-angular';
@@ -70,6 +70,7 @@ export const OwnershipStore = signalStore(
     reservationService: inject(ReservationService),
     appStore: inject(AppStore),
     modalController: inject(ModalController),
+    modelSelectService: inject(ModelSelectService),
     alertController: inject(AlertController),
     toastController: inject(ToastController),
     actionSheetController: inject(ActionSheetController),
@@ -348,8 +349,10 @@ export const OwnershipStore = signalStore(
       async add(givenOwner?: PersonModel | OrgModel, ownerModelType: 'person' | 'org' = 'person', givenResource?: ResourceModel, readOnly = true): Promise<void> {
         if (readOnly) return;
         const owner = givenOwner ?? store.appStore.currentPerson();
-        const resource = givenResource ?? store.appStore.defaultResource();
-        if (!owner || !resource) return;
+        if (!owner) return;
+        // most tenants have no default resource: the user picks one then
+        const resource = givenResource ?? store.appStore.defaultResource() ?? await store.modelSelectService.selectResource();
+        if (!resource) return;
         const ownership = newOwnership(owner, resource, store.tenantId(), ownerModelType);
         const { OwnershipNewModal } = await import('./ownership-new.modal');
         const modal = await store.modalController.create({

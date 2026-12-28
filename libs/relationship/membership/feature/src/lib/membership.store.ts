@@ -9,7 +9,7 @@ import { doc } from 'firebase/firestore';
 
 import { ExportFormats, memberTypeMatches, yearMatches } from '@okr/shared-categories';
 import { FirestoreService, ChatStatusService } from '@okr/shared-data-access';
-import { AppStore, PersonSelectModal, PersonSelectResult } from '@okr/shared-feature';
+import { AppStore, ModelSelectService, PersonSelectModal, PersonSelectResult } from '@okr/shared-feature';
 import { AddressCollection, AddressModel, CategoryListModel, ExportFormat, GroupCollection, GroupModel, GroupModelName, MembershipCollection, MembershipModel, OrgModel, OrgModelName, OwnershipCollection, OwnershipModel, PersonModel, PersonModelName } from '@okr/shared-models';
 import { groupNewsletterKey, chipMatches, convertDateFormatToString, pickCurrentFavoritePostal, DateFormat, debugListLoaded, fill, generateRandomString, getAvatarInfo, getBirthYear, getCatAbbreviation, getDataRow, getFullName, getSystemQuery, getTodayStr, getYear, hasRole, isAfterDate, isAfterOrEqualDate, isChatOnlyMembership, isMembership, isOngoing, isPerson, nameMatches, warn, chatBlockedAlertMessage, isChatBlockedError, ReportFinding } from '@okr/shared-util-core';
 import { confirm, copyToClipboardWithConfirmation, exportCsv, getCcEmailAddresses, getMainEmailAddresses, lazyService, navigateByUrl, showToast, notify } from '@okr/shared-util-angular';
@@ -86,6 +86,7 @@ export const _MembershipStore = signalStore(
     appStore: inject(AppStore),
     firestoreService: inject(FirestoreService),
     modalController: inject(ModalController),
+    modelSelectService: inject(ModelSelectService),
     // Lazy: the invoice feature barrel carries the whole native-invoicing UI (list, accordion,
     // aging, categories, cost centers) — a static import here put ~100 KB raw of it into every
     // tenant's eager dashboard bundle and broke the release budget (v7.39.0).
@@ -478,19 +479,20 @@ export const _MembershipStore = signalStore(
 
       /******************************** actions ******************************************* */
       /**
-       * Show a modal to add a new membership. The current org from the membership store is used as default org.
+       * Show a modal to add a new membership. The current org from the membership store is used as default org;
+       * a tenant without an org of its own (e.g. bka, bkg) has none, so the user picks the org first.
        * Initially, the modal proposes to add the current person as member to the default org.
        * @param readOnly whether the membership is added in readOnly mode (no editing possible)
        */
       async add(readOnly = true): Promise<void> {
         if (readOnly) { console.log('MembershipStore.add: readOnly mode.'); return; }
         const member = store.member() ?? store.appStore.currentPerson();
-        const org = store.org();
         if (!member) { console.log('MembershipStore.add: no member.'); return; }
-        if (!org) { console.log('MembershipStore.add: no org.'); return; }
-        this.setOrgId(org.okey);
-        const membership = convertMemberAndOrgToMembership(member, PersonModelName, org, OrgModelName, store.tenantId());
-        this.edit(membership, readOnly, true);
+        const memberModelType = store.member() ? store.modelType() ?? PersonModelName : PersonModelName;
+        const org = store.org() ?? await store.modelSelectService.selectOrg();
+        if (!org) return;   // the user closed the org selection
+        const membership = convertMemberAndOrgToMembership(member, memberModelType, org, OrgModelName, store.tenantId());
+        await this.edit(membership, readOnly, true);
       },
 
       /**
@@ -755,8 +757,10 @@ export const _MembershipStore = signalStore(
         const { data, role } = await modal.onDidDismiss();
         if (role === 'confirm' && data && !readOnly) {
           if (isMembership(data, store.tenantId())) {
-            const mcatAbbreviation = getCatAbbreviation(store.membershipCategory(), data.category);
-            data.relLog = getRelLogEntry(data.dateOfEntry, mcatAbbreviation);
+            // the category list of the org that was saved: it may be another one than the org of this store
+            const mcatKey = store.appStore.getOrg(data.orgKey)?.membershipCategoryKey;
+            const mcat = (mcatKey ? store.appStore.tryGetCategory(mcatKey) : undefined) ?? store.membershipCategory();
+            data.relLog = getRelLogEntry(data.dateOfEntry, getCatAbbreviation(mcat, data.category));
             // memberBirthYear can no longer be derived from the person doc (spec 1.19
             // Phase 4 strip) — resolve it from the vault when the form left it empty.
             if (data.memberModelType === PersonModelName && !data.memberBirthYear && data.memberKey) {

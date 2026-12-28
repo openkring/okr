@@ -327,8 +327,10 @@ export const ReservationStore = signalStore(
         // use either reserver (person/org) or resource from the store to prefill the new reservation or use currentPerson and defaultResource
         const reserver = store.currentReserver() ?? store.currentPerson();
         const reserverModelType = store.currentReserver() ? store.reserverModelType() : 'person';
-        const resource = store.currentResource() ?? store.defaultResource();
-        if (reserver && resource) {
+        if (!reserver) return;
+        // most tenants have no default resource: the user picks one then
+        const resource = store.currentResource() ?? store.defaultResource() ?? await this.selectResource();
+        if (resource) {
           newReservation.reserver = getAvatarInfo(reserver, reserverModelType);
           newReservation.resource = getAvatarInfo(resource, 'resource');
           await this.edit(newReservation, readOnly, true);

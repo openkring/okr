@@ -91,10 +91,7 @@ export class OwnershipAccordion {
 
   /******************************* actions *************************************** */
   protected async add(): Promise<void> {
-    const resource = this.defaultResource();
-    if (resource) {
-      await this.store.add(this.owner(), this.ownerModelType(), resource, this.readOnly());
-    }
+    await this.store.add(this.owner(), this.ownerModelType(), this.defaultResource(), this.readOnly());
   }
 
   /**
