@@ -1191,7 +1191,7 @@
       },
       "external": {
         "title": "Diese Seite öffnet sich ausserhalb der App",
-        "text": "{host} lässt sich in der App auf iPhone und iPad nicht direkt anzeigen. Mit dem Knopf unten öffnest du die Seite im Browser."
+        "text": "{host} lässt sich in dieser App nicht direkt anzeigen. Mit dem Knopf unten öffnest du die Seite im Browser."
       },
       "website": "Website",
       "since": "Aufgerufen",
