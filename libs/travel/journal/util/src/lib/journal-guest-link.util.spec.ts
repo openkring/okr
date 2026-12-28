@@ -287,6 +287,14 @@ describe('guestPageDepth', () => {
     expect(guestPageDepth(album, 1, GUEST)).toBeUndefined();
     expect(guestPageDepth(GUEST, undefined, `${GUEST}?show=other`)).toBeUndefined();
   });
+  it('counts a footprint like a page, also ‹ › from one to the next', () => {
+    const footprint = (key: string) => `${GUEST}?footprint=${key}`;
+    expect(guestPageDepth(GUEST, undefined, footprint('a'))).toBe(1);
+    expect(guestPageDepth(footprint('a'), 1, footprint('b'))).toBe(2);
+    expect(guestPageDepth(footprint('a'), 1, page('b'))).toBe(2);
+    expect(guestPageDepth(footprint('a'), undefined, footprint('b'))).toBeUndefined();
+    expect(guestPageDepth(footprint('a'), 1, GUEST)).toBeUndefined();
+  });
 });
 
 describe('sameGuestLinks', () => {

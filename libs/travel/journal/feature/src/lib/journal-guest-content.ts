@@ -28,13 +28,27 @@ function sectionModel(section: GuestPageSection): SectionModel {
 }
 
 /** An image leads into the guest view (after `guestSectionLinks` every `/…` does) in this tab, elsewhere as `okr-img` does it. */
-function guestImageLinks(): ImageLinkHandler {
+export function guestImageLinks(): ImageLinkHandler {
   const router = inject(Router);
   return (url) => {
     if (!url.startsWith('/')) return false;
     void router.navigateByUrl(url);
     return true;
   };
+}
+
+/** A guest link opens without reloading the page; a web link in a new tab, also one the section component drew itself. */
+export function followGuestLink(event: MouseEvent, router: Router): void {
+  const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+  const href = link?.getAttribute('href') ?? '';
+  if (!link || event.defaultPrevented) return;
+  if (/^https?:/i.test(href)) {
+    link.setAttribute('target', '_blank');
+    link.setAttribute('rel', 'noopener noreferrer');
+  } else if (href.startsWith('/') && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+    event.preventDefault();
+    void router.navigateByUrl(href);
+  }
 }
 
 interface GuestMap { center: [number, number]; zoom: number; baseLayers: RouteBaseLayer[]; selectedBaseId: string }
@@ -111,17 +125,7 @@ export class JournalGuestContent {
     return { center: [lat, lng], zoom, baseLayers: routeBaseLayers(options, this.i18n), selectedBaseId: guestBaseLayerId(options, layer) };
   }
 
-  /** A guest link opens without reloading the page; a web link in a new tab, also one the section component drew itself. */
   protected followLink(event: MouseEvent): void {
-    const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
-    const href = link?.getAttribute('href') ?? '';
-    if (!link || event.defaultPrevented) return;
-    if (/^https?:/i.test(href)) {
-      link.setAttribute('target', '_blank');
-      link.setAttribute('rel', 'noopener noreferrer');
-    } else if (href.startsWith('/') && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-      event.preventDefault();
-      void this.router.navigateByUrl(href);
-    }
+    followGuestLink(event, this.router);
   }
 }

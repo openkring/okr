@@ -10,13 +10,13 @@ import { GoogleMapType, GoogleTiles } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { IMAGE_STYLE_SHAPE, ImageConfig, MapConfig, SectionFeedback, SectionModel } from '@okr/shared-models';
-import { googleAttributionOf, ImgDirective, MapView, RouteMap, RouteOverlay, RoutePin, showImageSlider } from '@okr/shared-ui';
+import { googleAttributionOf, IMAGE_LINK_HANDLER, ImgDirective, MapView, RouteMap, RouteOverlay, RoutePin, showImageSlider } from '@okr/shared-ui';
 import { FlyoverMarker, FlyoverMode, FlyoverPlan, JournalCommentItem, JournalFlyover, JournalFooter, JournalGuestName, JournalGuestNameModal, openJournalIceberg } from '@okr/travel-journal-ui';
 import { confirm } from '@okr/shared-util-angular';
 import { fill, registerBundledIcons, sunTimesLine } from '@okr/shared-util-core';
 import { GuestChangesView, GuestCommentView, GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestPageView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
 import {
-  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, FlyTimeline, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestDeviceOf, GuestLinkContext, guestLinkRefused, guestPageError, guestSectionItems, JOURNAL_I18N_KEYS, sameGuestLinks,
+  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, FlyTimeline, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestDeviceOf, GuestLinkContext, guestLinkRefused, guestPageError, guestSectionItems, guestSectionLinks, JOURNAL_I18N_KEYS, sameGuestLinks,
   GUEST_LIST_VIEW_KEY, GuestLayout, guestLayoutKey, guestLayoutOf, guestListViewOf, GuestListView, guestPageModel, guestStats, nextGuestLayout, imageTitle, JournalI18n, map3dPath, parentKeyOf, pickBaseLayer, transportIconOf, transportLabelsOf, travelDay, travelStartDate, weatherLine, weatherOf,
   GuestAlbumPhoto, guestAlbumPhotos, GuestBadge, guestBadgeOf, GuestFocus, guestUrlsExpired, GuestVisitCycle, sameFlight, sameGuestPhotos,
   Iceberg, USNIC_ICEBERGS_ATTRIBUTION,
@@ -33,7 +33,7 @@ import { guestBrowserId } from './journal-guest-browser';
 import { JournalGuestAlbum } from './journal-guest-album';
 import { JournalGuestAlbumButton } from './journal-guest-album-button';
 import { JournalGuestBadge } from './journal-guest-badge';
-import { JournalGuestContent } from './journal-guest-content';
+import { followGuestLink, guestImageLinks, JournalGuestContent } from './journal-guest-content';
 import { JournalGuestHistory } from './journal-guest-history';
 import { JournalGuestPages } from './journal-guest-pages';
 import { openJournalGuestSettings } from './journal-guest-settings.modal';
@@ -97,6 +97,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
  */
 @Component({
   selector: 'okr-journal-guest-page',
+  providers: [{ provide: IMAGE_LINK_HANDLER, useFactory: guestImageLinks }],
   imports: [IonHeader, IonContent, IonIcon, IonSpinner, ImgDirective, NgTemplateOutlet, RouteMap, JournalFeedback, JournalFooter, JournalGuestAlbum, JournalGuestAlbumButton, JournalGuestBadge, JournalGuestContent, JournalGuestPages, JournalSection, JournalFlyover, SvgIconPipe],
   styles: [`
     :host {
@@ -226,7 +227,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
           <button type="button" (click)="history.toOverview(guestPath())">{{ i18n.guest_back() }}</button>
           <h1 tabindex="-1" [style.outline]="'none'">{{ albumTitle() }}</h1>
         } @else if (selected(); as fp) {
-          <button type="button" (click)="selectedKey.set(undefined)">{{ i18n.guest_back() }}</button>
+          <button type="button" (click)="history.toOverview(guestPath())">{{ i18n.guest_back() }}</button>
           <button type="button" class="icon-button" [disabled]="!neighbours().prev" [attr.aria-label]="i18n.guest_prev()" [title]="i18n.guest_prev()"
             (click)="step(neighbours().prev)"><ion-icon src="{{ 'arrow-back-circle' | svgIcon }}" aria-hidden="true" /></button>
           <button type="button" class="icon-button" [disabled]="!neighbours().next" [attr.aria-label]="i18n.guest_next()" [title]="i18n.guest_next()"
@@ -267,7 +268,7 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
       } @else if (albumOpen()) {
         <okr-journal-guest-album [photos]="photos()" />
       } @else if (selected(); as fp) {
-        <div class="story">
+        <div class="story" (click)="followLink($event)">
           @if (!hasHero()) {
             <div class="facts">{{ facts(fp) }}</div>
           }
@@ -442,6 +443,8 @@ export class JournalGuestPage {
   public readonly page = input<string>();
   /** `?show=album`: all photos of the journey. `?page=` wins, and without photos the overview is shown. */
   public readonly show = input<string>();
+  /** `?footprint=<key>`: an open footprint, in the address for the same reason. `?page=` and the album win. */
+  public readonly footprint = input<string>();
 
   private readonly visits = new GuestVisitCycle<GuestJournalView>({
     load: () => this.fetchView(), shown: () => this.view(), show: (view) => this.showView(view), disturbs: (view) => this.disturbs(view),
@@ -473,8 +476,8 @@ export class JournalGuestPage {
   });
   protected readonly view = signal<GuestJournalView | undefined>(undefined);
   protected readonly error = signal('');
-  protected readonly selectedKey = signal<string | undefined>(undefined);
-  protected readonly selected = computed(() => this.view()?.footprints.find((f) => f.key === this.selectedKey()));
+  protected readonly selected = computed(() => (this.page() || this.albumOpen() ? undefined : this.view()?.footprints.find((f) => f.key === this.footprint())));
+  protected readonly selectedKey = computed(() => this.selected()?.key);
   /** Neither a footprint nor a page nor the album is open: map and list. */
   protected readonly overview = computed(() => !this.selected() && !this.page() && !this.albumOpen());
 
@@ -493,12 +496,20 @@ export class JournalGuestPage {
     void this.router.navigateByUrl(`${this.guestPath()}?show=album`);
   }
 
-  /** The album is not a footprint: an open one closes, no visit is reported. */
+  /** The album opens at its top. */
   private watchAlbum(): void {
     effect(() => {
       if (!this.albumOpen()) return;
+      untracked(() => void this.content()?.scrollToTop(0));
+    });
+  }
+
+  /** Another footprint, also by the browser's back and forward: from its top, without the image that was open. */
+  private watchFootprint(): void {
+    effect(() => {
+      if (!this.selectedKey()) return;
       untracked(() => {
-        this.selectedKey.set(undefined);
+        this.openImage.set(undefined);
         void this.content()?.scrollToTop(0);
       });
     });
@@ -552,7 +563,7 @@ export class JournalGuestPage {
     void this.router.navigateByUrl(`${this.guestPath()}?page=${encodeURIComponent(pageKey)}`);
   }
 
-  /** The page of the address, once the journal is there. A page is not a footprint: an open one closes, no visit is reported. */
+  /** The page of the address, once the journal is there. */
   private watchPage(): void {
     effect(() => {
       const pageKey = this.page();
@@ -560,10 +571,7 @@ export class JournalGuestPage {
       untracked(() => {
         this.pageView.set(undefined);
         this.pageRequest++;
-        if (pageKey) {
-          this.selectedKey.set(undefined);
-          void this.loadPage(pageKey);
-        }
+        if (pageKey) void this.loadPage(pageKey);
       });
     });
   }
@@ -595,12 +603,19 @@ export class JournalGuestPage {
     return { prev: i > 0 ? list[i - 1].key : undefined, next: i >= 0 && i < list.length - 1 ? list[i + 1].key : undefined };
   });
 
-  /** ‹ ›: the previous or next footprint, from its top. */
+  /** ‹ ›: the previous or next footprint. */
   protected step(footprintKey: string | undefined): void {
-    if (!footprintKey) return;
-    this.openImage.set(undefined);
-    this.selectedKey.set(footprintKey);
-    void this.content()?.scrollToTop(0);
+    if (footprintKey) this.showFootprint(footprintKey);
+  }
+
+  /** An entry of its own in the browser's history: its back button leads to the overview, not out of the guest view. */
+  private showFootprint(footprintKey: string): void {
+    void this.router.navigateByUrl(`${this.guestPath()}?footprint=${encodeURIComponent(footprintKey)}`);
+  }
+
+  /** A link in the text of a footprint. */
+  protected followLink(event: MouseEvent): void {
+    followGuestLink(event, this.router);
   }
 
   /**
@@ -617,7 +632,8 @@ export class JournalGuestPage {
     const weather = facts.weather;
     const chipIcon = weather ? { chip: weatherLine(weather), name: weatherCodeToIcon(weather.code), set: WEATHER_ICON_SET } : undefined;
     const byKey = new Map((fp.sections ?? []).map((s) => [s.key, s]));
-    return guestSectionItems(fp.sections ?? [], '').map((item) => {
+    // links into the app lead into the guest view or are only text, as on the internal pages
+    return guestSectionItems(fp.sections ?? [], '').map((i) => ({ ...i, section: guestSectionLinks(i.section, this.pageLinks()) })).map((item) => {
       const feedback = this.feedbackOf(item.section, byKey.get(item.section.okey));
       const resolved = {
         map: item.section.type === 'map' ? this.mapOf(item.section, fp) : undefined,
@@ -812,6 +828,7 @@ export class JournalGuestPage {
     this.reportVisits();
     this.watchPage();
     this.watchAlbum();
+    this.watchFootprint();
     this.watchFocus();
     this.watchReader();
     this.watchFlight();
@@ -964,7 +981,7 @@ export class JournalGuestPage {
   protected open(footprintKey: string): void {
     this.endFlight();
     // the pin of a footprint that was removed while the flight was on
-    if (this.view()?.footprints.some((f) => f.key === footprintKey)) this.selectedKey.set(footprintKey);
+    if (this.view()?.footprints.some((f) => f.key === footprintKey)) this.showFootprint(footprintKey);
   }
 
   /** Something opened during the flight ends it; back on the overview the new flyover shows the whole trip instead of flying again. */

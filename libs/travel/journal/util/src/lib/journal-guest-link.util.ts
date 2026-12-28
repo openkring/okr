@@ -192,12 +192,12 @@ export function guestSectionLinks<T extends object>(section: T, ctx: GuestLinkCo
   return guestLinksIn(section, ctx) as T;
 }
 
-// ---------------------------------------------------------------- the way back from a page or the album
+// ---------------------------------------------------------------- the way back from a footprint, a page or the album
 
-/** Whether a query opens something above the overview: `?page=<key>` or `?show=album`. */
+/** Whether a query opens something above the overview: `?footprint=<key>`, `?page=<key>` or `?show=album`. */
 function isGuestSubView(query: string | undefined): boolean {
   const params = new URLSearchParams(query);
-  return !!params.get('page') || params.get('show') === 'album';
+  return !!params.get('footprint') || !!params.get('page') || params.get('show') === 'album';
 }
 
 /**
