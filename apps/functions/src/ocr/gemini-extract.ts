@@ -12,11 +12,13 @@ export const OCR_MODEL = 'gemini-3.6-flash';
 
 /**
  * Run Gemini multimodal extraction on a local file. Inline base64 (recommended for ≤~20MB single-shot).
- * Returns the parsed raw extraction, `undefined` when Gemini is blocked (the caller falls back to the QR-bill),
+ * Returns the parsed raw extraction, `undefined` when Gemini is blocked or the uploader has not agreed (the caller falls back to the QR-bill),
  * or throws on an empty/invalid response.
  */
 export async function geminiExtract(
   tenantId: string,
+  /** Who uploaded the file: their consent decides. */
+  uid: string | undefined,
   apiKey: string,
   localPath: string,
   mimeType: string,
@@ -27,6 +29,7 @@ export async function geminiExtract(
 
   const result = await askGemini({
     tenantId,
+    uid,
     feature: 'receipts',
     apiKey,
     request: {

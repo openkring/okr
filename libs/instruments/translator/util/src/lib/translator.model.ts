@@ -3,6 +3,8 @@ export const AUTO_DETECT = '';
 
 /** Longest text one call translates (the provider bills per character). */
 export const TRANSLATOR_MAX_TEXT = 1000;
+/** `details.reason` of the function's refusal when the member has not agreed to Google AI (spec 1.179). */
+export const AI_CONSENT_REASON = 'aiConsent';
 
 /** The language pair the user picked and the live view's flashlight; remembered per device. `source` may be AUTO_DETECT. */
 export interface TranslatorSettings {

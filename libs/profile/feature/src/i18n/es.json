@@ -376,5 +376,11 @@
     "confirm_request": "Se eliminará tu acceso a esta app y se solicitará la baja de tu membresía. No se puede deshacer. ¿Continuar?",
     "done_none": "Tu acceso se ha eliminado. Ahora se cerrará tu sesión.",
     "done_request": "Hemos recibido tu baja y tu acceso se ha eliminado. Ahora se cerrará tu sesión."
+  },
+  "ai_consent": {
+    "title": "IA de Google",
+    "toggle": "Usar la IA de Google",
+    "description": "Si lo permites, contenidos como recibos, preguntas y textos pueden enviarse a Google para analizarlos o traducirlos.",
+    "details": "¿Qué se envía?"
   }
 }

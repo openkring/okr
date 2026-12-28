@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonContent, IonItem, IonLabel, IonList, IonNote, ModalController } from '@ionic/angular';
 
-import { I18nService, WITHOUT_AI_I18N_KEY } from '@okr/shared-i18n';
+import { I18nService, WITHOUT_AI_CONSENT_I18N_KEY, WITHOUT_AI_I18N_KEY } from '@okr/shared-i18n';
 import { ProspectModel } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Checkbox, Header, Spinner, TextareaInput } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
@@ -151,9 +151,12 @@ export class AgentResultModal implements OnInit {
   // direct inject, no store: the store opens this modal (see ProspectEditModal)
   private readonly i18nService = inject(I18nService);
   protected readonly i18n = this.i18nService.translateAll(PROSPECT_I18N_KEYS) as ProspectI18n;
-  protected readonly withoutAiNote = this.i18nService.translateAll({ note: WITHOUT_AI_I18N_KEY }).note;
+  private readonly withoutAiNotes = this.i18nService.translateAll({ off: WITHOUT_AI_I18N_KEY, notAllowed: WITHOUT_AI_CONSENT_I18N_KEY });
+  protected readonly withoutAiNote = computed(() => this.aiAllowed() ? this.withoutAiNotes.off() : this.withoutAiNotes.notAllowed());
 
   public readonly mode = input.required<AgentResultMode>();
+  /** The user's own consent to Google's AI: decides which note explains a result made without it. */
+  public readonly aiAllowed = input(true);
   /** the lead of the action; absent for a newsletter */
   public readonly prospect = input<ProspectModel | undefined>(undefined);
   /** Runs the callable; rejects with an Error carrying the plain message to show. Not used by a newsletter. */

@@ -376,5 +376,11 @@
     "confirm_request": "Ton accès à cette app sera supprimé et la fin de ton adhésion demandée. Ce n'est pas réversible. Continuer?",
     "done_none": "Ton accès est supprimé. Tu vas être déconnecté.",
     "done_request": "Ta démission est reçue et ton accès est supprimé. Tu vas être déconnecté."
+  },
+  "ai_consent": {
+    "title": "IA de Google",
+    "toggle": "Utiliser l'IA de Google",
+    "description": "Si tu l'autorises, des contenus comme les justificatifs, les questions et les textes peuvent être envoyés à Google pour être analysés ou traduits.",
+    "details": "Qu'est-ce qui est envoyé ?"
   }
 }

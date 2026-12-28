@@ -6,7 +6,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { of } from 'rxjs';
 import { map } from 'rxjs/operators';
 
-import { AppStore } from '@okr/shared-feature';
+import { AiConsentService, AppStore } from '@okr/shared-feature';
 import { DocumentModel } from '@okr/shared-models';
 import { I18nService } from '@okr/shared-i18n';
 import { showToast } from '@okr/shared-util-angular';
@@ -60,6 +60,7 @@ export const RagStore = signalStore(
     withState(initialRagState),
     withProps(() => ({
         appStore: inject(AppStore),
+        aiConsentService: inject(AiConsentService),
         activityService: inject(ActivityService),
         uploadService: inject(UploadService),
         documentService: inject(DocumentService),
@@ -107,6 +108,8 @@ export const RagStore = signalStore(
          */
         async addDocument(files: File[]): Promise<void> {
             if (files.length === 0) return;
+            // the upload is indexed by Google; without consent it stays out of the assistant's index
+            await store.aiConsentService.ensure();
             const tenantId = store.appStore.env.tenantId;
             const currentUser = store.currentUser();
             const storagePath = `tenant/${tenantId}/rag`;
@@ -143,6 +146,8 @@ export const RagStore = signalStore(
 
         async query(question: string): Promise<void> {
             if (!question.trim() || store.isLoading()) return;
+            await store.aiConsentService.ensure();   // without consent the server answers with its plain search
+            if (store.isLoading()) return;           // a second question sent while the first one was waiting here
 
             patchState(store, { isLoading: true, error: null });
 

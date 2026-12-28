@@ -37,5 +37,9 @@
     "modelFailed": "La reconnaissance de texte n'a pas pu être chargée. Vérifie ta connexion et réessaie.",
     "hint": "Tiens la caméra immobile au-dessus d'un texte.",
     "privacy": "Le texte est reconnu sur ton appareil. Seul le texte reconnu est envoyé à Google pour la traduction, jamais l'image."
+  },
+  "consent": {
+    "text": "Le traducteur envoie tes textes à Google. Tu ne l'as pas encore autorisé, c'est pourquoi tu ne peux pas l'utiliser.",
+    "button": "Modifier ton choix"
   }
 }

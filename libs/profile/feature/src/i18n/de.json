@@ -376,5 +376,11 @@
     "confirm_request": "Dein Login für diese App wird gelöscht und die Kündigung deiner Mitgliedschaft beantragt. Das lässt sich nicht rückgängig machen. Fortfahren?",
     "done_none": "Dein Login ist gelöscht. Du wirst jetzt abgemeldet.",
     "done_request": "Deine Kündigung ist eingegangen und dein Login ist gelöscht. Du wirst jetzt abgemeldet."
+  },
+  "ai_consent": {
+    "title": "KI von Google",
+    "toggle": "KI von Google nutzen",
+    "description": "Wenn du das erlaubst, dürfen Inhalte wie Belege, Fragen und Texte für die Auswertung oder Übersetzung an Google gehen.",
+    "details": "Was wird gesendet?"
   }
 }

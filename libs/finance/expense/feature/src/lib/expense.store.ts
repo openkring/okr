@@ -7,7 +7,7 @@ import { patchState, signalStore, withComputed, withMethods, withProps, withStat
 import { captureException } from '@sentry/angular';
 
 import { ENV } from '@okr/shared-config';
-import { AppStore } from '@okr/shared-feature';
+import { AiConsentService, AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { hasRole, sanitizeFileName } from '@okr/shared-util-core';
 import { showToast } from '@okr/shared-util-angular';
@@ -62,6 +62,7 @@ export const ExpenseStore = signalStore(
   withProps(() => ({
     env:                     inject(ENV),
     appStore:                inject(AppStore),
+    aiConsentService:        inject(AiConsentService),
     modalController:         inject(ModalController),
     alertController:         inject(AlertController),
     toastController:         inject(ToastController),
@@ -272,8 +273,11 @@ export const ExpenseStore = signalStore(
       let newAddressKey: string | undefined;
       let expenseKey: string | undefined;
 
-      // Step 1 — IBAN (only for transfers to the employee; 'issuer' transfers need no IBAN here)
       patchState(store, { submitStep: 'iban' });
+      // The uploaded receipts are read with Google's AI: ask before the upload. Without consent they are not read.
+      await store.aiConsentService.ensure();
+
+      // Step 1 — IBAN (only for transfers to the employee; 'issuer' transfers need no IBAN here)
       try {
         const normalizedIban = normalizeIban(formValue.iban ?? '');
         if (formValue.transferTo === 'me' && normalizedIban.length > 0) {

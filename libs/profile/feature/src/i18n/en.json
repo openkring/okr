@@ -376,5 +376,11 @@
     "confirm_request": "Your login for this app will be deleted and the cancellation of your membership requested. This cannot be undone. Continue?",
     "done_none": "Your login is deleted. You will now be signed out.",
     "done_request": "Your cancellation has been received and your login is deleted. You will now be signed out."
+  },
+  "ai_consent": {
+    "title": "AI from Google",
+    "toggle": "Use AI from Google",
+    "description": "If you allow this, content such as receipts, questions and texts may go to Google to be read or translated.",
+    "details": "What is sent?"
   }
 }

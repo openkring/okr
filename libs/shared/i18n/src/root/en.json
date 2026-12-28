@@ -411,5 +411,6 @@
       }
     }
   },
-  "without_ai": "The AI assistant is currently switched off. This result was made without it and is therefore simpler."
+  "without_ai": "The AI assistant is currently switched off. This result was made without it and is therefore simpler.",
+  "without_ai_consent": "You have not allowed AI from Google. This result was made without it and is therefore simpler. You can change this in your profile under «Privacy»."
 }

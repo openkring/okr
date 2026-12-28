@@ -40,6 +40,13 @@ describe('PROCESSOR_CATALOGUE', () => {
     }
   });
 
+  it('names Cloud Translation for tenants with the instruments block, under the Cloud DPA', () => {
+    const translate = PROCESSOR_CATALOGUE.find((p) => p.key === 'googletranslate');
+    expect(translate?.role).toBe('processor');
+    expect(translate?.dpaUrl).toBe('https://cloud.google.com/terms/data-processing-addendum');
+    expect(translate?.cloudFunctions).toContain('translator');
+  });
+
   it('covers the always-on platform layer', () => {
     const keys = PROCESSOR_CATALOGUE.map((p) => p.key);
     for (const k of ['firebase', 'sentry', 'imgix']) {

@@ -8,6 +8,7 @@ import { geminiApiKey, indexStorageFile, removeFromFileStore } from '../rag/file
 import { errorInfo } from '../rag/index-replace';
 import { geminiClient } from './client';
 import { isGeminiBlocked, isGeminiRefusal } from './ask';
+import { readAiConsent, uploaderOf } from './consent';
 import { firestoreGeminiStore } from './store';
 import { monthKey } from '../_gateway/quota';
 import { utcStamp } from './usage.util';
@@ -50,6 +51,8 @@ export interface QueueDeps {
   isBlocked(): Promise<boolean>;
   list(limit: number): Promise<QueueEntry[]>;
   exists(path: string): Promise<boolean>;
+  /** The uploader of the file agrees to Google AI now; throws when that cannot be read. */
+  hasConsent(path: string): Promise<boolean>;
   index(e: QueueEntry): Promise<void>;
   /** Takes the document out of the index again (the file went while it was indexed). */
   unindex(e: QueueEntry): Promise<void>;
@@ -109,7 +112,8 @@ export function makeRunGeminiIndexQueue(deps: QueueDeps, clock: Partial<QueueClo
 }
 
 async function indexOne(deps: QueueDeps, entry: QueueEntry): Promise<void> {
-  if (!(await deps.exists(entry.storagePath))) {
+  // The consent is read now, not when the file was queued: it may have been withdrawn since.
+  if (!(await deps.exists(entry.storagePath)) || !(await deps.hasConsent(entry.storagePath))) {
     // An older indexed version of the file must not stay answerable; a failing unindex keeps the entry for the next night.
     await deps.unindex(entry);
     await deps.remove(entry);
@@ -137,6 +141,10 @@ export const runGeminiIndexQueue = makeRunGeminiIndexQueue({
   async exists(path) {
     const [exists] = await getStorage().bucket().file(path).exists();
     return exists;
+  },
+  async hasConsent(path) {
+    const [metadata] = await getStorage().bucket().file(path).getMetadata();
+    return readAiConsent(uploaderOf(metadata.metadata));
   },
   async index(entry) {
     await indexStorageFile(geminiClient(geminiApiKey.value()), getStorage().bucket().name, entry.storagePath, entry.contentType, entry.tenantId);

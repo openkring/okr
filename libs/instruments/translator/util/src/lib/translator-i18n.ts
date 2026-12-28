@@ -24,6 +24,8 @@ export const TRANSLATOR_I18N_KEYS = {
   error_failed:    PFX + 'error.failed',
   error_busy:      PFX + 'error.busy',
   error_languages: PFX + 'error.languages',
+  consent_text:    PFX + 'consent.text',
+  consent_button:  PFX + 'consent.button',
   retry:           PFX + 'retry',
   live_open:       PFX + 'live.open',
   live_close:      PFX + 'live.close',

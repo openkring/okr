@@ -143,6 +143,11 @@ export const PROFILE_I18N_KEYS = {
   policy_error:                    PFX + 'policy.error',
   policy_contact:                  PFX + 'policy.contact',
 
+  ai_consent_title:                PFX + 'ai_consent.title',
+  ai_consent_toggle:               PFX + 'ai_consent.toggle',
+  ai_consent_description:          PFX + 'ai_consent.description',
+  ai_consent_details:              PFX + 'ai_consent.details',
+
   export_title:                    PFX + 'export.title',
   export_description:              PFX + 'export.description',
   export_button:                   PFX + 'export.button',

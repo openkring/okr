@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { toCents } from './ocr-extract.util';
-import { qrToRawExtraction, skipMismatchCheck, WITHOUT_AI_BOOKING_NOTE } from './qr-fallback.util';
+import { qrToRawExtraction, skipMismatchCheck, WITHOUT_AI_BOOKING_NOTE, keepsPriorResult } from './qr-fallback.util';
 
 const QR = ['SPC', '0200', '1', 'CH4431999123000889012', 'S', 'iWay AG', '', '', '', '', 'CH',
   '', '', '', '', '', '', '', '39.00', 'CHF', '', '', '', '', '', '', '',
@@ -40,5 +40,19 @@ describe('skipMismatchCheck', () => {
 describe('WITHOUT_AI_BOOKING_NOTE', () => {
   it('is the agreed text', () => {
     expect(WITHOUT_AI_BOOKING_NOTE).toBe('Beleg nicht automatisch gelesen, bitte Konto, Datum und Betrag prüfen');
+  });
+});
+
+describe('keepsPriorResult', () => {
+  const read = { documentKey: 'd1', withoutAi: false };
+  it('keeps what Gemini read when the uploader does not agree', () => {
+    expect(keepsPriorResult(read, false)).toBe(true);
+    expect(keepsPriorResult({ documentKey: 'd1' }, false)).toBe(true);   // from before the flag existed
+  });
+  it('reads again with consent, after a failed extraction and when Gemini was not used', () => {
+    expect(keepsPriorResult(read, true)).toBe(false);
+    expect(keepsPriorResult({ documentKey: '' }, false)).toBe(false);
+    expect(keepsPriorResult({ documentKey: 'd1', withoutAi: true }, false)).toBe(false);
+    expect(keepsPriorResult(undefined, false)).toBe(false);
   });
 });

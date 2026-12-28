@@ -73,5 +73,21 @@
     "install": "Install",
     "guide": "Show me how",
     "close": "Close"
+  },
+  "ai_consent": {
+    "title": "AI from Google",
+    "intro": "Some features use services from Google. For these we send content to Google, for example:",
+    "item": {
+      "receipts": "receipts and invoices, so that amount, date and recipient are recognised",
+      "questions": "questions and documents, so that the assistant can answer",
+      "contracts": "contracts, to create a summary",
+      "translator": "texts for the translator",
+      "drafts": "details and web pages that drafts and entries are made from"
+    },
+    "data": "Receipts, documents and texts can contain names and other personal details. Google does not use them to improve its products. They may be processed outside Switzerland.",
+    "choice": "You can decline and keep using the app. You then enter receipts by hand, and the translator is not available to you. You can change your choice at any time in your profile under «Privacy».",
+    "allow": "Allow",
+    "decline": "Decline",
+    "error": "Your answer could not be saved. Please try again."
   }
 }

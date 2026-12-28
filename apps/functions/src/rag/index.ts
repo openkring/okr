@@ -7,9 +7,9 @@ import { makeHandleCreated, makeHandleDeleted } from './index-replace';
 import { checkAdminRole, checkAppCheckToken, checkAuthentication, checkStringField, getCallerTenantId } from '@okr/shared-util-functions';
 import { checkWindowQuota, getMonthlyCount, incrementMonthlyCount } from '../_gateway/quota';
 import { AppConfigCollection, DocumentCollection, SectionCollection } from '@okr/shared-models';
-import { askGemini, geminiClient, isGeminiBlocked, isGeminiRefusal, recordGeminiRefusal } from '../_gemini';
+import { askGemini, geminiClient, isGeminiBlocked, isGeminiRefusal, mayUseAi, readAiConsent, recordGeminiRefusal, uploaderOf } from '../_gemini';
 import { enqueueIndex, recordIndexed, removeQueueEntry } from '../_gemini/index-queue';
-import { SearchableDoc, WITHOUT_AI_FOUND, WITHOUT_AI_NONE, docsInScope, searchDocuments, withoutFallbackTurns } from './document-search.util';
+import { SearchableDoc, WITHOUT_AI_FOUND, WITHOUT_AI_NONE, WITHOUT_CONSENT_FOUND, WITHOUT_CONSENT_NONE, docsInScope, searchDocuments, withoutFallbackTurns } from './document-search.util';
 import { findFileStore, geminiApiKey, getOrCreateFileStore, indexStorageFile, removeFromFileStore } from './file-store';
 import {
     defaultSystemPrompt,
@@ -42,6 +42,8 @@ export async function handleRagFileCreated(event: StorageEvent): Promise<void> {
     logger.info(`onRagFileCreated: "${objectName}" (${contentType})`);
 
     await makeHandleCreated({
+        hasConsent: () => readAiConsent(uploaderOf(event.data.metadata)),
+        removeCopies: () => removeFromFileStore(geminiClient(geminiApiKey.value()), objectName, tenantId),
         // Counted as "without AI" nowhere: a queued upload is not a member's question.
         isBlocked: () => isGeminiBlocked(),
         enqueue: () => enqueueIndex(objectName, contentType, tenantId),
@@ -188,7 +190,7 @@ export interface RagResponse {
  * come from Firestore for the caller's tenant, never from the request. Firestore allows one
  * array-contains per query, so the `rag` folder is filtered in memory.
  */
-async function answerWithoutGemini(tenantId: string, question: string, scope: string | undefined): Promise<RagResponse> {
+async function answerWithoutGemini(tenantId: string, question: string, scope: string | undefined, consent = true): Promise<RagResponse> {
     const snap = await getFirestore()
         .collection(DocumentCollection)
         .where('tenants', 'array-contains', tenantId)
@@ -199,7 +201,8 @@ async function answerWithoutGemini(tenantId: string, question: string, scope: st
         .map((d) => d.data())
         .filter((d) => Array.isArray(d['folderKeys']) && d['folderKeys'].includes('rag')) as SearchableDoc[];
     const sources = searchDocuments(question, docsInScope(candidates, tenantId, scope));
-    return { answer: sources.length > 0 ? WITHOUT_AI_FOUND : WITHOUT_AI_NONE, sources, withoutAi: true };
+    const [found, none] = consent ? [WITHOUT_AI_FOUND, WITHOUT_AI_NONE] : [WITHOUT_CONSENT_FOUND, WITHOUT_CONSENT_NONE];
+    return { answer: sources.length > 0 ? found : none, sources, withoutAi: true };
 }
 
 /**
@@ -248,8 +251,10 @@ export const queryRag = onSecureCall('queryRag',
         // monthly cap. Both before the SDK call — that is the one that costs money.
         const nowMs = Date.now();
         await checkWindowQuota(RAG_PROVIDER_ID, { tenantId, uid: request.auth?.uid ?? null, isAdmin: false }, RAG_WINDOW);
+        const uid = request.auth?.uid;
+        if (!(await mayUseAi(uid))) return answerWithoutGemini(tenantId, question, config.documentScope, false);
         // A block needs neither the monthly cap nor the store; the answer is a document search.
-        if (await isGeminiBlocked({ tenantId, feature: 'assistant' })) {
+        if (await isGeminiBlocked({ tenantId, uid, feature: 'assistant' })) {
             return answerWithoutGemini(tenantId, question, config.documentScope);
         }
         if (await getMonthlyCount(RAG_PROVIDER_ID, nowMs) >= RAG_MONTHLY_CAP) {
@@ -282,6 +287,7 @@ export const queryRag = onSecureCall('queryRag',
 
             const result = await askGemini({
                 tenantId,
+                uid,
                 feature: 'assistant',
                 apiKey: geminiApiKey.value(),
                 request: {

@@ -396,6 +396,34 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
       'Belege und Dokumente, die du hochgeladen hast, wurden zur automatischen Auswertung an den Dienst übermittelt. Dasselbe gilt für Texte öffentlicher Websites, auf denen du genannt bist und die dein Verein ausgelesen hat. Der Anbieter verwendet sie vertraglich nicht zur Produktverbesserung.',
   },
   {
+    key: 'googletranslate',
+    name: 'Google Cloud Translation (Übersetzer)',
+    legalEntity: 'Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, IE',
+    role: 'processor',
+    category: 'saasService',
+    country: 'IE',
+    transferMechanism: 'adequacyDecision',
+    purposes: [
+      'Übersetzung von Texten, die ein Mitglied im Übersetzer eingibt oder diktiert',
+      'Übersetzung von Text, den die Kamera in der Live-Ansicht erkennt (nie das Bild)',
+    ],
+    dataClasses: ['identity', 'content'],
+    retentionText: 'Texte werden vom Anbieter nicht zur Produktverbesserung genutzt; bei uns bleibt nur die Übersetzung, höchstens einen Tag und ohne Bezug zur Person',
+    securityMeasures: [
+      'Verschlüsselte Übertragung',
+      'Aufruf nur serverseitig, keine Zugangsdaten im Client',
+      'Nur nach Einwilligung des Mitglieds; die Cloud Function prüft sie vor jedem Aufruf',
+    ],
+    // Cloud Translation ist ein Google-Cloud-Dienst: hier gilt der Cloud DPA, nicht der der Gemini Developer API.
+    dpaUrl: 'https://cloud.google.com/terms/data-processing-addendum',
+    privacyUrl: 'https://docs.cloud.google.com/translate/data-usage',
+    contact: 'legal-notices@google.com',
+    enabledWhen: byFeatureBlock('instruments'),
+    cloudFunctions: ['translator', '_gateway/adapters/google-translate.ts'],
+    memberNoticeDe:
+      'Texte, die du im Übersetzer eingegeben oder mit der Kamera erfasst hast, wurden zum Übersetzen an Google übermittelt. Bei uns liegt höchstens einen Tag lang die Übersetzung in einem Zwischenspeicher, ohne Bezug zu dir. Der Anbieter verwendet sie vertraglich nicht zur Produktverbesserung.',
+  },
+  {
     key: 'regasoft',
     name: 'Regasoft / Swiss Rowing (Verbandsportal)',
     // Eine "Regasoft AG" gibt es nicht: Regasoft ist das Regatta- und Meldeportal des

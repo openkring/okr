@@ -73,5 +73,21 @@
     "install": "Installieren",
     "guide": "So geht's",
     "close": "Schliessen"
+  },
+  "ai_consent": {
+    "title": "KI von Google",
+    "intro": "Einige Funktionen nutzen Dienste von Google. Dafür schicken wir Inhalte an Google, zum Beispiel:",
+    "item": {
+      "receipts": "Belege und Rechnungen, damit Betrag, Datum und Empfänger erkannt werden",
+      "questions": "Fragen und Dokumente, damit der Assistent antworten kann",
+      "contracts": "Verträge, damit eine Zusammenfassung entsteht",
+      "translator": "Texte für den Übersetzer",
+      "drafts": "Angaben und Webseiten, aus denen Entwürfe und Einträge entstehen"
+    },
+    "data": "Belege, Dokumente und Texte können Namen und andere persönliche Angaben enthalten. Google verwendet sie nicht, um seine Produkte zu verbessern. Die Verarbeitung kann ausserhalb der Schweiz stattfinden.",
+    "choice": "Du kannst ablehnen und die App weiter nutzen. Belege erfasst du dann von Hand, und der Übersetzer steht dir nicht zur Verfügung. Deine Wahl kannst du jederzeit im Profil unter «Datenschutz» ändern.",
+    "allow": "Erlauben",
+    "decline": "Ablehnen",
+    "error": "Deine Antwort konnte nicht gespeichert werden. Versuche es nochmals."
   }
 }

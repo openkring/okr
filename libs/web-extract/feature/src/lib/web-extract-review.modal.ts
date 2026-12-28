@@ -5,7 +5,7 @@ import {
   IonSelect, IonSelectOption, ModalController,
 } from '@ionic/angular';
 
-import { I18nService, WITHOUT_AI_I18N_KEY } from '@okr/shared-i18n';
+import { I18nService, WITHOUT_AI_CONSENT_I18N_KEY, WITHOUT_AI_I18N_KEY } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ChangeConfirmation, Header } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
@@ -178,12 +178,15 @@ export class WebExtractReviewModal {
   private readonly modalController = inject(ModalController);
   private readonly i18nService = inject(I18nService);
   protected readonly i18n = this.i18nService.translateAll(WEB_EXTRACT_I18N_KEYS) as WebExtractI18n;
-  protected readonly withoutAiNote = this.i18nService.translateAll({ note: WITHOUT_AI_I18N_KEY }).note;
+  private readonly withoutAiNotes = this.i18nService.translateAll({ off: WITHOUT_AI_I18N_KEY, notAllowed: WITHOUT_AI_CONSENT_I18N_KEY });
+  protected readonly withoutAiNote = computed(() => this.aiAllowed() ? this.withoutAiNotes.off() : this.withoutAiNotes.notAllowed());
 
   public readonly review = input.required<WebExtractReview>();
   public readonly subject = input.required<ReviewSubject>();
   public readonly stored = input.required<StoredData>();
   public readonly loadImage = input.required<LoadImage>();
+  /** The user's own consent to Google's AI: decides which note explains a result made without it. */
+  public readonly aiAllowed = input(true);
   /** The page was read without the AI assistant (links and structured data only); an older server leaves it out. */
   public readonly withoutAi = input(false);
 

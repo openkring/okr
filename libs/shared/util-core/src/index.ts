@@ -1,3 +1,4 @@
+export * from './lib/ai-consent.util';
 export * from './lib/attendee.util';
 export * from './lib/auth.util';
 export * from './lib/platform.util';

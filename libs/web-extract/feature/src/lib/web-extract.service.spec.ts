@@ -9,7 +9,8 @@ vi.mock('@okr/shared-config', () => ({ activeFirebaseApp: vi.fn() }));
 vi.mock('@okr/activity-data-access', () => ({ ActivityService: class {} }));
 vi.mock('@okr/avatar-data-access', () => ({ AvatarService: class {} }));
 vi.mock('@okr/shared-data-access', () => ({ FirestoreService: class {} }));
-vi.mock('@okr/shared-i18n', () => ({ I18nService: class {} }));
+vi.mock('@okr/shared-feature', () => ({ AiConsentService: class {} }));
+vi.mock('@okr/shared-i18n', () => ({ I18nService: class {}, withoutAiI18nKey: (aiAllowed: boolean) => (aiAllowed ? 'off' : 'notAllowed') }));
 vi.mock('@okr/shared-util-angular', () => ({ AlertService: class {} }));
 vi.mock('./web-extract-save.service', () => ({ WebExtractSaveService: class {} }));
 vi.mock('./web-extract-review.modal', () => ({ WebExtractReviewModal: class {} }));
@@ -17,6 +18,7 @@ vi.mock('./web-extract-review.modal', () => ({ WebExtractReviewModal: class {} }
 import { ActivityService } from '@okr/activity-data-access';
 import { AvatarService } from '@okr/avatar-data-access';
 import { FirestoreService } from '@okr/shared-data-access';
+import { AiConsentService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { AddressModel, OrgModel } from '@okr/shared-models';
 import { AlertService } from '@okr/shared-util-angular';
@@ -40,24 +42,35 @@ describe('WebExtractService', () => {
   const modals = { create: vi.fn(async (_options: { componentProps: Record<string, unknown> }) => modal) };
   const loading = { present: vi.fn(), dismiss: vi.fn() };
   const firestore = { getDataOnceStrict: vi.fn() };
+  const consent = { ensure: vi.fn() };
   let service: WebExtractService;
 
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     callable.mockResolvedValue({ data: EXTRACTION });
+    consent.ensure.mockResolvedValue(true);
     firestore.getDataOnceStrict.mockImplementation(async (collection: string) => (collection === 'orgs' ? [org] : []));
     const texts = (keys: Record<string, string>) => Object.fromEntries(Object.keys(keys).map((k) => [k, () => `${k} {count}`]));
     service = Injector.create({
       providers: [
         { provide: WebExtractService, useClass: WebExtractService, deps: [] },
+        { provide: AiConsentService, useValue: consent },
         { provide: FirestoreService, useValue: firestore }, { provide: AvatarService, useValue: { read: () => of(undefined) } },
         { provide: ActivityService, useValue: { log: vi.fn(), duringBulkImport: (work: () => unknown) => work() } },
         { provide: WebExtractSaveService, useValue: saver }, { provide: AlertService, useValue: alerts },
         { provide: ModalController, useValue: modals }, { provide: LoadingController, useValue: { create: async () => loading } },
-        { provide: I18nService, useValue: { translate: (key: string) => of(key), translateAll: texts } },
+        { provide: I18nService, useValue: { translate: (key: string) => of(key), translateOnce: async (key: string) => key, translateAll: texts } },
       ],
     }).get(WebExtractService);
+  });
+
+  it('asks for the AI consent before the website is read and tells the review what was answered', async () => {
+    modal.onWillDismiss.mockResolvedValue({ role: 'cancel', data: undefined });
+    consent.ensure.mockImplementation(async () => { expect(callable).not.toHaveBeenCalled(); return false; });
+    await service.run(address, 'test', undefined);
+    expect(consent.ensure).toHaveBeenCalledTimes(1);
+    expect(modals.create.mock.calls[0][0].componentProps).toMatchObject({ aiAllowed: false });
   });
 
   it('saves nothing when the review is cancelled', async () => {

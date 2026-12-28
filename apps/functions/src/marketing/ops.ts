@@ -55,15 +55,18 @@ export const TIMELINE_LIMIT = 20;
 const HINT_MAX = 500;
 const KEY = /^[A-Za-z0-9_-]{1,128}$/;
 
+/** Who asks: their consent decides, their tenant is counted. */
+type AiUser = { tenantId: string; uid: string };
+
 export interface MarketingDeps extends CallerDeps {
   checkWindow: typeof checkWindowQuota;
   getMonthlyCount: typeof getMonthlyCount;
   incrementMonthlyCount: typeof incrementMonthlyCount;
   readTimeline: (tenantId: string, prospectKey: string) => Promise<TimelineEntry[]>;
-  /** Gemini is blocked for this tenant (budget, operator block): the drafts are made without it. Records one blocked use when it is. */
-  isBlocked: (tenantId: string) => Promise<boolean>;
+  /** No Gemini for this caller (no consent, budget, operator block): the drafts are made without it. Records one blocked use unless only the consent is missing. */
+  isBlocked: (who: AiUser) => Promise<boolean>;
   /** Gemini call; with a schema the answer is JSON text. `undefined`: blocked, or Google refused. */
-  generate: (tenantId: string, prompt: string, schema?: Schema) => Promise<string | undefined>;
+  generate: (who: AiUser, prompt: string, schema?: Schema) => Promise<string | undefined>;
   readWebsite: (url: string, ctx: GatewayContext) => Promise<WebsitePage[]>;
   /** The site's own facts (name, place, contact), read under the same guards as `readWebsite`, without Gemini. */
   readSiteFacts: (url: string) => Promise<SiteFacts>;
@@ -96,10 +99,10 @@ export function makeRealDeps(apiKey: () => string): MarketingDeps {
     getMonthlyCount,
     incrementMonthlyCount,
     readTimeline: readTimelineFromFirestore,
-    isBlocked: (tenantId) => isGeminiBlocked({ tenantId, feature: 'marketing' }),
-    generate: async (tenantId, prompt, schema) => {
+    isBlocked: (who) => isGeminiBlocked({ ...who, feature: 'marketing' }),
+    generate: async (who, prompt, schema) => {
       const result = await askGemini({
-        tenantId,
+        ...who,
         feature: 'marketing',
         apiKey: apiKey(),
         request: {
@@ -160,6 +163,10 @@ async function withArticleUrls(db: Firestore, tenantId: string, sources: Newslet
   }
 }
 
+function aiUser(caller: AdminCaller): AiUser {
+  return { tenantId: caller.tenantId, uid: caller.uid };
+}
+
 /** Every op response carries the calls left this month for the caller's tenant (after this call). */
 export interface QuotaLeft {
   quotaLeft: number;
@@ -173,7 +180,7 @@ export function makeMarketingOps(deps: MarketingDeps): Record<Op, OpHandler> {
   async function checkQuota(caller: AdminCaller): Promise<{ ctx: GatewayContext; used: number; blocked: boolean }> {
     const ctx: GatewayContext = { tenantId: caller.tenantId, uid: caller.uid, isAdmin: true };
     await deps.checkWindow(MARKETING_PROVIDER_ID, ctx, MARKETING_WINDOW);
-    const blocked = await deps.isBlocked(caller.tenantId);
+    const blocked = await deps.isBlocked(aiUser(caller));
     const used = await deps.getMonthlyCount(monthlyQuotaId(caller.tenantId), deps.now());
     if (!blocked && used >= MARKETING_MONTHLY_CAP) {
       throw new HttpsError('resource-exhausted', 'Das Kontingent des Assistenten für diesen Monat ist aufgebraucht.', {
@@ -184,9 +191,9 @@ export function makeMarketingOps(deps: MarketingDeps): Record<Op, OpHandler> {
   }
 
   /** The Gemini answer; `undefined` when it is blocked or Google refused: the caller makes the draft from the data. */
-  async function generate(tenantId: string, prompt: string, schema?: Schema): Promise<string | undefined> {
+  async function generate(caller: AdminCaller, prompt: string, schema?: Schema): Promise<string | undefined> {
     try {
-      return await deps.generate(tenantId, prompt, schema);
+      return await deps.generate(aiUser(caller), prompt, schema);
     } catch (err) {
       logger.error('marketingAgent: Gemini call failed', err);
       throw new HttpsError('unavailable', 'Der Assistent ist gerade nicht erreichbar. Versuch es später nochmals.');
@@ -224,7 +231,7 @@ export function makeMarketingOps(deps: MarketingDeps): Record<Op, OpHandler> {
       const caller = await loadAgentCaller(request, request.data?.prospectKey, deps);
       const { used, blocked } = await checkQuota(caller);
       const timeline = await deps.readTimeline(caller.tenantId, caller.prospect.okey);
-      const raw = blocked ? undefined : await generate(caller.tenantId, buildSummaryPrompt(caller.prospect, timeline));
+      const raw = blocked ? undefined : await generate(caller, buildSummaryPrompt(caller.prospect, timeline));
       if (raw === undefined) {
         const quotaLeft = await finish(caller, 'summarize', used, caller.prospect.okey, true);
         return { summary: timelineSummary(timeline), quotaLeft, withoutAi: true };
@@ -246,7 +253,7 @@ export function makeMarketingOps(deps: MarketingDeps): Record<Op, OpHandler> {
       const hint = typeof rawHint === 'string' ? rawHint.slice(0, HINT_MAX) : undefined;
       const { used, blocked } = await checkQuota(caller);
       const timeline = blocked ? [] : await deps.readTimeline(caller.tenantId, caller.prospect.okey);
-      const raw = blocked ? undefined : await generate(caller.tenantId, buildFollowUpPrompt(caller.prospect, timeline, kind as FollowUpKind, hint), FOLLOW_UP_SCHEMA);
+      const raw = blocked ? undefined : await generate(caller, buildFollowUpPrompt(caller.prospect, timeline, kind as FollowUpKind, hint), FOLLOW_UP_SCHEMA);
       if (raw === undefined) {
         const quotaLeft = await finish(caller, 'draftFollowUp', used, caller.prospect.okey, true);
         return { ...fixedFollowUp(kind as FollowUpKind, caller.prospect.contactName), quotaLeft, withoutAi: true };
@@ -266,7 +273,7 @@ export function makeMarketingOps(deps: MarketingDeps): Record<Op, OpHandler> {
       let raw: string | undefined;
       if (!blocked) {
         const pages = await deps.readWebsite(url, ctx);
-        raw = await generate(caller.tenantId, buildEnrichPrompt(caller.prospect, pages), ENRICH_SCHEMA);
+        raw = await generate(caller, buildEnrichPrompt(caller.prospect, pages), ENRICH_SCHEMA);
       }
       if (raw === undefined) {
         // the site is read again, now for its own facts: the text cache keeps no html, and this path is rare
@@ -308,7 +315,7 @@ export function makeMarketingOps(deps: MarketingDeps): Record<Op, OpHandler> {
       const { sources, docs } = await readNewsletterSources(db, caller.tenantId, articleKeys);
 
       const { used, blocked } = await checkQuota(caller);
-      const raw = blocked ? undefined : await generate(caller.tenantId, buildNewsletterPrompt(sources, hint, group.name), NEWSLETTER_SCHEMA);
+      const raw = blocked ? undefined : await generate(caller, buildNewsletterPrompt(sources, hint, group.name), NEWSLETTER_SCHEMA);
       if (raw === undefined) {
         const quotaLeft = await finish(caller, 'draftNewsletter', used, `newsletter:${groupKey}`, true);
         return { ...articleBlocks(await withArticleUrls(db, caller.tenantId, sources, docs), hint), quotaLeft, withoutAi: true };

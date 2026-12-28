@@ -1,11 +1,12 @@
 import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 
 import {
-  AUTO_DETECT, isLangCode, LanguagesRes, LIVE_MAX_BLOCKS, LIVE_MAX_CHARS, TRANSLATOR_MAX_TEXT, TranslateManyRes, TranslateRes,
+  AI_CONSENT_REASON, AUTO_DETECT, isLangCode, LanguagesRes, LIVE_MAX_BLOCKS, LIVE_MAX_CHARS, TRANSLATOR_MAX_TEXT, TranslateManyRes, TranslateRes,
 } from '@okr/instruments-translator-util';
 import { makeOpRouter, type OpHandler } from '../_router';
 import { runGateway } from '../_gateway/gateway';
 import type { GatewayContext } from '../_gateway/provider';
+import { readAiConsent } from '../_gemini/consent';
 import {
   googleLanguagesAdapter, googleTranslateAdapter, googleTranslateManyAdapter, LanguagesParams, TranslateManyParams, TranslateParams,
 } from '../_gateway/adapters/google-translate';
@@ -19,6 +20,13 @@ function contextOf(request: CallableRequest<unknown>): GatewayContext {
     uid: request.auth.uid,
     isAdmin: token?.['admin'] === true || token?.['contentAdmin'] === true,
   };
+}
+
+/** No text goes to Google without the caller's «yes» (spec 1.179). The app recognises the reason and offers the question. */
+async function requireAiConsent(request: CallableRequest<unknown>): Promise<void> {
+  if (!(await readAiConsent(request.auth?.uid))) {
+    throw new HttpsError('failed-precondition', 'consent to Google AI is missing', { reason: AI_CONSENT_REASON });
+  }
 }
 
 /** The checked translate params; the text is trimmed so «Hallo» and «Hallo » share one cache entry. */
@@ -67,6 +75,7 @@ export const TRANSLATOR_OPS: Record<string, OpHandler> = {
     if (params.source === params.target) {
       return { translatedText: params.text, detectedSource: null, attribution: { ...googleTranslateAdapter.attribution } };
     }
+    await requireAiConsent(request);
     const res = await runGateway(googleTranslateAdapter, params, ctx);
     return {
       translatedText: res.data.translatedText,
@@ -80,6 +89,7 @@ export const TRANSLATOR_OPS: Record<string, OpHandler> = {
     if (params.source === params.target) {
       return { translations: params.texts, detectedSource: null, attribution: { ...googleTranslateManyAdapter.attribution } };
     }
+    await requireAiConsent(request);
     const res = await runGateway(googleTranslateManyAdapter, params, ctx);
     return {
       translations: res.data.translations,

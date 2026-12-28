@@ -7,8 +7,8 @@ import { firstValueFrom, from, of, Subscription } from 'rxjs';
 import { take } from 'rxjs/operators';
 
 import { FirestoreService } from '@okr/shared-data-access';
-import { AppStore } from '@okr/shared-feature';
-import { I18nService, WITHOUT_AI_I18N_KEY, WITHOUT_AI_TOAST_MS } from '@okr/shared-i18n';
+import { AiConsentService, AppStore } from '@okr/shared-feature';
+import { I18nService, WITHOUT_AI_TOAST_MS, withoutAiI18nKey } from '@okr/shared-i18n';
 import { AccountModel, BillCollection, BillModel, OcrResultCollection, OcrResultModel } from '@okr/shared-models';
 import { confirm, exportCsv, resourceParams, showToast } from '@okr/shared-util-angular';
 import {
@@ -73,6 +73,7 @@ export const BillStore = signalStore(
       connectFunctionsEmulator(functions, 'localhost', 5001);
     }
     return {
+      aiConsentService: inject(AiConsentService),
       billService: inject(BillService),
       appStore,
       accountingStore: inject(AccountingStore),
@@ -270,6 +271,8 @@ export const BillStore = signalStore(
         ? (await store.filePicker.pickFiles({ preset: 'receipt', multiple: false }))[0]
         : await store.uploadService.pickFile(RECEIPT_MIMETYPES);
       if (!file) return;
+      // Google's AI reads the bill: ask before the upload. Without consent only the QR code is read.
+      const aiAllowed = await store.aiConsentService.ensure();
       const tenantId = store.appStore.tenantId();
       const scanKey = generateRandomString(20);
       let latest: OcrResultModel | undefined;   // the last snapshot of the result, once stage ① has written
@@ -318,7 +321,7 @@ export const BillStore = signalStore(
         defaultAccountKey: store.defaultExpenseAccountKey(), today: getTodayStr(), currencyNote: store.i18n.upload_currency_note(),
       });
       // made without Gemini (QR code only): say so; not awaited, so it never holds the edit dialog back
-      if (scan?.withoutAi === true) void showToast(store.toastController, WITHOUT_AI_I18N_KEY, WITHOUT_AI_TOAST_MS);
+      if (scan?.withoutAi === true) void showToast(store.toastController, withoutAiI18nKey(aiAllowed), WITHOUT_AI_TOAST_MS);
       // The voucher is attached on save even when the read failed or was cancelled — writeBill finds the result by key.
       // Stage ① may not have written yet; openEdit then resolves the key from scanKey right before saving.
       await this.openEdit(bill, true, uploaded ? latest?.okey ?? '' : '', uploaded ? scanKey : '');

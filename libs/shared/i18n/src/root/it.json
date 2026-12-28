@@ -411,5 +411,6 @@
       }
     }
   },
-  "without_ai": "L'assistente IA è al momento disattivato. Questo risultato è stato creato senza di esso ed è quindi più semplice."
+  "without_ai": "L'assistente IA è al momento disattivato. Questo risultato è stato creato senza di esso ed è quindi più semplice.",
+  "without_ai_consent": "Non hai consentito l'IA di Google. Questo risultato è stato creato senza di essa ed è quindi più semplice. Puoi cambiarlo nel tuo profilo, alla voce «Privacy»."
 }

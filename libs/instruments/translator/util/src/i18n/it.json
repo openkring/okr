@@ -37,5 +37,9 @@
     "modelFailed": "Non è stato possibile caricare il riconoscimento del testo. Controlla la connessione e riprova.",
     "hint": "Tieni ferma la fotocamera su un testo.",
     "privacy": "Il testo viene riconosciuto sul tuo dispositivo. Solo il testo riconosciuto viene inviato a Google per la traduzione, mai l'immagine."
+  },
+  "consent": {
+    "text": "Il traduttore invia i tuoi testi a Google. Finora non lo hai consentito, perciò non puoi usarlo.",
+    "button": "Cambia la tua scelta"
   }
 }

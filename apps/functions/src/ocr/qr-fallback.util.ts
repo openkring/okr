@@ -22,3 +22,11 @@ export function qrToRawExtraction(qrBill: string): OcrRawExtraction {
 export function skipMismatchCheck(results: { withoutAi?: boolean }[]): boolean {
   return results.some((r) => r.withoutAi === true);
 }
+
+/**
+ * «Read again» without the uploader's consent: a result Gemini once read stays, because reading it again without
+ * Gemini would only replace it with less. `documentKey` is empty when the extraction itself failed.
+ */
+export function keepsPriorResult(prior: { documentKey?: string; withoutAi?: boolean } | undefined, hasConsent: boolean): boolean {
+  return !hasConsent && !!prior?.documentKey && prior.withoutAi !== true;
+}

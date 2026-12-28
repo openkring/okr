@@ -4,6 +4,7 @@ import { IonButton, IonContent, IonIcon, IonSpinner, ViewDidEnter, ViewWillLeave
 import { Capacitor } from '@capacitor/core';
 import { CameraPreview } from '@capgo/camera-preview';
 
+import { AiConsentService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { LupeCamera, LupeCameraError, LupeError, NativeLupeCamera, WebLupeCamera } from '@okr/instruments-lupe-feature';
@@ -13,7 +14,7 @@ import { ocrModels, pendingTexts, Rect, toView, visibleRect } from '@okr/instrum
 import { LiveOcr } from './translator-ocr';
 import { TranslatorStore } from './translator.store';
 
-type LiveStatus = 'idle' | 'starting' | 'loading' | 'live' | 'error' | 'noModel' | 'modelFailed';
+type LiveStatus = 'idle' | 'starting' | 'loading' | 'live' | 'error' | 'noModel' | 'modelFailed' | 'noConsent';
 
 /** One overlay: the translation laid over the recognised paragraph, in view pixels. */
 interface Overlay {
@@ -123,6 +124,10 @@ const MEMO_LIMIT = 500;
             <div class="message"><p>{{ store.i18n.live_noModel() }}</p>
               <ion-button color="light" (click)="close()">{{ store.i18n.live_close() }}</ion-button></div>
           }
+          @case ('noConsent') {
+            <div class="message"><p>{{ store.i18n.consent_text() }}</p>
+              <ion-button color="light" (click)="askConsent()">{{ store.i18n.consent_button() }}</ion-button></div>
+          }
           @case ('modelFailed') {
             <div class="message"><p>{{ store.i18n.live_modelFailed() }}</p>
               <ion-button color="light" (click)="start()">{{ lupeI18n.retry() }}</ion-button></div>
@@ -154,6 +159,7 @@ const MEMO_LIMIT = 500;
 })
 export class TranslatorLivePage implements ViewDidEnter, ViewWillLeave {
   protected readonly store = inject(TranslatorStore);
+  private readonly consent = inject(AiConsentService);
   private readonly router = inject(Router);
   protected readonly lupeI18n = inject(I18nService).translateAll(LUPE_I18N_KEYS) as LupeI18n;
   private readonly video = viewChild<ElementRef<HTMLVideoElement>>('video');
@@ -222,16 +228,28 @@ export class TranslatorLivePage implements ViewDidEnter, ViewWillLeave {
   }
 
   protected onResume(): void {
-    if (this.active && !this.running) void this.start();
+    // a question closed without an answer must not come back with every tab switch
+    if (this.active && !this.running && this.status() !== 'noConsent') void this.start();
   }
 
   protected close(): void {
     void this.router.navigateByUrl('/translator');
   }
 
+  protected async askConsent(): Promise<void> {
+    if (await this.consent.ask()) void this.start();
+  }
+
   protected async start(): Promise<void> {
     this.stop();
     const generation = this.generation;
+    // before the camera: the recognised text goes to Google
+    const isAllowed = await this.consent.ensure();
+    if (generation !== this.generation || !this.active) return;
+    if (!isAllowed) {
+      this.status.set('noConsent');
+      return;
+    }
     const models = ocrModels(this.store.source(), this.store.i18nService.getActiveLang());
     if (!models) {
       this.status.set('noModel');

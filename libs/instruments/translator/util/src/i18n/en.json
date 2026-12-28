@@ -37,5 +37,9 @@
     "modelFailed": "Text recognition could not be loaded. Check your connection and try again.",
     "hint": "Hold the camera steady over some text.",
     "privacy": "Text is recognised on your device. Only the recognised text is sent to Google for translation, never the image."
+  },
+  "consent": {
+    "text": "The translator sends your texts to Google. You have not allowed this so far, so you cannot use it.",
+    "button": "Change your choice"
   }
 }

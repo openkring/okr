@@ -11,12 +11,12 @@ describe('geminiExtract', () => {
 
   it('returns undefined when Gemini is blocked', async () => {
     askGemini.mockResolvedValue({ blocked: true });
-    expect(await geminiExtract('scs', 'key', '/tmp/x.pdf', 'application/pdf', 'expense', '')).toBeUndefined();
-    expect(askGemini).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 'scs', feature: 'receipts' }));
+    expect(await geminiExtract('scs', 'u1', 'key', '/tmp/x.pdf', 'application/pdf', 'expense', '')).toBeUndefined();
+    expect(askGemini).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 'scs', uid: 'u1', feature: 'receipts' }));
   });
 
   it('parses the answer when not blocked', async () => {
     askGemini.mockResolvedValue({ blocked: false, response: { text: '{"vendor":"A","invoiceDate":"","grossAmount":1,"currency":"CHF"}' } });
-    expect((await geminiExtract('scs', 'key', '/tmp/x.pdf', 'application/pdf', 'expense', ''))?.vendor).toBe('A');
+    expect((await geminiExtract('scs', 'u1', 'key', '/tmp/x.pdf', 'application/pdf', 'expense', ''))?.vendor).toBe('A');
   });
 });

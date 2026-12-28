@@ -11,7 +11,7 @@ import { ContractDocumentService, ContractListResult, ContractService } from '@o
 // take callbacks instead of injecting ContractStore, so the SCS-12 store↔modal cycle cannot occur.
 import { ContractEditModal, ContractNoticeModal } from '@okr/business-contract-ui';
 import { CONTRACT_I18N_KEYS, ContractI18n, newContractModel, sumLoans } from '@okr/business-contract-util';
-import { AppStore, ModelSelectService } from '@okr/shared-feature';
+import { AiConsentService, AppStore, ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { ContractModel, ContractModelName } from '@okr/shared-models';
 import { AlertService, resourceParams } from '@okr/shared-util-angular';
@@ -52,6 +52,7 @@ export const ContractStore = signalStore(
   withState(initialState),
   withProps(() => ({
     appStore: inject(AppStore),
+    aiConsentService: inject(AiConsentService),
     modalController: inject(ModalController),
     alertService: inject(AlertService),
     contractService: inject(ContractService),
@@ -139,6 +140,7 @@ export const ContractStore = signalStore(
           // pickers are passed IN as callbacks: the ui lib must not depend on @okr/shared-feature
           selectPerson: () => store.modelSelectService.selectPersonAvatar(undefined, undefined, false, false),
           selectOrg: () => store.modelSelectService.selectOrgAvatar(),
+          ensureAiConsent: () => store.aiConsentService.ensure(),
         },
       });
       await modal.present();

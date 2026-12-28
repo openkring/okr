@@ -5,7 +5,7 @@ import { ActionSheetController, AlertController, ModalController } from '@ionic/
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import { of } from 'rxjs';
 
-import { AppStore } from '@okr/shared-feature';
+import { AiConsentService, AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import {
   ActivityType, AddressCollection, ProspectMilestoneKind, CategoryListModel, AddressModel, NewsletterSubscriptionCollection, NewsletterSubscriptionModel, PartnerSegment, PROSPECT_STAGES, ProspectModel, ProspectStage, ProspectStatus,
@@ -55,6 +55,7 @@ export const ProspectStore = signalStore(
   withState(initialState),
   withProps(() => ({
     appStore: inject(AppStore),
+    aiConsentService: inject(AiConsentService),
     alertService: inject(AlertService),
     prospectService: inject(ProspectService),
     partnerService: inject(PartnerService),
@@ -324,10 +325,12 @@ export const ProspectStore = signalStore(
       };
     };
 
+    /** Every action of the marketing agent goes through here, so the AI question comes before each of them. */
     const openAgentSheet = async (componentProps: Record<string, unknown>) => {
+      const aiAllowed = await store.aiConsentService.ensure();
       // dynamic: the modal lib is only needed when a sheet opens (and keeps the store ↔ modal edge one-way)
       const { AgentResultModal } = await import('./agent-result.modal');
-      const modal = await store.modalController.create({ component: AgentResultModal, componentProps });
+      const modal = await store.modalController.create({ component: AgentResultModal, componentProps: { ...componentProps, aiAllowed } });
       await modal.present();
       return modal.onWillDismiss();
     };

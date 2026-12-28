@@ -73,5 +73,21 @@
     "install": "Instalar",
     "guide": "Cómo hacerlo",
     "close": "Cerrar"
+  },
+  "ai_consent": {
+    "title": "IA de Google",
+    "intro": "Algunas funciones usan servicios de Google. Para ello enviamos contenidos a Google, por ejemplo:",
+    "item": {
+      "receipts": "recibos y facturas, para reconocer el importe, la fecha y el destinatario",
+      "questions": "preguntas y documentos, para que el asistente pueda responder",
+      "contracts": "contratos, para crear un resumen",
+      "translator": "textos para el traductor",
+      "drafts": "datos y páginas web, de los que salen borradores y entradas"
+    },
+    "data": "Los recibos, documentos y textos pueden contener nombres y otros datos personales. Google no los usa para mejorar sus productos. El tratamiento puede tener lugar fuera de Suiza.",
+    "choice": "Puedes rechazarlo y seguir usando la app. En ese caso introduces los recibos a mano y el traductor no está disponible. Puedes cambiar tu elección en cualquier momento en tu perfil, en «Privacidad».",
+    "allow": "Permitir",
+    "decline": "Rechazar",
+    "error": "No se ha podido guardar tu respuesta. Inténtalo de nuevo."
   }
 }

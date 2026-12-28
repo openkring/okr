@@ -411,5 +411,6 @@
       }
     }
   },
-  "without_ai": "Der KI-Assistent ist zurzeit ausgeschaltet. Dieses Ergebnis wurde ohne ihn erstellt und ist deshalb einfacher."
+  "without_ai": "Der KI-Assistent ist zurzeit ausgeschaltet. Dieses Ergebnis wurde ohne ihn erstellt und ist deshalb einfacher.",
+  "without_ai_consent": "Du hast die KI von Google nicht erlaubt. Dieses Ergebnis wurde ohne sie erstellt und ist deshalb einfacher. Du kannst das im Profil unter «Datenschutz» ändern."
 }

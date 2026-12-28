@@ -29,7 +29,7 @@ OWNER = "owner"   # emulator super-user: bypasses rules, used only for seeding
 def _b64u(d):
     return base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=").decode()
 
-def jwt(uid, email="u@test.ch"):
+def jwt(uid, email="u@test.ch", claims=None):
     """Unsigned token accepted by the emulator (signature is ignored)."""
     header = _b64u({"alg": "none", "typ": "JWT"})
     payload = _b64u({
@@ -37,6 +37,7 @@ def jwt(uid, email="u@test.ch"):
         "sub": uid, "user_id": uid, "email": email,
         "auth_time": 1700000000, "iat": 1700000000, "exp": 4100000000,
         "firebase": {"identities": {}, "sign_in_provider": "password"},
+        **(claims or {}),
     })
     return f"{header}.{payload}.fakesig"
 
@@ -2865,6 +2866,7 @@ DS_A, DS_D, DS_E = jwt("uidA"), jwt("uidD"), jwt("uidE")
 seed("trips/tkDetach", {**tracker_trip("pA"), "tenants": ["t2", "t1"]})
 seed("trips/tkDetachOther", {**tracker_trip("pA"), "tenants": ["t2", "t1"]})
 DS_DOC = {"tenants": ["t1"], "authorKey": "uidA", "from": "", "to": "", "pulls": []}
+AI_YES = {"aiConsent": "granted", "aiConsentVersion": "2026-12", "aiConsentAt": "20261228"}
 diary_source_cases = [
     ("diarySources: owner READ of a missing doc -> ALLOW (not found, not denied)", True,
      lambda: 200 if req("GET", "diarySources/uidA", token=DS_A) == 404 else 403),
@@ -2901,6 +2903,21 @@ diary_source_cases = [
      lambda: req("PATCH", "users/uidA", token=DS_A, data=body({"firstName": "Aa"}), mask=["firstName"])),
     ("users: admin WRITE a normal field -> ALLOW", True,
      lambda: req("PATCH", "users/uidA", token=DS_D, data=body({"firstName": "Ab"}), mask=["firstName"])),
+    # spec 1.179: only the person answers the question about Google AI
+    ("users: self WRITE aiConsent -> ALLOW", True,
+     lambda: req("PATCH", "users/uidA", token=DS_A, data=body(AI_YES), mask=list(AI_YES))),
+    ("users: admin WRITE aiConsent of another person -> DENY", False,
+     lambda: req("PATCH", "users/uidA", token=DS_D, data=body({"aiConsent": "declined"}), mask=["aiConsent"])),
+    ("users: admin raises aiConsentVersion of another person -> DENY", False,
+     lambda: req("PATCH", "users/uidA", token=DS_D, data=body({"aiConsentVersion": "x"}), mask=["aiConsentVersion"])),
+    ("users: support session WRITE aiConsent -> DENY", False,
+     lambda: req("PATCH", "users/uidA", token=jwt("uidA", claims={"impersonatedBy": "uidOp"}), data=body({"aiConsent": "declined"}), mask=["aiConsent"])),
+    ("users: support session WRITE a normal field -> ALLOW", True,
+     lambda: req("PATCH", "users/uidA", token=jwt("uidA", claims={"impersonatedBy": "uidOp"}), data=body({"firstName": "Ac"}), mask=["firstName"])),
+    ("users: admin WRITE their own aiConsent -> ALLOW", True,
+     lambda: req("PATCH", "users/uidD", token=DS_D, data=body(AI_YES), mask=list(AI_YES))),
+    ("users: admin WRITE a normal field of a person who answered -> ALLOW", True,
+     lambda: req("PATCH", "users/uidA", token=DS_D, data=body({"firstName": "Ad"}), mask=["firstName"])),
 ]
 for label, expect, run in diary_source_cases:
     code = run()

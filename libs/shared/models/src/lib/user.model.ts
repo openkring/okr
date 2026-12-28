@@ -12,6 +12,9 @@ import { PersonSortCriteria } from './enums/person-sort-criteria.enum';
 import { PrivacyUsage } from './enums/privacy-usage.enum';
 import { Roles } from './roles';
 
+/** The answer to «KI von Google»; '' = not asked yet. */
+export type AiConsent = '' | 'granted' | 'declined';
+
 export class UserModel implements OkrModel, TaggedModel, SearchableModel {
   public okey = DEFAULT_KEY;
   public loginEmail = DEFAULT_EMAIL; // Firebase Auth Login Email — real, or synthetic <loginId>@login.<domain>
@@ -69,6 +72,11 @@ export class UserModel implements OkrModel, TaggedModel, SearchableModel {
   public termsAcceptedVersion = '';  // TERMS_OF_USE_VERSION the user accepted
   public termsAcceptedAt = '';       // store date (yyyymmdd)
 
+  // consent to Google AI (spec 1.179); legacy docs lack all three (= ''). Read with `hasAiConsent`, written only by its own patch
+  public aiConsent: AiConsent = '';
+  public aiConsentVersion = '';      // AI_CONSENT_VERSION of the question that was answered
+  public aiConsentAt = '';           // store date (yyyymmdd)
+
   constructor(tenantId: string) {
     this.tenants = [tenantId];
   }
@@ -79,7 +87,7 @@ export class UserModel implements OkrModel, TaggedModel, SearchableModel {
  * spec 1.77 D-R10) and `activeTripKey` (the trips trigger, spec 1.158), which only Cloud Functions write and the rules
  * deny in a self-update, and `notifications` (spec 1.241), which is written per path. The old `newsDelivery` and
  * `invoiceDelivery` belong to old app versions: a stale copy would make the bridge undo a newer choice. A form copy of
- * any of them may be stale. `updateModel` merges, so leaving them out keeps the stored values.
+ * any of them may be stale. The same goes for the AI consent (spec 1.179): a form opened earlier must not undo a «no». `updateModel` merges, so leaving them out keeps the stored values.
  */
 export function withoutServerFields(user: UserModel): UserModel {
   const copy = { ...user };
@@ -88,6 +96,9 @@ export function withoutServerFields(user: UserModel): UserModel {
   delete (copy as Partial<UserModel>).notifications;
   delete (copy as Partial<UserModel>).newsDelivery;
   delete (copy as Partial<UserModel>).invoiceDelivery;
+  delete (copy as Partial<UserModel>).aiConsent;
+  delete (copy as Partial<UserModel>).aiConsentVersion;
+  delete (copy as Partial<UserModel>).aiConsentAt;
   return copy;
 }
 

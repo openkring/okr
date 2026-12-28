@@ -73,5 +73,21 @@
     "install": "Installer",
     "guide": "Comment faire",
     "close": "Fermer"
+  },
+  "ai_consent": {
+    "title": "IA de Google",
+    "intro": "Certaines fonctions utilisent des services de Google. Pour cela, nous envoyons des contenus à Google, par exemple :",
+    "item": {
+      "receipts": "des justificatifs et des factures, pour reconnaître le montant, la date et le destinataire",
+      "questions": "des questions et des documents, pour que l'assistant puisse répondre",
+      "contracts": "des contrats, pour en faire un résumé",
+      "translator": "des textes pour le traducteur",
+      "drafts": "des indications et des pages web, pour en tirer des brouillons et des entrées"
+    },
+    "data": "Les justificatifs, documents et textes peuvent contenir des noms et d'autres données personnelles. Google ne les utilise pas pour améliorer ses produits. Le traitement peut avoir lieu hors de Suisse.",
+    "choice": "Tu peux refuser et continuer à utiliser l'app. Tu saisis alors les justificatifs à la main et tu n'as pas accès au traducteur. Tu peux modifier ton choix à tout moment dans ton profil, sous « Confidentialité ».",
+    "allow": "Autoriser",
+    "decline": "Refuser",
+    "error": "Ta réponse n'a pas pu être enregistrée. Essaie encore une fois."
   }
 }

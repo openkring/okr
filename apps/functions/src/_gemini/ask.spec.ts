@@ -8,7 +8,7 @@ import { UsageChange, applyAndClaim, applyUsage } from './usage.util';
 vi.mock('firebase-functions/v2', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
 
 const DEC = Date.UTC(2026, 11, 16, 12, 0, 0);
-const call = { tenantId: 't1', feature: 'receipts', apiKey: 'SECRET-KEY', request: { model: 'gemini-3.6-flash', contents: 'SECRET-PROMPT' } } as const;
+const call = { tenantId: 't1', uid: 'u1', feature: 'receipts', apiKey: 'SECRET-KEY', request: { model: 'gemini-3.6-flash', contents: 'SECRET-PROMPT' } } as const;
 const answer = { usageMetadata: { promptTokenCount: 1_000_000, candidatesTokenCount: 1_000_000 } } as never;
 
 function memoryStore(control?: Partial<GeminiControlDoc>, initial: Record<string, GeminiUsageDoc> = {}) {
@@ -24,7 +24,7 @@ function memoryStore(control?: Partial<GeminiControlDoc>, initial: Record<string
 }
 
 function make(store: GeminiStore, generate: () => Promise<never>, now = () => DEC) {
-  return makeAskGemini({ store, now, generate });
+  return makeAskGemini({ store, now, mayUseAi: async (uid) => uid === 'u1', generate });
 }
 
 describe('makeAskGemini', () => {
@@ -37,6 +37,14 @@ describe('makeAskGemini', () => {
     expect(result).toEqual({ blocked: true });
     expect(generate).not.toHaveBeenCalled();
     expect(store.docs['2026-12'].cells['t1']['receipts']?.withoutAi).toBe(1);
+  });
+
+  it.each([['without consent', 'u2'], ['without a person', undefined]])('%s: no call, and nothing counted', async (_name, uid) => {
+    const store = memoryStore();
+    const generate = vi.fn();
+    expect(await make(store, generate)({ ...call, uid })).toEqual({ blocked: true });
+    expect(generate).not.toHaveBeenCalled();
+    expect(store.record).not.toHaveBeenCalled();
   });
 
   it('blocks at the budget', async () => {
@@ -178,17 +186,29 @@ describe('makeAskGemini without usage data', () => {
 });
 
 describe('makeIsGeminiBlocked', () => {
+  const mayUseAi = async (uid: string | undefined) => uid === 'u1';
+
   it('reports status, unreadable = blocked, and counts on request', async () => {
     const store = memoryStore({ manualBlock: true });
-    const isBlocked = makeIsGeminiBlocked({ store, now: () => DEC });
+    const isBlocked = makeIsGeminiBlocked({ store, now: () => DEC, mayUseAi });
     expect(await isBlocked()).toBe(true);
     expect(store.record).not.toHaveBeenCalled();
-    expect(await isBlocked({ tenantId: 't1', feature: 'assistant' })).toBe(true);
+    expect(await isBlocked({ tenantId: 't1', uid: 'u1', feature: 'assistant' })).toBe(true);
     expect(store.docs['2026-12'].cells['t1']['assistant']?.withoutAi).toBe(1);
-    expect(await makeIsGeminiBlocked({ store: memoryStore(), now: () => DEC })()).toBe(false);
+    expect(await makeIsGeminiBlocked({ store: memoryStore(), now: () => DEC, mayUseAi })()).toBe(false);
     const broken = memoryStore();
     broken.read.mockRejectedValue(new Error('x'));
-    expect(await makeIsGeminiBlocked({ store: broken, now: () => DEC })()).toBe(true);
+    expect(await makeIsGeminiBlocked({ store: broken, now: () => DEC, mayUseAi })()).toBe(true);
+  });
+
+  it('a person without consent: blocked and not counted; indexing asks for the budget only', async () => {
+    const store = memoryStore();
+    const isBlocked = makeIsGeminiBlocked({ store, now: () => DEC, mayUseAi });
+    expect(await isBlocked({ tenantId: 't1', uid: 'u2', feature: 'assistant' })).toBe(true);
+    expect(await isBlocked({ tenantId: 't1', uid: undefined, feature: 'assistant' })).toBe(true);
+    expect(store.record).not.toHaveBeenCalled();
+    expect(await isBlocked()).toBe(false);
+    expect(await isBlocked({ tenantId: 't1', uid: 'u1', feature: 'assistant' })).toBe(false);
   });
 });
 

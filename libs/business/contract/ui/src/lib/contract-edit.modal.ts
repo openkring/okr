@@ -3,7 +3,7 @@ import { IonContent, ModalController, ToastController } from '@ionic/angular';
 
 import { DEFAULT_TAGS } from '@okr/shared-constants';
 import { AvatarInfo, ContractModel, UserModel } from '@okr/shared-models';
-import { I18nService, WITHOUT_AI_I18N_KEY, WITHOUT_AI_TOAST_MS } from '@okr/shared-i18n';
+import { I18nService, WITHOUT_AI_TOAST_MS, withoutAiI18nKey } from '@okr/shared-i18n';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { dismissOverlay, showToast, TAG_EDITOR } from '@okr/shared-util-angular';
 import { coerceBoolean, safeStructuredClone } from '@okr/shared-util-core';
@@ -64,6 +64,8 @@ export class ContractEditModal {
   public readonly readOnly = input(true);
   public readonly selectPerson = input<() => Promise<AvatarInfo | undefined>>();
   public readonly selectOrg = input<() => Promise<AvatarInfo | undefined>>();
+  /** Asks once whether the contract may go to Google's AI; false = the summary is made without it. */
+  public readonly ensureAiConsent = input.required<() => Promise<boolean>>();
 
   protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));
   protected formDirty = signal(false);
@@ -103,10 +105,11 @@ export class ContractEditModal {
     this.summarizing.set(true);
     this.summarizeError.set('');
     try {
+      const aiAllowed = await this.ensureAiConsent()();
       const { abstract, withoutAi } = await this.documentService.summarize(c.okey);
       // a text composed from the fields is not an AI text: a former 'ai' label must not stay on it
       this.apply({ abstract, abstractSource: withoutAi === true ? 'manual' : 'ai' });
-      if (withoutAi === true) void showToast(this.toastController, WITHOUT_AI_I18N_KEY, WITHOUT_AI_TOAST_MS);
+      if (withoutAi === true) void showToast(this.toastController, withoutAiI18nKey(aiAllowed), WITHOUT_AI_TOAST_MS);
     } catch (error) {
       console.error('ContractEditModal.summarize', error);
       this.summarizeError.set(this.i18n.summarizeError());

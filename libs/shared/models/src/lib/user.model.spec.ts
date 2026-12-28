@@ -10,6 +10,10 @@ describe('withoutServerFields', () => {
     expect('newsDelivery' in withoutServerFields(user)).toBe(false);
     expect('invoiceDelivery' in withoutServerFields(user)).toBe(false);
   });
+  it('leaves the AI consent out of the write: a form opened earlier must not undo a «no»', () => {
+    const copy = withoutServerFields(Object.assign(new UserModel('scs'), { aiConsent: 'granted' as const, aiConsentVersion: '1', aiConsentAt: '20261228' }));
+    expect(['aiConsent', 'aiConsentVersion', 'aiConsentAt'].filter((field) => field in copy)).toEqual([]);
+  });
   it('keeps everything else', () => expect(withoutServerFields(user).okey).toBe('u1'));
   it('leaves the given user alone', () => {
     withoutServerFields(user);

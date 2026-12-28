@@ -32,12 +32,14 @@ export const summarizeContract = onSecureCall('summarizeContract',
     if (!source) throw new HttpsError('failed-precondition', `${cf}: no contract file`);
     const doc = (await getFirestore().collection(ContractDocumentCollection).doc(source.docKey).get()).data();
     const { fullPath, mimeType } = checkSummarySource(doc, contractKey, viewer.tenantId);
-    // Blocked: no download, the text comes from the fields (counts the block as `withoutAi`).
+    // Blocked or without the caller's consent: no download, the text comes from the fields (counts the block as `withoutAi`).
     const withoutAi = () => ({ abstract: contractTextFromFields(contract as Partial<ContractModel>), suggestedTags: [], withoutAi: true as const });
-    if (await isGeminiBlocked({ tenantId: viewer.tenantId, feature: 'contracts' })) return withoutAi();
+    const uid = request.auth?.uid;
+    if (await isGeminiBlocked({ tenantId: viewer.tenantId, uid, feature: 'contracts' })) return withoutAi();
     const [bytes] = await privateBucket().file(fullPath).download();
     const result = await askGemini({
       tenantId: viewer.tenantId,
+      uid,
       feature: 'contracts',
       apiKey: geminiApiKey.value(),
       request: {

@@ -13,6 +13,7 @@ function deps(entries: QueueEntry[], over: Partial<QueueDeps> = {}): QueueDeps {
     isBlocked: vi.fn(async () => false),
     list: vi.fn(async (limit: number) => entries.slice(0, limit)),
     exists: vi.fn(async () => true),
+    hasConsent: vi.fn(async () => true),
     index: vi.fn(async () => undefined),
     unindex: vi.fn(async () => undefined),
     remove: vi.fn(async () => undefined),
@@ -50,6 +51,22 @@ describe('runGeminiIndexQueue', () => {
     await makeRunGeminiIndexQueue(d)();
     expect(d.index).not.toHaveBeenCalled();
     expect(d.remove).toHaveBeenCalledWith(entry(1));
+  });
+
+  it('without consent: not indexed, older copies and the entry go', async () => {
+    const d = deps([entry(1)], { hasConsent: vi.fn(async () => false) });
+    await makeRunGeminiIndexQueue(d)();
+    expect(d.index).not.toHaveBeenCalled();
+    expect(d.unindex).toHaveBeenCalledWith(entry(1));
+    expect(d.remove).toHaveBeenCalledWith(entry(1));
+  });
+
+  it('consent unreadable: the entry stays for the next night', async () => {
+    const d = deps([entry(1)], { hasConsent: vi.fn(async () => { throw new Error('unavailable'); }) });
+    await makeRunGeminiIndexQueue(d)();
+    expect(d.index).not.toHaveBeenCalled();
+    expect(d.remove).not.toHaveBeenCalled();
+    expect(d.moveToBack).toHaveBeenCalledWith(entry(1));
   });
 
   it('unindexes an entry whose file is gone before it removes the entry', async () => {

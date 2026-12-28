@@ -389,3 +389,9 @@ export const KRING_TERMS_URL = 'https://kring.ch/nutzungsbedingungen.html';
 export const KRING_IMPRINT_URL = 'https://kring.ch/impressum.html';
 /** Raise when the terms of use change in substance: every portal user is asked to accept them again. */
 export const TERMS_OF_USE_VERSION = '2026-12';
+/**
+ * Version of the question «KI von Google» (spec 1.179). Raise it when the question changes in substance, e.g. a new
+ * provider: every member is asked again, and until then the Cloud Functions make no AI call for them. Functions and
+ * apps both carry it, so ship the apps first.
+ */
+export const AI_CONSENT_VERSION = '2026-12';

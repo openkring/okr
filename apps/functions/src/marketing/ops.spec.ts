@@ -30,7 +30,7 @@ function setup(opts: { store?: Store; user?: Record<string, unknown>; prospect?:
     incrementMonthlyCount: vi.fn(async () => undefined),
     readTimeline: vi.fn(async () => []),
     isBlocked: vi.fn(async () => opts.blocked ?? false),
-    generate: vi.fn(async (_tenantId: string, _prompt: string): Promise<string | undefined> => opts.gemini ?? 'Zusammenfassung'),
+    generate: vi.fn(async (_who: unknown, _prompt: string): Promise<string | undefined> => opts.gemini ?? 'Zusammenfassung'),
     readWebsite: vi.fn(opts.website ?? (async () => [{ url: 'https://verein.ch/', text: 'Ruderclub' }])),
     readSiteFacts: vi.fn(opts.facts ?? (async () => ({ name: 'Ruderclub Muster', city: 'Stäfa', email: 'info@muster.ch', phone: '', description: '' }))),
     writeActivity: vi.fn(async () => undefined),
@@ -480,7 +480,7 @@ describe('marketingAgent ops — without Gemini', () => {
   it('blocked: Gemini and the cap check are not asked, the website is read once, for its facts only', async () => {
     const { ops, deps } = setup({ blocked: true, store: store(), count: MARKETING_MONTHLY_CAP });
     await ops['enrichFromWebsite'](req({ prospectKey: 'p1', url: 'muster.ch' }));
-    expect(deps.isBlocked).toHaveBeenCalledWith('kring');
+    expect(deps.isBlocked).toHaveBeenCalledWith({ tenantId: 'kring', uid: 'u1' });
     expect(deps.generate).not.toHaveBeenCalled();
     expect(deps.readWebsite).not.toHaveBeenCalled();
     expect(deps.readSiteFacts).toHaveBeenCalledTimes(1);
@@ -490,7 +490,7 @@ describe('marketingAgent ops — without Gemini', () => {
     const { ops, deps } = setup({ store: store() });
     await ops['summarize'](req({ prospectKey: 'p1' }));
     expect(deps.checkWindow.mock.invocationCallOrder[0]).toBeLessThan(deps.isBlocked.mock.invocationCallOrder[0]);
-    expect(deps.generate).toHaveBeenCalledWith('kring', expect.any(String), undefined);
+    expect(deps.generate).toHaveBeenCalledWith({ tenantId: 'kring', uid: 'u1' }, expect.any(String), undefined);
   });
 
   it('other Gemini errors keep their message and count nothing', async () => {

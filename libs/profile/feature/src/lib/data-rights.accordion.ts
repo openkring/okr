@@ -4,10 +4,10 @@ import { Router } from '@angular/router';
 import { of } from 'rxjs';
 import {
   IonAccordion, IonButton, IonCol, IonGrid, IonItem, IonLabel, IonNote, IonRow,
-  IonSpinner, IonText, ModalController,
+  IonSpinner, IonText, IonToggle, ModalController, ToggleCustomEvent,
 } from '@ionic/angular';
 
-import { AppStore } from '@okr/shared-feature';
+import { AiConsentService, AppStore } from '@okr/shared-feature';
 import { FirestoreService } from '@okr/shared-data-access';
 import { UhuLibraryCollection, UhuLibraryEntryModel } from '@okr/shared-models';
 import { PrivacyRightsService } from '@okr/profile-data-access';
@@ -42,7 +42,7 @@ import { ProfileStore } from './profile.store';
   standalone: true,
   imports: [
     IonAccordion, IonItem, IonLabel, IonGrid, IonRow, IonCol, IonNote, IonButton,
-    IonSpinner, IonText,
+    IonSpinner, IonText, IonToggle,
   ],
   styles: [`@media (width <= 600px) { ion-card { margin: 5px; } }`],
   template: `
@@ -91,6 +91,27 @@ import { ProfileStore } from './profile.store';
                 </ion-label>
               </ion-item>
             }
+          </ion-col>
+        </ion-row>
+
+        <!-- consent to Google's AI: saved at once, the server reads the same fields -->
+        <ion-row>
+          <ion-col>
+            <ion-item lines="none">
+              <ion-label class="ion-text-wrap">
+                <h3>{{ i18n().ai_consent_title() }}</h3>
+                <p>{{ i18n().ai_consent_description() }}</p>
+              </ion-label>
+            </ion-item>
+            @if (i18n().ai_consent_toggle(); as label) {
+              <ion-item lines="none">
+                <ion-toggle justify="space-between" [checked]="aiConsent.granted()" [disabled]="isSavingAiConsent()"
+                  (ionChange)="setAiConsent($event)">{{ label }}</ion-toggle>
+              </ion-item>
+            }
+            <ion-item lines="none">
+              <ion-button fill="outline" (click)="aiConsent.ask()">{{ i18n().ai_consent_details() }}</ion-button>
+            </ion-item>
           </ion-col>
         </ion-row>
 
@@ -169,12 +190,14 @@ export class DataRightsAccordion {
   private readonly store = inject(ProfileStore);
   private readonly firestoreService = inject(FirestoreService);
   private readonly router = inject(Router);
+  protected readonly aiConsent = inject(AiConsentService);
 
   public readonly i18n = input.required<ProfileI18n>();
   public readonly color = input('primary');
 
   protected readonly isAccepting = signal(false);
   protected readonly policyError = signal(false);
+  protected readonly isSavingAiConsent = signal(false);
   protected readonly isExporting = signal(false);
   protected readonly exportError = signal('');
   protected readonly isPreviewing = signal(false);
@@ -246,6 +269,16 @@ export class DataRightsAccordion {
     } finally {
       this.isAccepting.set(false);
     }
+  }
+
+  protected async setAiConsent(event: ToggleCustomEvent): Promise<void> {
+    const toggle = event.target;
+    if (event.detail.checked === this.aiConsent.granted()) return;
+    this.isSavingAiConsent.set(true);
+    await this.aiConsent.set(event.detail.checked ? 'granted' : 'declined');
+    this.isSavingAiConsent.set(false);
+    // not saved: the signal did not change, so the binding would leave the switch where the member put it
+    toggle.checked = this.aiConsent.granted();
   }
 
   protected async exportMyData(): Promise<void> {

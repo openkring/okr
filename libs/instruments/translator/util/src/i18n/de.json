@@ -37,5 +37,9 @@
     "modelFailed": "Die Texterkennung konnte nicht geladen werden. Prüfe deine Verbindung und versuche es nochmals.",
     "hint": "Halte die Kamera ruhig auf einen Text.",
     "privacy": "Der Text wird auf deinem Gerät erkannt. Nur der erkannte Text geht zum Übersetzen an Google, nie das Bild."
+  },
+  "consent": {
+    "text": "Der Übersetzer schickt deine Texte an Google. Das hast du bisher nicht erlaubt, deshalb kannst du ihn nicht nutzen.",
+    "button": "Auswahl ändern"
   }
 }

@@ -89,11 +89,11 @@ function toHttpsError(error: unknown, cf: string): HttpsError {
   return new HttpsError('failed-precondition', `${cf}: ${code}`, { reason: code });
 }
 
-/** The model's answer, or `undefined` when Gemini is not used (budget used up, blocked by the operator, refused by Google). */
-async function askModel(prompt: string, input: string, tenantId: string, cf: string): Promise<{ answer: unknown } | undefined> {
+/** The model's answer, or `undefined` when Gemini is not used (no consent of the caller, budget used up, blocked by the operator, refused by Google). */
+async function askModel(prompt: string, input: string, who: { tenantId: string; uid: string | undefined }, cf: string): Promise<{ answer: unknown } | undefined> {
   try {
     const result = await askGemini({
-      tenantId,
+      ...who,
       feature: 'webExtract',
       apiKey: geminiApiKey.value(),
       request: {
@@ -119,7 +119,7 @@ export const extractWebAddress = onSecureCall('extractWebAddress',
     const subjectName = await loadSubjectName(address, cf);
     try {
       const { pages, movedTo } = await readSite(address.url, new WebFetcher());
-      const asked = await askModel(buildPrompt(address.kind, subjectName), buildPageInput(pages), address.tenantId, cf);
+      const asked = await askModel(buildPrompt(address.kind, subjectName), buildPageInput(pages), { tenantId: address.tenantId, uid: request.auth?.uid }, cf);
       const extraction = validateExtraction(asked ? asked.answer : ruleAnswer(pages), { kind: address.kind, pages, movedTo, today: zurichStoreDate() });
       const imageUrls = [...extraction.imageUrls, ...extraction.persons.flatMap((p) => p.imageUrls)];
       const sign = (url: string): string => signImageUrl(geminiApiKey.value(), address.tenantId, request.data.addressKey, url);

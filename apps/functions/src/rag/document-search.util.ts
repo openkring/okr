@@ -3,6 +3,9 @@ import { scopeFromPath, tenantIdFromPath } from './rag-config.util';
 
 export const WITHOUT_AI_FOUND = 'Der KI-Assistent ist zurzeit ausgeschaltet. Diese Dokumente passen zu deiner Frage:';
 export const WITHOUT_AI_NONE = 'Der KI-Assistent ist zurzeit ausgeschaltet. Ich habe kein passendes Dokument gefunden.';
+/** The member has not agreed to Google AI (spec 1.179): the assistant is not off, it is off for them. */
+export const WITHOUT_CONSENT_FOUND = 'Du hast KI von Google nicht erlaubt. Diese Dokumente passen zu deiner Frage:';
+export const WITHOUT_CONSENT_NONE = 'Du hast KI von Google nicht erlaubt. Ich habe kein passendes Dokument gefunden.';
 
 export interface SearchableDoc {
     title: string;
@@ -70,7 +73,7 @@ export function docsInScope<T extends { fullPath: string }>(docs: T[], tenantId:
 }
 
 function isFallbackAnswer(text: string): boolean {
-    return text === WITHOUT_AI_NONE || text.startsWith(WITHOUT_AI_FOUND);
+    return text === WITHOUT_AI_NONE || text === WITHOUT_CONSENT_NONE || text.startsWith(WITHOUT_AI_FOUND) || text.startsWith(WITHOUT_CONSENT_FOUND);
 }
 
 /** The history without the answers given without Gemini and the questions they answered. */

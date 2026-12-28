@@ -4,6 +4,7 @@ import { DateFormat, geminiStatus } from '@okr/shared-util-core';
 import { logger } from 'firebase-functions/v2';
 import { monthKey } from '../_gateway/quota';
 import { geminiClient } from './client';
+import { mayUseAi } from './consent';
 import { callCostUsd, hasPrice, tokenCounts } from './pricing.util';
 import { GeminiStore, firestoreGeminiStore } from './store';
 import { UsageChange, utcStamp } from './usage.util';
@@ -12,6 +13,8 @@ export type GeminiResult = { blocked: true } | { blocked: false; response: Gener
 
 export interface GeminiCall {
   tenantId: string;
+  /** Whose content is sent: the caller, or the uploader of a file. Without their consent (or `undefined`) no call is made. */
+  uid: string | undefined;
   feature: GeminiFeature;
   apiKey: string;
   request: GenerateContentParameters;
@@ -20,6 +23,7 @@ export interface GeminiCall {
 export interface AskDeps {
   store: GeminiStore;
   now: () => number;
+  mayUseAi: (uid: string | undefined) => Promise<boolean>;
   generate: (apiKey: string, request: GenerateContentParameters) => Promise<GenerateContentResponse>;
 }
 
@@ -56,17 +60,20 @@ async function isBlocked(deps: Pick<AskDeps, 'store' | 'now'>, month: string): P
   }
 }
 
-export function makeIsGeminiBlocked(deps: Pick<AskDeps, 'store' | 'now'>) {
-  return async (count?: { tenantId: string; feature: GeminiFeature }): Promise<boolean> => {
+export function makeIsGeminiBlocked(deps: Pick<AskDeps, 'store' | 'now' | 'mayUseAi'>) {
+  return async (person?: { tenantId: string; uid: string | undefined; feature: GeminiFeature }): Promise<boolean> => {
+    if (person && !(await deps.mayUseAi(person.uid))) return true;
     const month = monthKey(deps.now());
     const blocked = await isBlocked(deps, month);
-    if (blocked && count) await tryRecord(deps.store, month, { kind: 'withoutAi', ...count }, 1);
+    if (blocked && person) await tryRecord(deps.store, month, { kind: 'withoutAi', tenantId: person.tenantId, feature: person.feature }, 1);
     return blocked;
   };
 }
 
 export function makeAskGemini(deps: AskDeps): (call: GeminiCall) => Promise<GeminiResult> {
-  return async ({ tenantId, feature, apiKey, request }) => {
+  return async ({ tenantId, uid, feature, apiKey, request }) => {
+    // Not counted as `withoutAi`: that count tells the operator what a used-up budget costs the members.
+    if (!(await deps.mayUseAi(uid))) return { blocked: true };
     const startedAt = deps.now();
     const month = monthKey(startedAt);
     if (await isBlocked(deps, month)) {
@@ -108,11 +115,14 @@ export function makeRecordGeminiRefusal(deps: Pick<AskDeps, 'store' | 'now'>) {
   };
 }
 
-const live: Pick<AskDeps, 'store' | 'now'> = { store: firestoreGeminiStore, now: Date.now };
+const live: Pick<AskDeps, 'store' | 'now' | 'mayUseAi'> = { store: firestoreGeminiStore, now: Date.now, mayUseAi };
 
 export const askGemini = makeAskGemini({ ...live, generate: (apiKey, request) => geminiClient(apiKey).models.generateContent(request) });
 
-/** For indexing and for checks before askGemini; unreadable → true. With `count`, a block is recorded as `withoutAi`. */
+/**
+ * For checks before askGemini; unreadable → true. With `person`, also true without their consent (not recorded), and a
+ * budget block is recorded as `withoutAi`. Without it (indexing) only the budget counts; the consent is checked there.
+ */
 export const isGeminiBlocked = makeIsGeminiBlocked(live);
 
 export const recordGeminiRefusal = makeRecordGeminiRefusal(live);

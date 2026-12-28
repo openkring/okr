@@ -13,8 +13,9 @@ import { randomUUID } from 'crypto';
 import { checkAppCheckToken, checkAuthentication } from '@okr/shared-util-functions';
 import { parseOcrPath } from './ocr-path.util';
 import { toCents, invoiceReviewTitle, ocrResultId, matchRule, resolveDebitAccount, type OcrRuleLite } from './ocr-extract.util';
+import { mayUseAi, uploaderOf } from '../_gemini';
 import { geminiExtract } from './gemini-extract';
-import { qrToRawExtraction, skipMismatchCheck, WITHOUT_AI_BOOKING_NOTE } from './qr-fallback.util';
+import { keepsPriorResult, qrToRawExtraction, skipMismatchCheck, WITHOUT_AI_BOOKING_NOTE } from './qr-fallback.util';
 import { decodeQrBill } from './qr-bill-decode';
 import { qrFieldsOf, pickVatCodeKey, type VatCodeLite } from './bill-scan.util';
 import { sanitizeCreditor } from './creditor.util';
@@ -200,9 +201,9 @@ async function createVoucher(
  */
 async function extractReceipt(opts: {
   objectName: string; bucketName: string; contentType: string; size: number;
-  downloadToken: string; generation: string; apiKey: string;
+  downloadToken: string; generation: string; apiKey: string; uploadedBy: string | undefined;
 }): Promise<void> {
-  const { objectName, bucketName, contentType, size, downloadToken, generation, apiKey } = opts;
+  const { objectName, bucketName, contentType, size, downloadToken, generation, apiKey, uploadedBy } = opts;
   const parsed = parseOcrPath(objectName);
   if (!parsed) return;
   const { tenantId, ocrUsage, correlationKey } = parsed;
@@ -215,10 +216,10 @@ async function extractReceipt(opts: {
     const accountList = ocrUsage === 'paper' ? '' : await loadLeafAccountList(accountingTenantId);
     // The QR-bill decode runs beside Gemini; it never throws, so it cannot fail the extraction.
     const [extracted, qrBill] = await Promise.all([
-      geminiExtract(tenantId, apiKey, tempFilePath, contentType, ocrUsage, accountList),
+      geminiExtract(tenantId, uploadedBy, apiKey, tempFilePath, contentType, ocrUsage, accountList),
       decodeQrBill(objectName, contentType),
     ]);
-    // Gemini blocked: a normal result built from the QR-bill, flagged so the booking goes to a human.
+    // Gemini blocked or no consent of the uploader: a normal result built from the QR-bill, flagged so the booking goes to a human.
     const withoutAi = extracted === undefined;
     const raw = extracted ?? qrToRawExtraction(qrBill);
     const documentKey = ocrUsage === 'bill'
@@ -296,7 +297,10 @@ export async function handleOcrFileFinalized(event: StorageEvent): Promise<void>
   }
 
   logger.info(`onOcrFileFinalized: "${objectName}" usage=${parsed.ocrUsage}`);
-  await extractReceipt({ objectName, bucketName, contentType, size, downloadToken, generation, apiKey: geminiApiKey.value() });
+  await extractReceipt({
+    objectName, bucketName, contentType, size, downloadToken, generation, apiKey: geminiApiKey.value(),
+    uploadedBy: uploaderOf(event.data.metadata),
+  });
 }
 
 interface OcrResultDoc {
@@ -741,7 +745,8 @@ async function createReviewTask(
 /**
  * Treasurer-only: re-run OCR extraction for an expense whose extraction failed (no booking yet).
  * Deletes the expense's existing ocr-results, resets status to 'processing', and re-extracts each
- * receipt via extractReceipt() — the resulting writes drive onOcrResultWritten (booking + task).
+ * receipt via extractReceipt(). A result Gemini read stays when the uploader does not (or no longer) agree to
+ * Google AI: it is only handed to the booking step again — the resulting writes drive onOcrResultWritten (booking + task).
  * Refused once the expense is booked (bookingKey set).
  */
 export const redoExpenseOcr = onSecureCall('redoExpenseOcr',
@@ -771,10 +776,23 @@ export const redoExpenseOcr = onSecureCall('redoExpenseOcr',
       throw new HttpsError('failed-precondition', 'expense is already booked — redo not allowed');
     }
 
-    // Delete prior ocr-results for this expense so extractReceipt re-writes fresh docs.
+    const bucket = admin.storage().bucket();
+    const [files] = await bucket.getFiles({ prefix: `tenant/${tenantId}/ocr/expense/${expenseKey}/` });
     const priorResults = await db.collection(OCR_RESULT_COLLECTION).where('correlationKey', '==', expenseKey).get();
+    const priorById = new Map(priorResults.docs.map(d => [d.id, d.data() as OcrResultDoc]));
+    const receipts = await Promise.all(files.map(async file => {
+      const [metadata] = await file.getMetadata();
+      // the member's own answer decides, not the treasurer's
+      const uploadedBy = uploaderOf(metadata.metadata);
+      const resultId = ocrResultId(file.name, String(metadata.generation ?? ''));
+      return { file, metadata, uploadedBy, resultId, isKept: keepsPriorResult(priorById.get(resultId), await mayUseAi(uploadedBy)) };
+    }));
+    const keptIds = new Set(receipts.filter(r => r.isKept).map(r => r.resultId));
+
+    // Delete the other prior ocr-results so extractReceipt re-writes fresh docs. A kept one leaves 'extracted' first,
+    // so that setting it below is a change and starts onOcrResultWritten again.
     const batch = db.batch();
-    priorResults.docs.forEach(d => batch.delete(d.ref));
+    priorResults.docs.forEach(d => keptIds.has(d.id) ? batch.update(d.ref, { status: 'failed', bookingKey: '' }) : batch.delete(d.ref));
     await batch.commit();
 
     // Clear the previous failure with the status — a stale message next to 'processing' reads
@@ -782,11 +800,13 @@ export const redoExpenseOcr = onSecureCall('redoExpenseOcr',
     await expRef.set({ status: 'processing', ocrError: '', ocrErrorAt: '' }, { merge: true });
 
     // Re-extract every receipt in the expense's OCR folder.
-    const bucket = admin.storage().bucket();
-    const [files] = await bucket.getFiles({ prefix: `tenant/${tenantId}/ocr/expense/${expenseKey}/` });
     let reprocessed = 0;
-    for (const file of files) {
-      const [metadata] = await file.getMetadata();
+    for (const { file, metadata, uploadedBy, resultId, isKept } of receipts) {
+      if (isKept) {
+        await db.collection(OCR_RESULT_COLLECTION).doc(resultId).update({ status: 'extracted', error: '' });
+        reprocessed++;
+        continue;
+      }
       await extractReceipt({
         objectName: file.name,
         bucketName: bucket.name,
@@ -795,6 +815,7 @@ export const redoExpenseOcr = onSecureCall('redoExpenseOcr',
         downloadToken: (metadata.metadata?.['firebaseStorageDownloadTokens'] as string ?? '').split(',')[0] ?? '',
         generation: String(metadata.generation ?? ''),
         apiKey: geminiApiKey.value(),
+        uploadedBy,
       });
       reprocessed++;
     }

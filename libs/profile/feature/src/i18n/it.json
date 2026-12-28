@@ -376,5 +376,11 @@
     "confirm_request": "Il tuo accesso a questa app verrà eliminato e verrà chiesta la fine della tua affiliazione. Non è reversibile. Continuare?",
     "done_none": "Il tuo accesso è eliminato. Ora verrai disconnesso.",
     "done_request": "Le tue dimissioni sono arrivate e il tuo accesso è eliminato. Ora verrai disconnesso."
+  },
+  "ai_consent": {
+    "title": "IA di Google",
+    "toggle": "Usa l'IA di Google",
+    "description": "Se lo consenti, contenuti come ricevute, domande e testi possono essere inviati a Google per essere analizzati o tradotti.",
+    "details": "Che cosa viene inviato?"
   }
 }

@@ -7,7 +7,8 @@ import { ActivityService } from '@okr/activity-data-access';
 import { AvatarService } from '@okr/avatar-data-access';
 import { activeFirebaseApp } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
-import { I18nService, WITHOUT_AI_I18N_KEY } from '@okr/shared-i18n';
+import { AiConsentService } from '@okr/shared-feature';
+import { I18nService, withoutAiI18nKey } from '@okr/shared-i18n';
 import {
   AddressCollection, AddressDirectoryCollection, AddressDirectoryModel, AddressModel, MembershipCollection, MembershipModel,
   OrgCollection, OrgModel, PersonalRelCollection, PersonalRelModel, PersonCollection, PersonModel, PrivacyUsage, UserModel,
@@ -33,6 +34,7 @@ const IMAGE_TIMEOUT_MS = 60_000;
 /** «Daten extrahieren» on a web address (spec 1.230): read the website, compare, let the user choose, save. */
 @Injectable({ providedIn: 'root' })
 export class WebExtractService {
+  private readonly aiConsentService = inject(AiConsentService);
   private readonly firestoreService = inject(FirestoreService);
   private readonly avatarService = inject(AvatarService);
   private readonly activityService = inject(ActivityService);
@@ -48,6 +50,8 @@ export class WebExtractService {
     // this service is created on the first click: wait until its texts are there
     const reading = await firstValueFrom(this.i18nService.translate(WEB_EXTRACT_I18N_KEYS.reading));
 
+    const aiAllowed = await this.aiConsentService.ensure();
+
     let found: { review: WebExtractReview; subject: ReviewSubject; stored: StoredData; signatures: Record<string, string>; withoutAi: boolean };
     try {
       found = await this.withLoading(reading, async () => {
@@ -62,13 +66,13 @@ export class WebExtractService {
     }
     if (isEmptyReview(found.review)) {
       // read without the assistant, "nothing found" may only mean that it was off: the note says so
-      const note = found.withoutAi ? `${await this.i18nService.translateOnce(WITHOUT_AI_I18N_KEY)} ` : '';
+      const note = found.withoutAi ? `${await this.i18nService.translateOnce(withoutAiI18nKey(aiAllowed))} ` : '';
       await this.alertService.confirm(`${note}${this.i18n.empty()}`);
       return {};
     }
 
     const loadImage = this.imageLoader(address.okey, found.signatures);
-    const review = await this.openReview({ review: found.review, subject: found.subject, stored: found.stored, withoutAi: found.withoutAi }, loadImage);
+    const review = await this.openReview({ review: found.review, subject: found.subject, stored: found.stored, withoutAi: found.withoutAi, aiAllowed }, loadImage);
     if (!review) return {};
 
     try {
@@ -103,7 +107,7 @@ export class WebExtractService {
     }
   }
 
-  private async openReview(found: { review: WebExtractReview; subject: ReviewSubject; stored: StoredData; withoutAi: boolean }, loadImage: LoadImage): Promise<WebExtractReview | undefined> {
+  private async openReview(found: { review: WebExtractReview; subject: ReviewSubject; stored: StoredData; withoutAi: boolean; aiAllowed: boolean }, loadImage: LoadImage): Promise<WebExtractReview | undefined> {
     const { WebExtractReviewModal } = await import('./web-extract-review.modal');
     const modal = await this.modalController.create({
       component: WebExtractReviewModal,

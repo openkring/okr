@@ -2,9 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signa
 import { Router } from '@angular/router';
 import {
   IonButton, IonButtons, IonCard, IonCardContent, IonContent, IonHeader, IonIcon, IonMenuButton, IonNote, IonSelect,
-  IonSelectOption, IonSpinner, IonTextarea, IonTitle, IonToolbar, ToastController, ViewWillLeave,
+  IonSelectOption, IonSpinner, IonTextarea, IonTitle, IonToolbar, ToastController, ViewDidEnter, ViewWillLeave,
 } from '@ionic/angular';
 
+import { AiConsentService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { LUPE_I18N_KEYS, LupeI18n } from '@okr/instruments-lupe-util';
@@ -60,6 +61,14 @@ function displayName(code: string, locale: string): string {
     </ion-header>
 
     <ion-content>
+      @if (!consent.granted()) {
+        <ion-card class="layout">
+          <ion-card-content>
+            <p>{{ store.i18n.consent_text() }}</p>
+            <ion-button expand="block" (click)="consent.ask()">{{ store.i18n.consent_button() }}</ion-button>
+          </ion-card-content>
+        </ion-card>
+      } @else {
       <div class="layout">
         <div class="pair">
           <ion-select [aria-label]="store.i18n.source()" interface="popover" [value]="store.source()"
@@ -134,6 +143,9 @@ function displayName(code: string, locale: string): string {
                 @case ('done') {
                   <div class="translation" [attr.lang]="store.target()">{{ store.translatedText() }}</div>
                 }
+                @case ('noConsent') {
+                  <p class="error">{{ store.i18n.consent_text() }}</p>
+                }
                 @default {
                   <p class="error">{{ store.status() === 'busy' ? store.i18n.error_busy() : store.i18n.error_failed() }}</p>
                 }
@@ -162,11 +174,13 @@ function displayName(code: string, locale: string): string {
 
         <ion-note class="hint">{{ store.i18n.privacy() }}</ion-note>
       </div>
+      }
     </ion-content>
   `,
 })
-export class TranslatorPage implements ViewWillLeave {
+export class TranslatorPage implements ViewDidEnter, ViewWillLeave {
   protected readonly store = inject(TranslatorStore);
+  protected readonly consent = inject(AiConsentService);
   private readonly toastController = inject(ToastController);
   private readonly router = inject(Router);
   protected readonly lupeI18n = inject(I18nService).translateAll(LUPE_I18N_KEYS) as LupeI18n;
@@ -195,6 +209,11 @@ export class TranslatorPage implements ViewWillLeave {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.stopSpeech());
+  }
+
+  /** Asks before anything can be typed: every text entered here goes to Google. */
+  public ionViewDidEnter(): void {
+    void this.consent.ensure();
   }
 
   public ionViewWillLeave(): void {

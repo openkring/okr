@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RagMessage } from './index';
-import { SearchableDoc, WITHOUT_AI_FOUND, WITHOUT_AI_NONE, docsInScope, searchDocuments, withoutFallbackTurns } from './document-search.util';
+import { SearchableDoc, WITHOUT_AI_FOUND, WITHOUT_AI_NONE, WITHOUT_CONSENT_FOUND, WITHOUT_CONSENT_NONE, docsInScope, searchDocuments, withoutFallbackTurns } from './document-search.util';
 
 const doc = (title: string, extra: Partial<SearchableDoc> = {}): SearchableDoc => ({
   title,
@@ -79,6 +79,10 @@ describe('withoutFallbackTurns', () => {
   it('drops the question and the answer given without Gemini', () => {
     const h = [u('A'), m('Antwort A'), u('B'), m(WITHOUT_AI_NONE), u('C'), m(`${WITHOUT_AI_FOUND}`)];
     expect(withoutFallbackTurns(h)).toEqual([u('A'), m('Antwort A')]);
+  });
+
+  it('drops the turns answered while the member had not agreed', () => {
+    expect(withoutFallbackTurns([u('A'), m(WITHOUT_CONSENT_NONE), u('B'), m(WITHOUT_CONSENT_FOUND), u('C')])).toEqual([u('C')]);
   });
 
   it('keeps an ordinary history', () => {

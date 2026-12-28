@@ -73,6 +73,8 @@ describe('makeHandleDeleted', () => {
 describe('makeHandleCreated', () => {
   const make = (over: Partial<Parameters<typeof makeHandleCreated>[0]> = {}) => {
     const deps = {
+      hasConsent: vi.fn(async () => true),
+      removeCopies: vi.fn(async () => undefined),
       isBlocked: vi.fn(async () => false),
       enqueue: vi.fn(async () => undefined),
       index: vi.fn(async () => undefined),
@@ -83,6 +85,30 @@ describe('makeHandleCreated', () => {
     };
     return { deps, run: makeHandleCreated(deps) };
   };
+
+  it('without consent: neither indexed nor queued, older copies and the queue entry go', async () => {
+    const m = make({ hasConsent: vi.fn(async () => false), isBlocked: vi.fn(async () => true) });
+    await m.run();
+    expect(m.deps.index).not.toHaveBeenCalled();
+    expect(m.deps.enqueue).not.toHaveBeenCalled();
+    expect(m.deps.removeCopies).toHaveBeenCalled();
+    expect(m.deps.removeQueueEntry).toHaveBeenCalled();
+  });
+
+  it('without consent, older copies cannot be removed: queued, the night job removes them', async () => {
+    const m = make({ hasConsent: vi.fn(async () => false), removeCopies: vi.fn(async () => { throw new Error('503'); }) });
+    await m.run();
+    expect(m.deps.index).not.toHaveBeenCalled();
+    expect(m.deps.enqueue).toHaveBeenCalled();
+  });
+
+  it('consent unreadable: queued, the night job asks again', async () => {
+    const m = make({ hasConsent: vi.fn(async () => { throw new Error('unavailable'); }) });
+    await m.run();
+    expect(m.deps.index).not.toHaveBeenCalled();
+    expect(m.deps.enqueue).toHaveBeenCalled();
+    expect(m.deps.removeCopies).not.toHaveBeenCalled();
+  });
 
   it('blocked: queues, does not index', async () => {
     const m = make({ isBlocked: vi.fn(async () => true) });

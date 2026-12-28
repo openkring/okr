@@ -4,14 +4,14 @@ import { patchState, signalStore, withComputed, withHooks, withMethods, withProp
 import { I18nService } from '@okr/shared-i18n';
 import { TranslatorService } from '@okr/instruments-translator-data-access';
 import {
-  DEFAULT_TRANSLATOR_SETTINGS, restoreTranslator, serializeTranslator, sortLanguages, swapLanguages,
+  AI_CONSENT_REASON, DEFAULT_TRANSLATOR_SETTINGS, restoreTranslator, serializeTranslator, sortLanguages, swapLanguages,
   TRANSLATOR_I18N_KEYS, TRANSLATOR_MAX_TEXT, TRANSLATOR_STORAGE_KEY, TranslatorI18n, TranslatorLanguage, TranslatorSettings,
 } from '@okr/instruments-translator-util';
 
 /** Pause after the last keystroke before a translation is requested. */
 const DEBOUNCE_MS = 600;
 
-export type TranslatorStatus = 'idle' | 'loading' | 'done' | 'error' | 'busy';
+export type TranslatorStatus = 'idle' | 'loading' | 'done' | 'error' | 'busy' | 'noConsent';
 
 interface TranslatorState extends TranslatorSettings {
   text: string;
@@ -43,6 +43,11 @@ function writeStorage(value: string): void {
 function isBusy(err: unknown): boolean {
   const code = (err as { code?: unknown } | null)?.code;
   return code === 'functions/resource-exhausted';
+}
+
+/** The server refuses because the member has not allowed Google (it asks a newer version than this client, or the answer was withdrawn elsewhere). */
+function isConsentMissing(err: unknown): boolean {
+  return (err as { details?: { reason?: unknown } } | null)?.details?.reason === AI_CONSENT_REASON;
 }
 
 /**
@@ -85,7 +90,7 @@ export const TranslatorStore = signalStore(
         });
       } catch (err) {
         if (generation !== store.timer.generation) return;
-        patchState(store, { status: isBusy(err) ? 'busy' : 'error' });
+        patchState(store, { status: isConsentMissing(err) ? 'noConsent' : isBusy(err) ? 'busy' : 'error' });
       }
     };
 

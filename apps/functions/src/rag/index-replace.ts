@@ -70,6 +70,10 @@ export function makeHandleDeleted(deps: DeletedDeps): () => Promise<void> {
 }
 
 export interface CreatedDeps {
+    /** The uploader agreed to Google AI; throws when their answer cannot be read. */
+    hasConsent(): Promise<boolean>;
+    /** Removes older indexed copies of the same file. */
+    removeCopies(): Promise<void>;
     isBlocked(): Promise<boolean>;
     enqueue(): Promise<void>;
     index(): Promise<void>;
@@ -81,6 +85,27 @@ export interface CreatedDeps {
 export function makeHandleCreated(deps: CreatedDeps): () => Promise<void> {
     return async () => {
         try {
+            let consent: boolean;
+            try {
+                consent = await deps.hasConsent();
+            } catch (err) {
+                // The night job asks again.
+                logger.error('rag: consent unreadable, queued', errorInfo(err));
+                await deps.enqueue();
+                return;
+            }
+            if (!consent) {
+                // Not indexed and not queued. An overwritten file: neither may the old copy answer, nor the queue index the new one.
+                await deps.removeQueueEntry().catch((err) => logger.error('rag: queue entry not removed', errorInfo(err)));
+                try {
+                    await deps.removeCopies();
+                } catch (err) {
+                    // The night job finds no consent either, and tries the removal until it succeeds.
+                    logger.error('rag: old index copies not removed, queued', errorInfo(err));
+                    await deps.enqueue();
+                }
+                return;
+            }
             if (await deps.isBlocked()) {
                 await deps.enqueue();
                 return;

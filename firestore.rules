@@ -745,6 +745,11 @@ service cloud.firestore {
             && callerTenants().hasAll(data.tenants);
       }
 
+      // spec 1.179: only the person answers the question about Google AI, not an admin and not a support session acting as them.
+      function aiConsentUnchanged() {
+        return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['aiConsent', 'aiConsentVersion', 'aiConsentAt']);
+      }
+
       // Read your own doc; admins/privileged may read others within their tenant. `resource == null` is the
       // guard of tenantRead(): without it FirestoreService.createModel, which GETS users/{uid} before writing
       // it, is denied, and an admin cannot provision a user (kwa-app, 2026-09-10).
@@ -762,7 +767,8 @@ service cloud.firestore {
       allow create: if (signedIn() && request.resource.data.get('loginId', '') == ''
                     && isAdmin() && canWriteTenant(request.resource.data)
                     && singleOwnTenant(request.resource.data)
-                    && !request.resource.data.get('roles', {}).keys().hasAny(lockedRoles())) && writesOpen();
+                    && !request.resource.data.get('roles', {}).keys().hasAny(lockedRoles())
+                    && request.resource.data.get('aiConsent', '') == '') && writesOpen();
 
       // Update your own doc but NOT roles / tenants / personKey / loginId / loginEmail;
       // admins may update users of their own tenant only (both before and after the
@@ -773,7 +779,8 @@ service cloud.firestore {
       // spec 1.188 Q2: roles.uhuModerator is written by the operator's setUhuModerator callable only (Admin SDK);
       // no client — the user, a tenant admin, the operator in the app — adds, changes or removes it.
       // spec 1.228: the other lockedRoles() are written by the callable op setUserRoles only (Admin SDK, step-up).
-      allow update: if (signedIn() && loginIdentityUnchanged() && lockedRolesUnchanged() && (
+      allow update: if (signedIn() && loginIdentityUnchanged() && lockedRolesUnchanged()
+                    && (aiConsentUnchanged() || (request.auth.uid == userId && notImpersonated())) && (
                        (request.auth.uid == userId
                           && !request.resource.data.diff(resource.data).affectedKeys()
                                 .hasAny(['roles', 'tenants', 'personKey', 'diaryConsents', 'activeTripKey']))
