@@ -96,6 +96,12 @@ Manages a single person detail page. Loaded by `personKey` input.
 | `PersonNewModal` | Ionic modal for creating a new person with initial contact and membership data |
 | `PersonEditPage` | Full edit page for a single person; embeds addresses, memberships, ownerships, comments, and document accordions |
 
+## Freshness
+
+Persons are loaded once per app start (`AppStore.personsResource`), not through a live listener. `AppStore.refreshPersons()`
+re-reads them in the background when `PersonList` opens; `AppStore` does the same when the user returns to the app and the
+copy is older than a minute. A failed read keeps the shown list.
+
 ## Computed Subsets
 
 The `PersonListStore` exposes both `filteredPersons` (all persons matching filters) and `filteredDeceased` (deceased persons matching filters, i.e. `dateOfDeath` is non-empty).

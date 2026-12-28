@@ -210,6 +210,11 @@ export class PersonList {
     return this.sortAsc() ? ' ↑' : ' ↓';
   }
 
+  /** Ionic calls this on every opening, also when the cached page comes back. */
+  public ionViewWillEnter(): void {
+    void this.store.appStore.refreshPersons();
+  }
+
   /******************************** setters (filter/sort) ******************************************* */
   protected setSort(field: PersonSortField): void {
     this.sortAsc.set(this.sortField() === field ? !this.sortAsc() : true);

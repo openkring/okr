@@ -4,19 +4,20 @@ import { Title } from '@angular/platform-browser';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withProps, withState } from '@ngrx/signals';
 import { captureMessage } from '@sentry/angular';
 import { authState } from 'rxfire/auth';
-import { combineLatest, from, map, of, takeUntil, timer } from 'rxjs';
+import { combineLatest, from, map, of, takeUntil, tap, timer } from 'rxjs';
 import { App } from '@capacitor/app';
 import { Router } from '@angular/router';
 import { signOut } from 'firebase/auth';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 
-import { activeFirebaseApp, AUTH, clearStalledRestoreNote, ENV, FIRESTORE, noteStalledExpiredRestore, usesLocalStorageOnlySession, wasStalledSessionDropped, wasStartupLookupAborted } from '@okr/shared-config';
+import { activeFirebaseApp, AUTH, clearStalledRestoreNote, ensureAppCheckToken, ENV, FIRESTORE, noteStalledExpiredRestore, usesLocalStorageOnlySession, wasStalledSessionDropped, wasStartupLookupAborted } from '@okr/shared-config';
 import { AppConfigService, AppStoreMin, FirestoreService } from '@okr/shared-data-access';
 import { AddressDirectoryCollection, AddressDirectoryModel, getAddressDirectoryKey, AvailableLanguages, CalEventCollection, CalEventModel, CategoryCollection, CategoryItemModel, CategoryListModel, DefaultLanguage, DefaultLanguageCode, GroupCollection, GroupModel, InvitationCollection, InvitationModel, NotificationSource, OrgCollection, OrgModel, PersonCollection, PersonModel, PrivacySettings, privacyUsageToAccessor, ResourceCollection, ResourceModel, ResourceModelName, stricterAccessor, TagCollection, TagModel, TaskCollection, TaskModel, UserCollection, UserModel, withoutMarketplaceItems } from '@okr/shared-models';
 import { appLinkOrigins, auditActivity, type AuditActivity, type BadgePart, badgePartOf, flushAuditDeletes, isPiiRoute, isUserOfTenant, setActivityAuditor, countableInvitationsOf, die, getSystemQuery, hasRole, hiddenFieldsOf, isBadgeSourceLoaded, isInAppOn, indexBy, candidateInvitationsOf, pickForTenant, publicAppOrigin, replacePlaceholders, resolveAppOrigin, noteOpenedUrl, sortPersons, takeLaunchUrl, visibleGroups, withOfflineSnapshot } from '@okr/shared-util-core';
 import { AlertService, AppNavigationService, armStartupStallCheck, navigateByUrl, CURRENT_APP_VERSION, HelperVisibility, installScrollDiagnostics, isBrowser, markStartup, dropExpiredSessionIdb, probeStoredSession, probeStoredSessionIdb, reportStartupTiming, StoredSessionState, VersionCheckService, resourceParams } from '@okr/shared-util-angular';
 
 import { appConfigFrom, defaultGroupOf, defaultOrgOf } from './app-config.util';
+import { BackgroundRefresh } from './background-refresh.util';
 import { authPhase, isDegradedBoot, openBootGate, type BootState } from './boot-readiness.util';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -38,6 +39,13 @@ function sessionStorageOrUndefined(): Storage | undefined {
 }
 
 const LOG_ACTIVITY_REGION = 'europe-west6';
+
+/** Returning to the app re-reads the persons only when the loaded copy is at least this old. */
+const PERSONS_MAX_AGE_ON_RETURN_MS = 60_000;
+/** Opening the person list always wants fresh data; this only absorbs the load that has just run. */
+const PERSONS_MAX_AGE_ON_OPEN_MS = 5_000;
+/** After a wake the App Check token may have expired; wait this long for a new one before reading. */
+const ATTEST_TIMEOUT_MS = 5_000;
 
 /**
  * Spec 1.228 §4.4: sends exports, prints, deletes and failed vault unlocks to `logActivity`, fire-and-forget —
@@ -164,6 +172,41 @@ export const AppStore = signalStore(
     }),
   })),
 
+  // The persons are loaded once, and re-read in the background (refreshPersons) when the person list
+  // opens or the user returns to the app, so changes made by others appear without a restart.
+  // Gate and key: see the reference-data block below.
+  withProps((store) => {
+    const personsQuery = (tenantId: string) =>
+      [PersonCollection, getSystemQuery(tenantId), 'lastName', 'asc'] as const;
+    const personsRefresh: BackgroundRefresh<PersonModel> = new BackgroundRefresh<PersonModel>({
+      read: async () => {
+        const userKey = store.currentUserResource.value()?.okey;
+        await ensureAppCheckToken(ATTEST_TIMEOUT_MS);
+        const persons = await store.firestoreService.getDataFromServerStrict<PersonModel>(...personsQuery(store.tenantId()));
+        if (store.currentUserResource.value()?.okey !== userKey) throw new Error('the user changed during the read');
+        return persons;
+      },
+      current: () => personsResource.value() ?? [],
+      apply: (persons) => personsResource.set(persons),
+    });
+    const personsResource = rxResource({
+      params: resourceParams(() => ({
+        userKey: store.currentUserResource.value()?.okey ?? '',
+        tenantId: store.tenantId()
+      })),
+      stream: ({params}) => {
+        const generation = personsRefresh.loadStarted();
+        if (!params.userKey || !params.tenantId) return of<PersonModel[]>([]);
+        // Einmal laden statt Echtzeit-Abo: Referenzdaten ändern sich selten, und ein offener
+        // Listener über 622 Dokumente kostet Deserialisierung und Listen-Round-Trips beim Start.
+        // Nach eigenen Schreibzugriffen holt reloadPersons() neu, fremde Änderungen refreshPersons().
+        return from(store.firestoreService.getDataOnce<PersonModel>(...personsQuery(params.tenantId)))
+          .pipe(tap(() => personsRefresh.loadFinished(generation)));
+      }
+    });
+    return { personsRefresh, personsResource };
+  }),
+
   withProps((store) => ({
     // These collections are tenantRead-protected (rule: userExists() && belongsToTenant).
     // Gate them on the LOADED UserModel (currentUserResource), not merely on fbUser:
@@ -179,20 +222,6 @@ export const AppStore = signalStore(
     // Abfragen dieses Stores dabei komplett neu an — auf scs sind das u. a. 622 Personen und
     // eine Projektion über 3,167 Adressen pro Durchlauf. Siehe Befund B5 der
     // Dashboard-Performance-Spezifikation.
-    personsResource: rxResource({
-      params: resourceParams(() => ({
-        userKey: store.currentUserResource.value()?.okey ?? '',
-        tenantId: store.tenantId()
-      })),
-      stream: ({params}) => {
-        if (!params.userKey || !params.tenantId) return of([]);
-        // Einmal laden statt Echtzeit-Abo: Referenzdaten ändern sich selten, und ein offener
-        // Listener über 622 Dokumente kostet Deserialisierung und Listen-Round-Trips beim Start.
-        // Nach eigenen Schreibzugriffen holt reloadPersons() neu.
-        return from(store.firestoreService.getDataOnce<PersonModel>(
-          PersonCollection, getSystemQuery(params.tenantId), 'lastName', 'asc'));
-      }
-    }),
     orgsResource: rxResource({
       params: resourceParams(() => ({
         userKey: store.currentUserResource.value()?.okey ?? '',
@@ -759,9 +788,15 @@ export const AppStore = signalStore(
       /**
        * Nachladen der einmalig geladenen Referenzdaten. Aufzurufen, nachdem die App SELBST in die
        * jeweilige Collection geschrieben hat — fremde Änderungen erscheinen erst beim nächsten
-       * Laden der App. Siehe planning/specs/2026-08-31-appstore-reference-data-design.md, §3.3.
+       * Laden der App (Personen früher: siehe refreshPersons). Siehe planning/specs/2026-08-31-appstore-reference-data-design.md, §3.3.
        */
-      reloadPersons(): void { store.personsResource.reload(); },
+      reloadPersons(): void {
+        // A background read still running may predate the own write. Only when a reload really starts:
+        // during the first load reload() does nothing, and that load must still count as finished.
+        if (store.personsResource.reload()) store.personsRefresh.loadStarted();
+      },
+      /** Re-reads the persons in the background (no spinner), so changes made by others appear. */
+      refreshPersons(): Promise<void> { return store.personsRefresh.refresh(PERSONS_MAX_AGE_ON_OPEN_MS); },
       reloadOrgs(): void { store.orgsResource.reload(); },
       reloadResources(): void { store.resourcesResource.reload(); },
       reloadTags(): void { store.tagsResource.reload(); },
@@ -1051,6 +1086,14 @@ export const AppStore = signalStore(
         onCleanup(() => clearTimeout(handle));
       });
 
+      // Back in the app: show the persons others added or changed meanwhile. `focus` covers the desktop,
+      // where a window left visible behind another one never becomes hidden.
+      const refreshPersonsOnReturn = () => {
+        if (document.visibilityState === 'visible') void store.personsRefresh.refresh(PERSONS_MAX_AGE_ON_RETURN_MS);
+      };
+      document.addEventListener('visibilitychange', refreshPersonsOnReturn);
+      window.addEventListener('focus', refreshPersonsOnReturn);
+
       // End session when tab is hidden; restart when visible again
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') {
@@ -1083,6 +1126,7 @@ export const AppStore = signalStore(
 
       // Capacitor: supplement visibilitychange on native iOS/Android
       App.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) refreshPersonsOnReturn();
         if (!isActive) {
           store.sessionService.endSession();
         } else if (isActive && !store.sessionService.hasActiveSession) {

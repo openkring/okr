@@ -1464,13 +1464,14 @@ export class FirestoreService {
   /**
    * Like getDataOnceStrict, but always from the SERVER (never the local cache), so a write made elsewhere a moment ago
    * is seen. For checks that guard a write (e.g. a per-meeting cap). Rejects when the server cannot be reached.
+   * Optional ordering (default none) as in getDataOnce.
    */
-  public async getDataFromServerStrict<T>(collectionName: string, dbQuery: DbQuery[]): Promise<T[]> {
+  public async getDataFromServerStrict<T>(collectionName: string, dbQuery: DbQuery[], orderByParam = 'none', sortOrderParam = 'asc'): Promise<T[]> {
     if (!isBrowser(this.platformId) || !isFirestoreInitializedCheck()) {
       throw new Error(`FirestoreService.getDataFromServerStrict(${collectionName}): Firestore is not available.`);
     }
-    const queryRef = query(collection(this.firestore, collectionName), ...getQuery(dbQuery, 'none'));
-    const snapshot = await getDocsFromServer(queryRef);
+    const queries = orderByParam === 'none' ? getQuery(dbQuery, 'none') : getQuery(dbQuery, orderByParam, sortOrderParam);
+    const snapshot = await getDocsFromServer(query(collection(this.firestore, collectionName), ...queries));
     return snapshot.docs.map(d => ({ ...d.data(), okey: d.id })) as T[];
   }
 
