@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { CanMatchFn, Route } from '@angular/router';
+import { CanActivateFn, CanMatchFn, Route, Router } from '@angular/router';
 import { isAdminGuard } from '@okr/auth-feature';
 import { ENV } from '@okr/shared-config';
 import { OPERATOR_TENANT_ID } from '@okr/shared-util-core';
@@ -10,6 +10,12 @@ import { loadOperatorSettingsPage } from '@okr/tenant-feature';
  * route. `canMatch`, not `canActivate`: the iOS portal serves every tenant from one route table.
  */
 const isOperatorTenant: CanMatchFn = () => inject(ENV).tenantId === OPERATOR_TENANT_ID;
+
+/**
+ * A guard, not `redirectTo`: Angular rejects `redirectTo` next to `canMatch` (NG04014), and only its dev builds say so, by
+ * not starting at all.
+ */
+const websitesRedirectGuard: CanActivateFn = () => inject(Router).parseUrl('/operator/websites/all/websites-review-context');
 
 /**
  * Operator-only tools (spec 1.101 §6), the targets of the operator cards in `AOC_AREAS`. Deliberately NOT in the feature
@@ -29,6 +35,6 @@ export const OPERATOR_ROUTES: Route[] = [
   { path: 'operator/security', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/security-event-feature').then(m => m.SecurityEventList) },
   { path: 'operator/security/:eventKey', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/security-event-feature').then(m => m.SecurityEventList) },
   // Every tenant website with its state (spec 1.223).
-  { path: 'operator/websites', pathMatch: 'full' as const, redirectTo: 'operator/websites/all/websites-review-context' },
+  { path: 'operator/websites', pathMatch: 'full' as const, canActivate: [websitesRedirectGuard], children: [] },
   { path: 'operator/websites/:listId/:contextMenuName', canActivate: [isAdminGuard()], loadComponent: () => import('@okr/cms-website-feature').then(m => m.WebsiteReviewList) },
 ].map(route => ({ ...route, canMatch: [isOperatorTenant] }));
