@@ -162,6 +162,7 @@ export const JOURNAL_I18N_KEYS = {
   guest_group_added: PFX + 'guests.group_added',
   guest_group_listed: PFX + 'guests.group_listed',
   guest_group_no_email: PFX + 'guests.group_no_email',
+  guest_group_blocked: PFX + 'guests.group_blocked',
   guest_group_empty: PFX + 'guests.group_empty',
   guest_share: PFX + 'guests.share',
   guest_share_text: PFX + 'guests.share_text',

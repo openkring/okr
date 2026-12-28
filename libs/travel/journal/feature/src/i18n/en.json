@@ -250,6 +250,7 @@
     "group_added": "New on the guest list: {count}.",
     "group_listed": "Already on the list: {count}.",
     "group_no_email": "Not added because they have no email address: {count}.",
+    "group_blocked": "Removed or blocked earlier: {count}. You can add them again one by one.",
     "group_empty": "There is nobody in this group you can add.",
     "share": "Share link",
     "share_text": "Follow our trip here: {url}",

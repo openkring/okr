@@ -17,7 +17,7 @@ const CHUNK = 50;
 
 /** A member of the group who has a link now; the app writes their guest record. Never the email. */
 export interface AddedGroupGuest { personKey: string; firstName: string; lastName: string; gender: string }
-export interface GroupGuestsResult { guests: AddedGroupGuest[]; already: number; noEmail: number }
+export interface GroupGuestsResult { guests: AddedGroupGuest[]; already: number; noEmail: number; blocked: number }
 
 /** `fn` for every item, at most `CHUNK` at a time. */
 async function inChunks<T, R>(items: T[], fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -31,12 +31,19 @@ async function personsOf(db: Firestore, keys: string[]): Promise<Map<string, Doc
   return new Map(snaps.filter((s) => s.exists).map((s) => [s.id, s.data() as DocumentData]));
 }
 
+/** Whose access was taken away and never given back: a blocked link and no live one. */
+function blockedKeys(links: JournalGuestLink[]): Set<string> {
+  const live = new Set(links.filter((l) => !l.revokedAt).map((l) => l.personKey));
+  return new Set(links.filter((l) => l.revokedAt && !live.has(l.personKey)).map((l) => l.personKey));
+}
+
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 /**
  * «Gruppe hinzufügen»: links for the members of a group who are no guests yet. As for a single guest (`create`), a live
  * link is kept, an expired one reopened, and no mail goes out; a member without an email is left out and counted. All
- * links are written in one transaction. Members who are gone from the tenant, deceased or technical persons are skipped
+ * links are written in one transaction. Somebody whose access was blocked or who was removed before is left out and counted:
+ * letting them in again is a decision about that one person (`create`, `restore`), not a side effect of a group. Members who are gone from the tenant, deceased or technical persons are skipped
  * without a count: the person picker does not offer them either.
  */
 export async function addGroupGuests(db: Firestore, caller: JournalCaller, groupKey: unknown): Promise<GroupGuestsResult> {
@@ -71,17 +78,18 @@ export async function addGroupGuests(db: Firestore, caller: JournalCaller, group
   });
   const split = splitGroupGuests(await withEmail(members), { personKeys: guestKeys, emails: (await withEmail(invited)).map((g) => g.email) }, authorKeys);
 
-  if (split.add.length > 0) {
-    await db.runTransaction(async (tx) => {
-      let links = linksOf((await tx.get(linksRef)).data());
-      const now = new Date().toISOString();
-      for (const { personKey } of split.add) links = applyInvite(links, personKey, now, () => newLinkCode(() => randomBytes(16).toString('hex'))).links;
-      tx.set(linksRef, { links, tenants: [tenantId] }, { merge: true });
-    });
-  }
-  const added = split.add.map(({ personKey }) => {
+  const toAdd = split.add.length === 0 ? [] : await db.runTransaction(async (tx) => {
+    let links = linksOf((await tx.get(linksRef)).data());
+    const blocked = blockedKeys(links); // from the fresh links: another author may be blocking somebody right now
+    const allowed = split.add.filter((g) => !blocked.has(g.personKey));
+    const now = new Date().toISOString();
+    for (const { personKey } of allowed) links = applyInvite(links, personKey, now, () => newLinkCode(() => randomBytes(16).toString('hex'))).links;
+    if (allowed.length > 0) tx.set(linksRef, { links, tenants: [tenantId] }, { merge: true });
+    return allowed;
+  });
+  const added = toAdd.map(({ personKey }) => {
     const person = persons.get(personKey);
     return { personKey, firstName: text(person?.['firstName']), lastName: text(person?.['lastName']), gender: text(person?.['gender']) };
   }).sort((a, b) => a.lastName.localeCompare(b.lastName, 'de') || a.firstName.localeCompare(b.firstName, 'de'));
-  return { guests: added, already: split.already, noEmail: split.noEmail };
+  return { guests: added, already: split.already, noEmail: split.noEmail, blocked: split.add.length - toAdd.length };
 }

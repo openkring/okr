@@ -252,7 +252,7 @@ export class JournalGuestsSheet {
 
   /**
    * Adds the members of a group: group picker → the links, all at once on the server → the guest records in one write.
-   * Who is a guest already stays as they are; members without an email are left out and named by their number. As for a
+   * Who is a guest already stays as they are; members without an email, and guests removed before, are left out and counted. As for a
    * single guest nobody gets a mail; there is no share sheet, because every guest has a link of their own.
    */
   public async addGroup(journalKey: string, changed: () => void): Promise<void> {
@@ -260,18 +260,19 @@ export class JournalGuestsSheet {
     const group = await this.modelSelectService.selectGroup();
     if (!group) return; // cancelled
     try {
-      const { guests, already, noEmail } = await this.guestService.addGroup(journalKey, group.okey);
+      const { guests, already, noEmail, blocked } = await this.guestService.addGroup(journalKey, group.okey);
       const added = await this.store.addGuests(journalKey, guests.map((g) => ({
         key: g.personKey, name1: g.firstName, name2: g.lastName, label: DEFAULT_LABEL, modelType: 'person', type: g.gender, subType: '',
       })));
       if (added > 0) changed();
       const listed = already + guests.length - added; // on this device's list, but not synced yet
-      if (added + listed + noEmail === 0) {
+      if (added + listed + noEmail + blocked === 0) {
         await this.toast(i18n.guest_group_empty());
         return;
       }
       const parts = [fill(i18n.guest_group_added(), { count: added }), fill(i18n.guest_group_listed(), { count: listed })];
       if (noEmail > 0) parts.push(fill(i18n.guest_group_no_email(), { count: noEmail }));
+      if (blocked > 0) parts.push(fill(i18n.guest_group_blocked(), { count: blocked }));
       await this.toast(parts.join(' '), 6000);
     } catch (error) {
       await showJournalError(this.toastController, i18n, error);

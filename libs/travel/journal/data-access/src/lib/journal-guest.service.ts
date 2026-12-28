@@ -18,6 +18,8 @@ export interface GroupGuestsView {
   guests: { personKey: string; firstName: string; lastName: string; gender: string }[];
   already: number;
   noEmail: number;
+  /** blocked or removed before: only added again one by one */
+  blocked: number;
 }
 
 /** An author's or guest's email as the journal's authors see it (spec 1.154 §9); '' when the person has none. */

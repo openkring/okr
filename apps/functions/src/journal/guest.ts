@@ -609,7 +609,7 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
     }
     if (action === 'addGroup') {
       const result = await addGroupGuests(db, caller, d['groupKey']);
-      logger.info(`manageJournalGuest: added a group to ${caller.journalKey}: ${result.guests.length} new, ${result.already} listed, ${result.noEmail} without email`);
+      logger.info(`manageJournalGuest: added a group to ${caller.journalKey}: ${result.guests.length} new, ${result.already} listed, ${result.noEmail} without email, ${result.blocked} blocked`);
       return { ...result };
     }
     if (action === 'release') {

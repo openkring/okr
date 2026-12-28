@@ -65,7 +65,7 @@ describe('manageJournalGuest addGroup', () => {
   it('links every member in one write, without a mail and without an email in the answer', async () => {
     expect(await addGroup()).toEqual({
       guests: [{ personKey: 'anna', firstName: 'anna', lastName: 'Muster', gender: 'female' }, { personKey: 'ben', firstName: 'ben', lastName: 'Muster', gender: 'female' }],
-      already: 0, noEmail: 0,
+      already: 0, noEmail: 0, blocked: 0,
     });
     expect(links().map((l) => l.personKey)).toEqual(['anna', 'ben']);
     expect(new Set(links().map((l) => l.linkCode)).size).toBe(2);
@@ -77,7 +77,7 @@ describe('manageJournalGuest addGroup', () => {
     const first = await addGroup();
     setGuests(...first.guests.map((g) => g.personKey));
     const before = links();
-    expect(await addGroup()).toEqual({ guests: [], already: 2, noEmail: 0 });
+    expect(await addGroup()).toEqual({ guests: [], already: 2, noEmail: 0, blocked: 0 });
     expect(links()).toEqual(before);
     expect(h.state.linkWrites).toBe(1);
   });
@@ -94,6 +94,20 @@ describe('manageJournalGuest addGroup', () => {
     setGuests('anna');
     expect((await addGroup()).already).toBe(1);
     expect(links().filter((l) => l.personKey === 'anna')).toEqual([blocked]);
+  });
+
+  it('does not let a removed guest in again', async () => {
+    const revoked = { personKey: 'anna', linkCode: 'a'.repeat(32), revokedAt: '2026-12-01T00:00:00.000Z' };
+    h.store.set(LINKS, { links: [revoked] });
+    const result = await addGroup();
+    expect(result.guests.map((g) => g.personKey)).toEqual(['ben']);
+    expect(result).toMatchObject({ already: 0, noEmail: 0, blocked: 1 });
+    expect(links().filter((l) => l.personKey === 'anna')).toEqual([revoked]);
+  });
+
+  it('adds a guest again who got a new link after a blocked one', async () => {
+    h.store.set(LINKS, { links: [{ personKey: 'anna', linkCode: 'a'.repeat(32), revokedAt: '2026-12-01T00:00:00.000Z' }, { personKey: 'anna', linkCode: 'b'.repeat(32) }] });
+    expect(await addGroup()).toMatchObject({ guests: [{ personKey: 'anna' }, { personKey: 'ben' }], blocked: 0 });
   });
 
   it('knows a member who was invited by email', async () => {
@@ -125,7 +139,7 @@ describe('manageJournalGuest addGroup', () => {
   });
 
   it('writes nothing for a group without members', async () => {
-    expect(await addGroup('empty')).toEqual({ guests: [], already: 0, noEmail: 0 });
+    expect(await addGroup('empty')).toEqual({ guests: [], already: 0, noEmail: 0, blocked: 0 });
     expect(h.state.linkWrites).toBe(0);
   });
 

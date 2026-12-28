@@ -250,6 +250,7 @@
     "group_added": "Nuovi nella lista degli ospiti: {count}.",
     "group_listed": "Già nella lista: {count}.",
     "group_no_email": "Senza indirizzo e-mail e quindi non aggiunti: {count}.",
+    "group_blocked": "Tolti o bloccati in precedenza: {count}. Puoi aggiungerli di nuovo uno alla volta.",
     "group_empty": "In questo gruppo non c’è nessuno che puoi aggiungere.",
     "share": "Condividi il link",
     "share_text": "Segui il nostro viaggio qui: {url}",
