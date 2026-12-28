@@ -389,7 +389,11 @@ export const _MembershipStore = signalStore(
 
       /******************************** setters (filter) ******************************************* */
       setOrgId(orgId?: string, orgType: 'org' | 'group' = 'org') {
-        if (!orgId) orgId = store.appStore.defaultOrg()?.okey;
+        if (!orgId) {
+          const group = store.appStore.defaultGroup();
+          orgId = group?.okey ?? store.appStore.defaultOrg()?.okey;
+          orgType = group ? 'group' : 'org';
+        }
         // Only reset filters if orgId actually changed
         if (store.orgId() !== orgId) {
           patchState(store, { 
@@ -489,7 +493,13 @@ export const _MembershipStore = signalStore(
         const member = store.member() ?? store.appStore.currentPerson();
         if (!member) { console.log('MembershipStore.add: no member.'); return; }
         const memberModelType = store.member() ? store.modelType() ?? PersonModelName : PersonModelName;
-        const org = store.org() ?? await store.modelSelectService.selectOrg();
+        // a group takes persons only
+        const group = memberModelType === PersonModelName ? store.group() : undefined;
+        if (group) {
+          await this.edit(convertMemberAndOrgToMembership(member, memberModelType, group, GroupModelName, store.tenantId()), readOnly, true);
+          return;
+        }
+        const org = store.org() ?? store.appStore.defaultOrg() ?? await store.modelSelectService.selectOrg();
         if (!org) return;   // the user closed the org selection
         const membership = convertMemberAndOrgToMembership(member, memberModelType, org, OrgModelName, store.tenantId());
         await this.edit(membership, readOnly, true);

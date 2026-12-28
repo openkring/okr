@@ -829,7 +829,7 @@
       },
       "ownerOrgId": {
         "label": "Organización",
-        "helper": "La organización detrás de esta app, por ejemplo como beneficiaria en las facturas QR. Vacío: en las facturas QR se usa la organización con el identificador de la app."
+        "helper": "La organización detrás de esta app. Se propone en las nuevas membresías y es la beneficiaria en las facturas QR. También puede ser un grupo. Vacío: se usa la organización con el identificador de la app."
       },
       "ownerUserId": {
         "label": "Cuenta responsable",

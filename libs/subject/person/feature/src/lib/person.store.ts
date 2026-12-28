@@ -200,7 +200,7 @@ export const PersonStore = signalStore(
             const { PersonNewModal } = await import('./person-new.modal');
             const modal = await store.modalController.create({
                 component: PersonNewModal,
-                componentProps: { org: store.appStore.defaultOrg() }
+                componentProps: { org: store.appStore.defaultGroup() ?? store.appStore.defaultOrg() }
             });
             modal.present();
             const { data, role } = await modal.onWillDismiss();
@@ -295,6 +295,8 @@ export const PersonStore = signalStore(
                 return undefined;
             }
             const membership = convertNewPersonFormToMembership(vm, personKey, store.tenantId());
+            // the tenant's default may be a group
+            if (!store.appStore.getOrg(membership.orgKey) && store.appStore.getGroup(membership.orgKey)) membership.orgModelType = 'group';
             membership.index = 'mn:' + membership.memberName1 + ' ' + membership.memberName2 + ' mk:' + membership.memberKey + ' ok:' + membership.orgKey;
             return await store.firestoreService.createModel<MembershipModel>(MembershipCollection, membership, 
                 store.i18n.add_membership_conf(), store.i18n.add_membership_error(), store.appStore.currentUser());

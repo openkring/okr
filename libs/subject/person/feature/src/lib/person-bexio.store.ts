@@ -84,9 +84,10 @@ export const PersonBexioStore = signalStore(
       //    that partial snapshot, leaving addresses empty -> every row flagged as an address mismatch.
       //    getDataOnce returns a consistent server snapshot when online, so the index is built once, correctly.
 
-      // 2a. Load memberships for the default org (orgKey === tenantId)
+      // 2a. Load memberships for the default org (app-config.ownerOrgId)
       const allMemberships = await store.firestoreService.getDataOnce<MembershipModel>(MembershipCollection, getSystemQuery(store.tenantId()), 'none');
-      const memberships = allMemberships.filter(m => m.orgKey === store.tenantId()); // only members of defaultOrg
+      const defaultOrgKey = store.appStore.defaultOrg()?.okey ?? store.tenantId();
+      const memberships = allMemberships.filter(m => m.orgKey === defaultOrgKey); // only members of defaultOrg
 
       // 2b. Load favorite postal addresses (street/number/zip/city are no longer cached on person/org,
       //     they live in the separate address collection). Map them by parentKey (person.{okey} / org.{okey}).

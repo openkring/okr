@@ -271,7 +271,7 @@ export class AppConfig {
 
   // owner and default models
   public ownerUserId = ''; // user ID of the owner of the application
-  public ownerOrgId = ''; // organization ID of the owner of the application
+  public ownerOrgId = ''; // the tenant's default org (AppStore.defaultOrg); may name a group: new members join that one (AppStore.defaultGroup)
   // The app's DEFAULT BOOKS: the accountingTenantId (legal entity) the catalogued finance menus open via the
   // '@BOOKS@' token. NOT the app tenant — tenant 'scs' keeps the books 'scs' and 'gss'. '' = no books: rows that
   // need them are hidden. No fallback to the tenant id, ever.

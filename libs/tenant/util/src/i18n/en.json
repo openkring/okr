@@ -829,7 +829,7 @@
       },
       "ownerOrgId": {
         "label": "Organisation",
-        "helper": "The organisation behind this app, for example as the payee on QR invoices. Empty: on QR invoices, the organisation with the id of the app applies."
+        "helper": "The organisation behind this app. New memberships suggest it, and it is the payee on QR invoices. A group is possible too. Empty: the organisation with the id of the app applies."
       },
       "ownerUserId": {
         "label": "Responsible account",

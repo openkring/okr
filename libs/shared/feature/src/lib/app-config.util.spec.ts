@@ -1,8 +1,8 @@
-import { AppConfig, defaultNotifications, DeliveryChannel } from '@okr/shared-models';
+import { AppConfig, DeliveryChannel, GroupModel, OrgModel, defaultNotifications } from '@okr/shared-models';
 import { notificationSettingsOf } from '@okr/shared-util-core';
 import { describe, expect, it } from 'vitest';
 
-import { appConfigFrom } from './app-config.util';
+import { appConfigFrom, defaultGroupOf, defaultOrgOf } from './app-config.util';
 
 describe('appConfigFrom', () => {
   it('is the class default with the generated logo while nothing is loaded', () => {
@@ -25,5 +25,25 @@ describe('appConfigFrom', () => {
   it('keeps stored notifications, a source that is off included', () => {
     const notifications = { ...defaultNotifications(), event: [] };
     expect(appConfigFrom('kwa', { notifications } as unknown as AppConfig).notifications).toEqual(notifications);
+  });
+});
+
+describe('the default org and group of a tenant', () => {
+  const orgs = new Map(['shared', 'sc7'].map(okey => [okey, Object.assign(new OrgModel('t'), { okey })]));
+  const groups = new Map(['sc7_eigentumer', 'shared'].map(okey => [okey, Object.assign(new GroupModel('t'), { okey })]));
+
+  it('takes the org named by ownerOrgId, whatever its id', () => {
+    expect(defaultOrgOf(orgs, 'shared', 'bkg')?.okey).toBe('shared');
+    expect(defaultGroupOf(orgs, groups, 'shared')).toBeUndefined();
+  });
+
+  it('knows a group as default and keeps the org with the tenant id', () => {
+    expect(defaultGroupOf(orgs, groups, 'sc7_eigentumer')?.okey).toBe('sc7_eigentumer');
+    expect(defaultOrgOf(orgs, 'sc7_eigentumer', 'sc7')?.okey).toBe('sc7');
+  });
+
+  it('has neither when nothing matches', () => {
+    expect(defaultOrgOf(orgs, undefined, 'kring')).toBeUndefined();
+    expect(defaultGroupOf(orgs, groups, '')).toBeUndefined();
   });
 });

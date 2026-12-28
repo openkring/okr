@@ -16,7 +16,7 @@ import { AddressDirectoryCollection, AddressDirectoryModel, getAddressDirectoryK
 import { appLinkOrigins, auditActivity, type AuditActivity, type BadgePart, badgePartOf, flushAuditDeletes, isPiiRoute, isUserOfTenant, setActivityAuditor, countableInvitationsOf, die, getSystemQuery, hasRole, hiddenFieldsOf, isBadgeSourceLoaded, isInAppOn, indexBy, candidateInvitationsOf, pickForTenant, publicAppOrigin, replacePlaceholders, resolveAppOrigin, noteOpenedUrl, sortPersons, takeLaunchUrl, visibleGroups, withOfflineSnapshot } from '@okr/shared-util-core';
 import { AlertService, AppNavigationService, armStartupStallCheck, navigateByUrl, CURRENT_APP_VERSION, HelperVisibility, installScrollDiagnostics, isBrowser, markStartup, dropExpiredSessionIdb, probeStoredSession, probeStoredSessionIdb, reportStartupTiming, StoredSessionState, VersionCheckService, resourceParams } from '@okr/shared-util-angular';
 
-import { appConfigFrom } from './app-config.util';
+import { appConfigFrom, defaultGroupOf, defaultOrgOf } from './app-config.util';
 import { authPhase, isDegradedBoot, openBootGate, type BootState } from './boot-readiness.util';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -446,7 +446,9 @@ export const AppStore = signalStore(
   }),
 
   withComputed((state) => ({
-    defaultOrg: computed(() => state.allOrgs().find((org: OrgModel) => org.okey === state.tenantId())),
+    defaultOrg: computed(() => defaultOrgOf(state.orgsMap(), state.appConfig().ownerOrgId, state.tenantId())),
+    // set only when the tenant's default is a group: new memberships propose it instead of defaultOrg
+    defaultGroup: computed(() => defaultGroupOf(state.orgsMap(), state.groupsMap(), state.appConfig().ownerOrgId)),
     defaultResource: computed(() => state.allResources().find((resource: ResourceModel) => resource.okey === state.appConfig().defaultResourceId)),
     // Codes this tenant exposes in the language switcher. appConfig() re-applies the class
     // default, so this is normally populated; coalesce empty → all for safety.

@@ -12,7 +12,7 @@ import { OwnershipService } from '@okr/relationship-ownership-data-access';
 import { ChatStatusService, FirestoreService } from '@okr/shared-data-access';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { MembershipModel, OrgModel, PersonModel } from '@okr/shared-models';
+import { GroupModel, MembershipModel, OrgModel, PersonModel } from '@okr/shared-models';
 import { AddressService } from '@okr/subject-address-data-access';
 import { PersonService } from '@okr/subject-person-data-access';
 import { FeatureStore } from '@okr/tenant-feature';
@@ -34,7 +34,7 @@ const org = (okey: string): OrgModel => Object.assign(new OrgModel('bkg'), { oke
 const person = Object.assign(new PersonModel('bkg'), { okey: 'p1', firstName: 'Anna', lastName: 'Muster' });
 
 /** @param defaultOrg the org of the tenant itself; bka and bkg have none */
-function makeStore(defaultOrg: OrgModel | undefined, pickedOrg?: OrgModel) {
+function makeStore(defaultOrg: OrgModel | undefined, pickedOrg?: OrgModel, defaultGroup?: GroupModel) {
   const orgs = [defaultOrg, pickedOrg].filter((o): o is OrgModel => !!o);
   const selectOrg = vi.fn().mockResolvedValue(pickedOrg);
   const createModal = vi.fn().mockResolvedValue({
@@ -46,9 +46,10 @@ function makeStore(defaultOrg: OrgModel | undefined, pickedOrg?: OrgModel) {
     currentUser: signal(undefined),
     currentPerson: signal(undefined),
     defaultOrg: signal(defaultOrg),
+    defaultGroup: signal(defaultGroup),
     privacySettings: signal({}),
     getOrg: (key: string) => orgs.find(o => o.okey === key),
-    getGroup: () => undefined,
+    getGroup: (key: string) => defaultGroup?.okey === key ? defaultGroup : undefined,
     tryGetCategory: () => undefined,
   };
   TestBed.resetTestingModule();
@@ -96,6 +97,21 @@ describe('MembershipStore.add', () => {
     store.setMember(person, 'person');
     await store.add(false);
     expect(createModal).not.toHaveBeenCalled();
+  });
+
+  it('proposes the default group for a person, and the default org for an org', async () => {
+    const group = Object.assign(new GroupModel('sc7'), { okey: 'sc7_eigentumer', name: 'Eigentümer' });
+    const forPerson = makeStore(org('sc7'), undefined, group);
+    forPerson.store.setMember(person, 'person');
+    forPerson.store.setOrgId();
+    await forPerson.store.add(false);
+    expect(forPerson.proposed()).toMatchObject({ memberKey: 'p1', orgKey: 'sc7_eigentumer', orgModelType: 'group' });
+
+    const forOrg = makeStore(org('sc7'), undefined, group);
+    forOrg.store.setMember(org('swico'), 'org');
+    forOrg.store.setOrgId();
+    await forOrg.store.add(false);
+    expect(forOrg.proposed()).toMatchObject({ memberKey: 'swico', orgKey: 'sc7', orgModelType: 'org' });
   });
 
   it('keeps an org as an org member (org edit modal)', async () => {
