@@ -6,12 +6,19 @@ import { activeFirebaseApp } from '@okr/shared-config';
 
 /**
  * The guest callables of the travel journal (spec 1.113 §7, plan 7): `manageJournalGuest` for the authors
- * (links: list, create, expiry, revoke, restore, renew; notices; people, hasEmail; checkPages; invite, release), `journalGuestAccess` (their visits) and `journalGuest` for the guest page, where the link code is the
+ * (links: list, create, addGroup, expiry, revoke, restore, renew; notices; people, hasEmail; checkPages; invite, release), `journalGuestAccess` (their visits) and `journalGuest` for the guest page, where the link code is the
  * only credential (view, page, comment, deleteComment, react, unreact, settings, mute, unmute, leave, invite, visit, open; like/unlike for old pages only).
  */
 export interface GuestLinkView { personKey: string; url: string; expiresAt: string; revokedAt: string; mutedAt: string }
 
 export type GuestChannel = 'email' | 'none';
+
+/** What «Gruppe hinzufügen» did: `guests` have a link now and need their guest record; the others were left out. */
+export interface GroupGuestsView {
+  guests: { personKey: string; firstName: string; lastName: string; gender: string }[];
+  already: number;
+  noEmail: number;
+}
 
 /** An author's or guest's email as the journal's authors see it (spec 1.154 §9); '' when the person has none. */
 export interface JournalPersonEmail { personKey: string; email: string }
@@ -135,6 +142,11 @@ export class JournalGuestService {
   public async createLink(journalKey: string, personKey: string, email?: string): Promise<GuestLinkView> {
     const payload = email === undefined ? { journalKey, action: 'create', personKey } : { journalKey, action: 'create', personKey, email };
     return (await this.call<{ link: GuestLinkView }>('manageJournalGuest', payload)).link;
+  }
+
+  /** Creates the links for all members of a group who are no guests yet; nobody gets a mail. */
+  public async addGroup(journalKey: string, groupKey: string): Promise<GroupGuestsView> {
+    return this.call<GroupGuestsView>('manageJournalGuest', { journalKey, action: 'addGroup', groupKey });
   }
 
   public async setExpiry(journalKey: string, personKey: string, expiresAt: string | null): Promise<GuestLinkView> {

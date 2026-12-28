@@ -60,6 +60,11 @@ import { JournalStore } from './journal.store';
       <ion-button expand="block" fill="outline" (click)="add()">
         <ion-icon slot="start" src="{{ 'add' | svgIcon }}" />{{ isGuests() ? i18n.guest_add() : i18n.people_author_add() }}
       </ion-button>
+      @if (isGuests()) {
+        <ion-button expand="block" fill="outline" [disabled]="addingGroup()" (click)="addGroup()">
+          <ion-icon slot="start" src="{{ 'add' | svgIcon }}" />{{ i18n.guest_group_add() }}
+        </ion-button>
+      }
     </ion-content>
   `,
 })
@@ -78,6 +83,7 @@ export class JournalPeopleModal implements OnInit {
   }));
   protected readonly rows = signal<JournalPeopleRow[]>([]);
   protected readonly loading = signal(true);
+  protected readonly addingGroup = signal(false);
 
   public ngOnInit(): void {
     void this.reload();
@@ -95,6 +101,15 @@ export class JournalPeopleModal implements OnInit {
   protected add(): void {
     const changed = () => void this.reload();
     void (this.isGuests() ? this.sheet.add(this.journalKey(), changed) : this.sheet.addAuthor(this.journalKey(), changed));
+  }
+
+  protected async addGroup(): Promise<void> {
+    this.addingGroup.set(true);
+    try {
+      await this.sheet.addGroup(this.journalKey(), () => void this.reload());
+    } finally {
+      this.addingGroup.set(false);
+    }
   }
 
   private async reload(): Promise<void> {

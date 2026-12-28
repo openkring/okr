@@ -67,3 +67,4 @@ export * from './lib/journal-usage.util';
 export * from './lib/journal-plan.validations';
 export * from './lib/journal-display-file.util';
 export * from './lib/journal-clips.util';
+export * from './lib/journal-guest-group.util';

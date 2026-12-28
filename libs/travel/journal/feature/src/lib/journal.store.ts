@@ -1322,13 +1322,18 @@ export const JournalStore = signalStore(
           .map((g) => g.person).filter((p): p is AvatarInfo => !!p && typeof p.key === 'string');
       },
 
-      /** Adds a guest to the journal (a journal record); the link itself comes from manageJournalGuest. */
-      async addGuest(journalKey: string, person: AvatarInfo): Promise<void> {
+      /**
+       * Adds guests to the journal in one journal record; the links themselves come from manageJournalGuest. Who is on the
+       * list already stays as they are. Answers how many were added.
+       */
+      async addGuests(journalKey: string, persons: AvatarInfo[]): Promise<number> {
         const view = viewOf(store.journalState()[entityStateKey('journal', journalKey)]);
         const current = Array.isArray(view?.['guests']) ? (view['guests'] as { person: AvatarInfo }[]) : [];
-        if (current.some((g) => g.person?.key === person.key)) return;
-        await write([{ journalKey, entity: 'journal', entityKey: journalKey, op: 'set', fields: { guests: [...current, { person }] } }]);
+        const added = persons.filter((person) => !current.some((g) => g.person?.key === person.key)).map((person) => ({ person }));
+        if (added.length === 0) return 0;
+        await write([{ journalKey, entity: 'journal', entityKey: journalKey, op: 'set', fields: { guests: [...current, ...added] } }]);
         void syncNow();
+        return added.length;
       },
 
       /** Takes a guest off the list. Not listed here (shown by their link only): nothing is written — this device's list may be out of date. */

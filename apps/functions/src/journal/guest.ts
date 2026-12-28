@@ -27,6 +27,7 @@ import { GUEST_INVITES_PER_JOURNAL_PER_DAY, INVITES_PER_AUTHOR_PER_DAY, INVITES_
 import { mayReuseByEmail } from '../calendar/invite-guest.logic';
 import { checkRateLimit } from '../publicApi/rateLimit';
 import { clientIpOf } from '../security/geo';
+import { addGroupGuests } from './guest-group';
 import { checkGuestPages, guestExtras, openGuestPage } from './guest-page';
 import { contentMark } from './guest-mark.logic';
 import { deleteGuestHistory, reportVisit } from './guest-visit';
@@ -528,7 +529,8 @@ async function noticeFrame(db: Firestore, journalKey: string, d: Data): Promise<
  * `sendNotice` (the author's possibly changed text to every live, unmuted guest, or to those of the optional `personKeys`); people (spec 1.154 §9) —
  * `people` (the email of every author and guest) and `hasEmail` (only whether a tenant person has one); `checkPages` (spec 1.243) — the
  * title of each given internal page as guests see it, '' when they cannot;
- * `create` takes an optional `email`, stored for a person who has none; `invite` (spec 1.232 §5.7) makes a guest from an email and
+ * `create` takes an optional `email`, stored for a person who has none; `addGroup` makes the links for the members of a group (`groupKey`)
+ * who are no guests yet, without any mail (`addGroupGuests`); `invite` (spec 1.232 §5.7) makes a guest from an email and
  * names alone — creates a tagged person (a guest of this journal with that email, or for a vault reader a known person, is reused), links it, mails the link, answers `{ link }` — and `release` deletes a removed guest's visit history (spec 1.242) and archives such a person when nothing uses it. The link
  * codes live in `journals/{jk}/private/guestLinks`, which no client can read.
  */
@@ -604,6 +606,11 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
       });
       logger.info(`manageJournalGuest: invited a guest to ${caller.journalKey}`);
       return { link: url(link.linkCode) };
+    }
+    if (action === 'addGroup') {
+      const result = await addGroupGuests(db, caller, d['groupKey']);
+      logger.info(`manageJournalGuest: added a group to ${caller.journalKey}: ${result.guests.length} new, ${result.already} listed, ${result.noEmail} without email`);
+      return { ...result };
     }
     if (action === 'release') {
       const personKey = d['personKey'];

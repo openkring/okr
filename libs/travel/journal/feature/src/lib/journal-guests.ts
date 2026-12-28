@@ -171,7 +171,7 @@ export class JournalGuestsSheet {
    * The live links whose person has no entry in `journal.guests` (spec 1.232 §5.7). Only this session's own email
    * invite whose guest record could not be written (`invitedNames`) is added to the guest list, with the typed name.
    * Every other such link — an older removal, or an entry this device has not synced yet — is a row only (the
-   * person as the client knows it, else «Gast»), still blockable and revocable, and never written: `addGuest`
+   * person as the client knows it, else «Gast»), still blockable and revocable, and never written: `addGuests`
    * replaces the whole array from this device's possibly stale view. A failed write still returns the row.
    */
   private async reconcileGuests(journalKey: string, linkList: GuestLinkView[]): Promise<AvatarInfo[]> {
@@ -181,7 +181,7 @@ export class JournalGuestsSheet {
     for (const { personKey, url } of write) {
       const guest = reconciledGuest(personKey, this.invitedNames.get(url), this.knownName(personKey), placeholder);
       try {
-        await this.store.addGuest(journalKey, guest);
+        await this.store.addGuests(journalKey, [guest]);
         this.invitedNames.delete(url);
       } catch (error) {
         console.warn('journal: a guest with a link could not be added to the guest list', error);
@@ -242,9 +242,37 @@ export class JournalGuestsSheet {
         email = entered.trim();
       }
       const link = await this.guestService.createLink(journalKey, person.key, email);
-      await this.store.addGuest(journalKey, person);
+      await this.store.addGuests(journalKey, [person]);
       changed();
       await this.share(journalKey, person, Promise.resolve(link.url));
+    } catch (error) {
+      await showJournalError(this.toastController, i18n, error);
+    }
+  }
+
+  /**
+   * Adds the members of a group: group picker → the links, all at once on the server → the guest records in one write.
+   * Who is a guest already stays as they are; members without an email are left out and named by their number. As for a
+   * single guest nobody gets a mail; there is no share sheet, because every guest has a link of their own.
+   */
+  public async addGroup(journalKey: string, changed: () => void): Promise<void> {
+    const i18n = this.store.i18n;
+    const group = await this.modelSelectService.selectGroup();
+    if (!group) return; // cancelled
+    try {
+      const { guests, already, noEmail } = await this.guestService.addGroup(journalKey, group.okey);
+      const added = await this.store.addGuests(journalKey, guests.map((g) => ({
+        key: g.personKey, name1: g.firstName, name2: g.lastName, label: DEFAULT_LABEL, modelType: 'person', type: g.gender, subType: '',
+      })));
+      if (added > 0) changed();
+      const listed = already + guests.length - added; // on this device's list, but not synced yet
+      if (added + listed + noEmail === 0) {
+        await this.toast(i18n.guest_group_empty());
+        return;
+      }
+      const parts = [fill(i18n.guest_group_added(), { count: added }), fill(i18n.guest_group_listed(), { count: listed })];
+      if (noEmail > 0) parts.push(fill(i18n.guest_group_no_email(), { count: noEmail }));
+      await this.toast(parts.join(' '), 6000);
     } catch (error) {
       await showJournalError(this.toastController, i18n, error);
     }
@@ -265,7 +293,7 @@ export class JournalGuestsSheet {
       const link = await this.guestService.invite(journalKey, email, data.firstName, data.lastName);
       this.invitedNames.set(link.url, data); // kept until the guest record is written
       const guest: AvatarInfo = { key: link.personKey, name1: data.firstName, name2: data.lastName, label: DEFAULT_LABEL, modelType: 'person', type: '', subType: '' };
-      await this.store.addGuest(journalKey, guest);
+      await this.store.addGuests(journalKey, [guest]);
       this.invitedNames.delete(link.url);
       changed();
       await this.share(journalKey, guest, Promise.resolve(link.url));
