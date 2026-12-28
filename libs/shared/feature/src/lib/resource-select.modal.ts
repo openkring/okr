@@ -33,7 +33,6 @@ export type ResourceSelectResult = { kind: 'custom'; label: string };
       [searchTerm]="searchTerm()"
       (searchTermChange)="store.setSearchTerm($event)"
       [isSearchable]="true"
-      [voice]="voice()"
       [i18n]="{ title: modalTitle()}"
       [isModal]="true"
     />   
@@ -79,8 +78,6 @@ export class ResourceSelectModal {
   public title = input<string>();
   /** Offer the typed term as an ad-hoc entry when it matches no resource (returned as kind: 'custom'). */
   public allowCustom = input<boolean>(false);
-  /** The search term is spoken (Header.voice). */
-  public voice = input<boolean>(false);
 
   protected searchTerm = linkedSignal(() => this.store.searchTerm());
 
@@ -97,9 +94,6 @@ export class ResourceSelectModal {
     });
     effect(() => {
       this.store.setCurrentUser(this.currentUser());
-    });
-    effect(() => {
-      this.store.setVoice(this.voice());
     });
     effect(() => {
       this.store.setAllowCustom(this.allowCustom());

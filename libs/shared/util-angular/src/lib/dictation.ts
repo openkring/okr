@@ -3,7 +3,6 @@ interface Recognition {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
-  onstart: (() => void) | null;
   onresult: ((event: SpeechRecognitionEvent) => void) | null;
   onend: (() => void) | null;
   onerror: ((event: { error?: string }) => void) | null;
@@ -12,13 +11,6 @@ interface Recognition {
 }
 
 type RecognitionCtor = new () => Recognition;
-
-export interface DictationOptions {
-  /** true (default): keeps listening over pauses, for a text; false: ends after the first phrase, for a search word. */
-  continuous?: boolean;
-  /** Fires when the browser really listens, i.e. after the permission prompt. */
-  onStart?: () => void;
-}
 
 function recognitionCtor(): RecognitionCtor | null {
   if (typeof window === 'undefined') return null;
@@ -38,16 +30,15 @@ export class Dictation {
    * Starts listening in `lang`; `onText` receives everything recognised so far (final + interim),
    * `onEnd` fires once when listening stops (silence, `stop()`, error) with the error code, if any.
    */
-  public start(lang: string, onText: (text: string) => void, onEnd: (error?: string) => void, options: DictationOptions = {}): void {
+  public start(lang: string, onText: (text: string) => void, onEnd: (error?: string) => void): void {
     const Ctor = recognitionCtor();
     if (!Ctor) return;
     this.stop();
     const r = new Ctor();
     let error: string | undefined;
     r.lang = lang;
-    r.continuous = options.continuous ?? true;
+    r.continuous = true;
     r.interimResults = true;
-    r.onstart = () => options.onStart?.();
     r.onresult = (event) => {
       let text = '';
       for (let i = 0; i < event.results.length; i++) text += event.results[i][0].transcript;

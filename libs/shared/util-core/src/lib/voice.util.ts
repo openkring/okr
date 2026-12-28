@@ -1,15 +1,4 @@
-import { allTermsMatch } from './type.util';
-
-/** The languages spoken in Switzerland are recognised in their Swiss form; any other language as it is. */
-export function speechLocale(lang: string | null | undefined): string {
-  const base = (lang || 'de').split('-')[0].toLowerCase();
-  return ['de', 'fr', 'it'].includes(base) ? `${base}-CH` : lang as string;
-}
-
-/** A recognised phrase as a search term: without the full stop or question mark the browser puts at its end. */
-export function toSpokenTerm(text: string | null | undefined): string {
-  return (text ?? '').trim().replace(/[.,;:!?\s]+$/u, '');
-}
+import { allTermsMatch, nameMatches } from './type.util';
 
 /** lower case, without accents, every punctuation mark a space */
 function normalizeSpoken(value: string): string {
@@ -25,4 +14,13 @@ export function spokenMatches(nameProperty: string, searchTerm: string | null | 
   if (!term) return true;
   const name = normalizeSpoken(nameProperty ?? '');
   return allTermsMatch(name, term) || name.replace(/ /g, '').includes(term.replace(/ /g, ''));
+}
+
+/**
+ * The items whose name contains the term as it is written; only when there are none, those that sound like it.
+ * For a search field that is also filled by the keyboard's microphone ('Seventy five.' for 'Seventy-Five').
+ */
+export function filterByName<T>(items: T[], nameOf: (item: T) => string, searchTerm: string | null | undefined): T[] {
+  const written = items.filter((item) => nameMatches(nameOf(item), searchTerm));
+  return written.length > 0 ? written : items.filter((item) => spokenMatches(nameOf(item), searchTerm));
 }

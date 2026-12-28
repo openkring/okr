@@ -157,10 +157,10 @@ export const AOC_STATUS_SERVICES: readonly StatusService[] = [
   // call leaves the platform (account id + licence key); no personal data is sent, so it is no processor and has no PROCESSOR_CATALOGUE entry.
   // The `aoc` block is core, so every tenant's /aoc/status page shows this row although only the operator sees the security events.
   linkOnly('maxmind', 'MaxMind GeoLite2', 'https://status.maxmind.com', ['aoc']),
-  // Speech recognition of the browser (spec 5.12 voice search, translator dictation): Safari uses Apple's service, Chrome Google's.
+  // Speech recognition of the browser (translator dictation): Safari uses Apple's service, Chrome Google's.
   // Apple's page verified 2026-12-24. Google publishes no status for the recognition in Chrome.
-  linkOnly('appleSpeech', 'Apple Spracherkennung', 'https://www.apple.com/support/systemstatus/', ['trip', 'instruments']),
-  linkOnly('googleSpeech', 'Google Spracherkennung (Chrome)', '', ['trip', 'instruments']),
+  linkOnly('appleSpeech', 'Apple Spracherkennung', 'https://www.apple.com/support/systemstatus/', ['instruments']),
+  linkOnly('googleSpeech', 'Google Spracherkennung (Chrome)', '', ['instruments']),
   linkOnly('swisstopo', 'swisstopo', 'https://docs.geo.admin.ch/page/status-page.html', ['geo', 'subject']),
   linkOnly('openStreetMap', 'OpenStreetMap', '', ['geo']),
   // Spec 1.240: the tenant chooses the feed address, so there is no provider status page. No personal data is sent.

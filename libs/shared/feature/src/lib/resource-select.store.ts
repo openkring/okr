@@ -6,7 +6,7 @@ import { patchState, signalStore, withComputed, withMethods, withProps, withStat
 
 import { FirestoreService } from '@okr/shared-data-access';
 import { ResourceCollection, ResourceModel, UserModel, withoutMarketplaceItems } from '@okr/shared-models';
-import { chipMatches, debugListLoaded, getSystemQuery, nameMatches, spokenMatches } from '@okr/shared-util-core';
+import { chipMatches, debugListLoaded, filterByName, getSystemQuery } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 
 import { AppStore } from './app.store';
@@ -19,8 +19,6 @@ export type ResourceSelectState = {
   selectedTag: string;
   /** Offer the typed term as an ad-hoc entry when it matches no resource. Opt-in per caller. */
   allowCustom: boolean;
-  /** Compare the term as a spoken one (spokenMatches): accents, hyphens and word breaks do not count. */
-  voice: boolean;
 };
 
 export const resourceInitialState: ResourceSelectState = {
@@ -28,7 +26,6 @@ export const resourceInitialState: ResourceSelectState = {
   currentUser: undefined,
   selectedTag: '',
   allowCustom: false,
-  voice: false,
 };
 
 export const ResourceSelectStore = signalStore(
@@ -56,9 +53,9 @@ export const ResourceSelectStore = signalStore(
       resourcesCount: computed(() => state.resourcesResource.value()?.length ?? 0), 
       // Firestore orders by raw byte value; re-sort locale-aware so umlauts/case land where a reader expects them
       filteredResources: computed(() =>
-        state.resourcesResource.value()?.filter((resource: ResourceModel) =>
-          (state.voice() ? spokenMatches : nameMatches)(resource.index, state.searchTerm()) &&
-          chipMatches(resource.tags, state.selectedTag()))
+        filterByName(
+          (state.resourcesResource.value() ?? []).filter((resource: ResourceModel) => chipMatches(resource.tags, state.selectedTag())),
+          (resource) => resource.index, state.searchTerm())
           .sort((a, b) => a.name.localeCompare(b.name))
       ),
       isLoading: computed(() => state.resourcesResource.isLoading()),
@@ -94,10 +91,6 @@ export const ResourceSelectStore = signalStore(
 
       setAllowCustom(allowCustom: boolean) {
         patchState(store, { allowCustom });
-      },
-
-      setVoice(voice: boolean) {
-        patchState(store, { voice });
       },
 
       setSelectedTag(selectedTag: string) {

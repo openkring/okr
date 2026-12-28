@@ -46,8 +46,6 @@ export class Searchbar implements OnInit {
   public placeholder = input('');
   public disabled = input(false);
   public debounce = input(500);
-  /** false: the caret (and the on-screen keyboard) stays away until the user taps the field. */
-  public autofocus = input(true);
   /**
    * true: only letters and spaces can be typed (a name search, e.g. the kiosk crew picker).
    * A web page cannot pick the iPad's keyboard layout, so the other keys stay visible — they just
@@ -71,12 +69,12 @@ export class Searchbar implements OnInit {
   protected onBeforeInput(event: Event): void {
     if (!coerceBoolean(this.lettersOnly())) return;
     const data = (event as InputEvent).data;
-    if (data && toLettersOnly(data) !== data) event.preventDefault();
+    // Only a key press without any letter is refused. The keyboard's microphone delivers a whole phrase at once,
+    // often with a full stop: refusing it would drop everything that was said. The Header cleans it instead.
+    if (data && toLettersOnly(data) === '') event.preventDefault();
   }
 
-  private readonly focus = () => {
-    if (coerceBoolean(this.autofocus())) void this.okrSearch()?.setFocus();
-  };
+  private readonly focus = () => void this.okrSearch()?.setFocus();
 
   constructor() {
     // In a modal, the overlay moves focus to itself once it has presented — a slow first render

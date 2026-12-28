@@ -529,24 +529,23 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     category: 'externalParty',
     country: 'IE',
     transferMechanism: 'adequacyDecision',
-    purposes: ['Umwandeln gesprochener Wörter in Text: Suche nach Boot, Ziel oder Person im Logbuch, Diktat im Übersetzer'],
+    purposes: ['Umwandeln gesprochener Wörter in Text: Diktat im Übersetzer'],
     // Client-Aufruf (Web Speech API), keine Cloud Function dazwischen: Der Browser sendet die Aufnahme direkt.
     dataClasses: ['content', 'log'],
     retentionText: 'Gemäss Anbieter werden Aufnahmen ohne Zustimmung zur Verbesserung nicht gespeichert; Angaben zur Anfrage bis zu zwei Jahre unter einer zufälligen Kennung',
     securityMeasures: [
       'Aufnahme erst nach Tippen auf das Mikrofon und nach Freigabe im Browser',
-      'Bei der Suche im Logbuch endet die Aufnahme nach dem ersten Satz oder nach einigen Sekunden Stille',
-      'Der Verein speichert weder die Aufnahme noch sendet er Mitgliederlisten mit',
+      'Der Verein speichert die Aufnahme nicht',
       'Hinweis: Je nach Gerät wird die Sprache direkt auf dem Gerät verarbeitet; Daten können auch in den USA bearbeitet werden',
     ],
     // Ein Auftragsverarbeitungsvertrag für diesen Dienst ist nicht bekannt. Bewusst leer.
     dpaUrl: '',
     privacyUrl: 'https://www.apple.com/legal/privacy/data/en/ask-siri-dictation/',
     contact: '',
-    enabledWhen: (config) => ['trip', 'instruments'].some((blockId) => byFeatureBlock(blockId)(config)),
+    enabledWhen: byFeatureBlock('instruments'),
     cloudFunctions: [],
     memberNoticeDe:
-      'Wenn du die Suche per Sprache oder das Diktat in Safari benutzt hast, wurde deine Aufnahme zur Umwandlung in Text an Apple übermittelt. Der Verein hat die Aufnahme nicht gespeichert.',
+      'Wenn du das Diktat in Safari benutzt hast, wurde deine Aufnahme zur Umwandlung in Text an Apple übermittelt. Der Verein hat die Aufnahme nicht gespeichert.',
   },
   {
     key: 'googlespeech',
@@ -558,24 +557,23 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     category: 'externalParty',
     country: 'IE',
     transferMechanism: 'adequacyDecision',
-    purposes: ['Umwandeln gesprochener Wörter in Text: Suche nach Boot, Ziel oder Person im Logbuch, Diktat im Übersetzer'],
+    purposes: ['Umwandeln gesprochener Wörter in Text: Diktat im Übersetzer'],
     // Client-Aufruf (Web Speech API), keine Cloud Function dazwischen: Der Browser sendet die Aufnahme direkt.
     dataClasses: ['content', 'log'],
     retentionText: 'Gemäss Aufbewahrung des Anbieters',
     securityMeasures: [
       'Aufnahme erst nach Tippen auf das Mikrofon und nach Freigabe im Browser',
-      'Bei der Suche im Logbuch endet die Aufnahme nach dem ersten Satz oder nach einigen Sekunden Stille',
-      'Der Verein speichert weder die Aufnahme noch sendet er Mitgliederlisten mit',
+      'Der Verein speichert die Aufnahme nicht',
       'Hinweis: Daten können auch in den USA bearbeitet werden',
     ],
     // Ein Auftragsverarbeitungsvertrag für diesen Dienst ist nicht bekannt. Bewusst leer.
     dpaUrl: '',
     privacyUrl: 'https://policies.google.com/privacy?hl=de',
     contact: '',
-    enabledWhen: (config) => ['trip', 'instruments'].some((blockId) => byFeatureBlock(blockId)(config)),
+    enabledWhen: byFeatureBlock('instruments'),
     cloudFunctions: [],
     memberNoticeDe:
-      'Wenn du die Suche per Sprache oder das Diktat in Chrome benutzt hast, wurde deine Aufnahme zur Umwandlung in Text an Google übermittelt. Der Verein hat die Aufnahme nicht gespeichert.',
+      'Wenn du das Diktat in Chrome benutzt hast, wurde deine Aufnahme zur Umwandlung in Text an Google übermittelt. Der Verein hat die Aufnahme nicht gespeichert.',
   },
   {
     key: 'googlemaps',

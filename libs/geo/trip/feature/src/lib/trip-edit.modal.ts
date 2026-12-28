@@ -3,7 +3,7 @@ import { IonContent, ModalController } from '@ionic/angular';
 
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { boatHasCox, DateFormat, debugFormModel, fill, getCurrentTime, getTodayStr, hasRole, safeStructuredClone } from '@okr/shared-util-core';
-import { AlertService, dismissOverlay, VoiceSearchService } from '@okr/shared-util-angular';
+import { AlertService, dismissOverlay } from '@okr/shared-util-angular';
 import { AvatarInfo, ResourceModel, TripModel, UserModel } from '@okr/shared-models';
 
 import { TripEditForm } from '@okr/trip-ui';
@@ -42,10 +42,6 @@ import { TripService } from '@okr/trip-data-access';
           (trainingSelectClicked)="addCrewFromTraining()"
           (coxSelectClicked)="addCox()"
           (locationSelectClicked)="addLocation()"
-          (personVoiceClicked)="addPerson(true)"
-          (boatVoiceClicked)="addBoat(true)"
-          (coxVoiceClicked)="addCox(true)"
-          (locationVoiceClicked)="addLocation(true)"
           (notesClicked)="editNotes()"
           (dirty)="formDirty.set($event)"
           (valid)="formValid.set($event)"
@@ -58,7 +54,6 @@ export class TripEditModal {
   private readonly modalController = inject(ModalController);
   private readonly tripService = inject(TripService);
   private readonly alertService = inject(AlertService);
-  private readonly voiceSearch = inject(VoiceSearchService);
   protected readonly store = inject(TripStore);
 
   // inputs
@@ -168,7 +163,7 @@ export class TripEditModal {
     await dismissOverlay(this.modalController, null, 'confirm');
   }
 
-  protected async addPerson(voice = false): Promise<void> {
+  protected async addPerson(): Promise<void> {
     const participants = this.formData()?.participants;
     if (!participants) return;
     // the boat sets the ceiling: never offer the picker for a seat that does not exist
@@ -177,8 +172,7 @@ export class TripEditModal {
       await this.alertService.showToast(fill(this.store.i18n.warning_max_participants(), { count: max }));
       return;
     }
-    if (voice) this.startListening();
-    const person = await this.store.selectPersonAvatar(voice);
+    const person = await this.store.selectPersonAvatar();
     if (!person) return;
     // every person sits in the boat at most once
     if (hasParticipant(participants, person)) {
@@ -195,11 +189,6 @@ export class TripEditModal {
     this.onFieldChange('participants', [...participants, person]);
   }
 
-  /** Within the tap, before the picker is loaded: a browser opens the microphone only on a user gesture. */
-  private startListening(): void {
-    this.voiceSearch.listen(this.store.i18nService.getActiveLang());
-  }
-
   /** Notes are entered in a text prompt (the form shows only a button, to keep the kiosk screen free). */
   protected async editNotes(): Promise<void> {
     const notes = await this.alertService.okrPrompt(this.store.i18n.notes_label(), this.store.i18n.notes_placeholder(), this.formData()?.notes ?? '');
@@ -208,9 +197,8 @@ export class TripEditModal {
   }
 
   /** The cox of an 8x with a cox seat: an extra person beside the rowers, never one of them. */
-  protected async addCox(voice = false): Promise<void> {
-    if (voice) this.startListening();
-    const person = await this.store.selectPersonAvatar(voice);
+  protected async addCox(): Promise<void> {
+    const person = await this.store.selectPersonAvatar();
     if (!person) return;
     if (hasParticipant(this.formData()?.participants ?? [], person)) {
       await this.alertService.showToast(fill(this.store.i18n.warning_participant_duplicate(), { name: `${person.name1} ${person.name2}`.trim() }));
@@ -238,9 +226,8 @@ export class TripEditModal {
     this.onFieldChange('participants', uniqueParticipants(crew).filter((p) => !this.isCox(p)));
   }
 
-  protected async addBoat(voice = false): Promise<void> {
-    if (voice) this.startListening();
-    const boat = await this.store.selectResourceAvatar(this.trip().okey, voice);
+  protected async addBoat(): Promise<void> {
+    const boat = await this.store.selectResourceAvatar(this.trip().okey);
     if (!boat) return;
     // the crew may have been entered first: a boat with fewer seats than people is refused
     const seats = this.seatsOf(boat);
@@ -271,9 +258,8 @@ export class TripEditModal {
     return getBoatSeats(boat.subType) || (this.boats().find(b => b.okey === boat.key)?.seats ?? 0);
   }
 
-  protected async addLocation(voice = false): Promise<void> {
-    if (voice) this.startListening();
-    const result = await this.store.selectLocationForTrip(voice);
+  protected async addLocation(): Promise<void> {
+    const result = await this.store.selectLocationForTrip();
     if (!result) return;
     if (result.kind === 'predefined') {
       const locations = this.formData()?.locations;
