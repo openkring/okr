@@ -9,8 +9,8 @@ const h = vi.hoisted(() => {
   const ref = (path: string) => ({ path, get: async () => snap(path) });
   const collection = (path: string) => ({
     doc: (id: string) => ref(`${path}/${id}`),
-    where: (field: string, _op: string, value: unknown) => ({
-      get: async () => ({ docs: [...store.keys()].filter((p) => p.startsWith(`${path}/`) && store.get(p)?.[field] === value).map(snap) }),
+    where: (field: string, op: string, value: unknown) => ({
+      get: async () => ({ docs: [...store.keys()].filter((p) => p.startsWith(`${path}/`) && (op === 'in' ? (value as unknown[]).includes(store.get(p)?.[field]) : store.get(p)?.[field] === value)).map(snap) }),
     }),
   });
   const db = {
@@ -18,6 +18,7 @@ const h = vi.hoisted(() => {
     getAll: async (...refs: { path: string }[]) => refs.map((r) => snap(r.path)),
     runTransaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({
       get: (r: { get: () => Promise<unknown> }) => r.get(),
+      getAll: async (...refs: { path: string }[]) => refs.map((r) => snap(r.path)),
       set: (r: { path: string }, data: Doc) => { state.linkWrites++; store.set(r.path, { ...store.get(r.path), ...data }); },
     }),
   };
@@ -103,6 +104,21 @@ describe('manageJournalGuest addGroup', () => {
     expect(result.guests.map((g) => g.personKey)).toEqual(['ben']);
     expect(result).toMatchObject({ already: 0, noEmail: 0, blocked: 1 });
     expect(links().filter((l) => l.personKey === 'anna')).toEqual([revoked]);
+  });
+
+  it('does not let a removed guest in again who had been invited by email', async () => {
+    person('small', { tags: JOURNAL_GUEST_TAG, isArchived: true });
+    h.store.set('addresses/a1', { parentKey: 'person.small', addressChannel: 'email', email: 'ANNA@example.ch ', isArchived: true, tenants: ['t1'] });
+    h.store.set(LINKS, { links: [{ personKey: 'small', linkCode: 'a'.repeat(32), revokedAt: '2026-12-01T00:00:00.000Z' }] });
+    expect(await addGroup()).toMatchObject({ guests: [{ personKey: 'ben' }], already: 0, blocked: 1 });
+    expect(links().map((l) => l.personKey)).toEqual(['small', 'ben']);
+  });
+
+  it('adds a member who shares an address with a removed member', async () => {
+    person('carl', {}, 'anna@example.ch');
+    h.store.set('addresses/a1', { parentKey: 'person.carl', addressChannel: 'email', email: 'anna@example.ch', isArchived: false, tenants: ['t1'] });
+    h.store.set(LINKS, { links: [{ personKey: 'carl', linkCode: 'a'.repeat(32), revokedAt: '2026-12-01T00:00:00.000Z' }] });
+    expect(await addGroup()).toMatchObject({ guests: [{ personKey: 'anna' }, { personKey: 'ben' }], blocked: 0 });
   });
 
   it('adds a guest again who got a new link after a blocked one', async () => {

@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { DocumentData, Firestore } from 'firebase-admin/firestore';
+import { DocumentData, Firestore, Transaction } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 
-import { JournalCollection, JournalGuestLink, JournalGuestLinksDoc, JournalPrivateCollection, MembershipCollection, MembershipModel, PersonCollection } from '@okr/shared-models';
+import { AddressCollection, JournalCollection, JournalGuestLink, JournalGuestLinksDoc, JournalPrivateCollection, MembershipCollection, MembershipModel, PersonCollection } from '@okr/shared-models';
 import { DateFormat, getTodayStr, isJournalGuestPerson } from '@okr/shared-util-core';
 import { groupMemberKeys, GroupGuestCandidate, splitGroupGuests } from '@okr/travel-journal-util';
 
@@ -37,13 +37,32 @@ function blockedKeys(links: JournalGuestLink[]): Set<string> {
   return new Set(links.filter((l) => l.revokedAt && !live.has(l.personKey)).map((l) => l.personKey));
 }
 
+/**
+ * The emails (normalized) of blocked guests who were invited by email. Their small person is not the member's own record, so
+ * the key does not tell. Archived rows count: removing such a guest archives person and address (`releaseGuestPerson`).
+ */
+async function blockedEmails(db: Firestore, tx: Transaction, blocked: string[]): Promise<Set<string>> {
+  const keys = blocked.filter((key) => key !== '' && !key.includes('/'));
+  if (keys.length === 0) return new Set();
+  const persons = await tx.getAll(...keys.map((key) => db.collection(PersonCollection).doc(key)));
+  const parents = persons.filter((p) => isJournalGuestPerson(p.data()?.['tags'])).map((p) => `person.${p.id}`);
+  const emails = new Set<string>();
+  for (let i = 0; i < parents.length; i += 30) { // `in` takes 30 values
+    const rows = await tx.get(db.collection(AddressCollection).where('parentKey', 'in', parents.slice(i, i + 30)));
+    for (const row of rows.docs) emails.add(text(row.data()['email']).trim().toLowerCase());
+  }
+  emails.delete('');
+  return emails;
+}
+
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 /**
  * «Gruppe hinzufügen»: links for the members of a group who are no guests yet. As for a single guest (`create`), a live
  * link is kept, an expired one reopened, and no mail goes out; a member without an email is left out and counted. All
- * links are written in one transaction. Somebody whose access was blocked or who was removed before is left out and counted:
- * letting them in again is a decision about that one person (`create`, `restore`), not a side effect of a group. Members who are gone from the tenant, deceased or technical persons are skipped
+ * links are written in one transaction. Somebody whose access was blocked or who was removed before is left out and counted,
+ * also when they were invited by email then: letting them in again is a decision about that one person (`create`,
+ * `restore`), not a side effect of a group. Members who are gone from the tenant, deceased or technical persons are skipped
  * without a count: the person picker does not offer them either.
  */
 export async function addGroupGuests(db: Firestore, caller: JournalCaller, groupKey: unknown): Promise<GroupGuestsResult> {
@@ -81,7 +100,8 @@ export async function addGroupGuests(db: Firestore, caller: JournalCaller, group
   const toAdd = split.add.length === 0 ? [] : await db.runTransaction(async (tx) => {
     let links = linksOf((await tx.get(linksRef)).data());
     const blocked = blockedKeys(links); // from the fresh links: another author may be blocking somebody right now
-    const allowed = split.add.filter((g) => !blocked.has(g.personKey));
+    const emails = await blockedEmails(db, tx, [...blocked]);
+    const allowed = split.add.filter((g) => !blocked.has(g.personKey) && !emails.has(g.email.trim().toLowerCase()));
     const now = new Date().toISOString();
     for (const { personKey } of allowed) links = applyInvite(links, personKey, now, () => newLinkCode(() => randomBytes(16).toString('hex'))).links;
     if (allowed.length > 0) tx.set(linksRef, { links, tenants: [tenantId] }, { merge: true });
