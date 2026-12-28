@@ -1,9 +1,8 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { IonButton, IonContent, IonIcon, ModalController } from '@ionic/angular';
+import { IonContent, ModalController } from '@ionic/angular';
 
 import { I18nService } from '@okr/shared-i18n';
 import { WhiteboardItem } from '@okr/shared-models';
-import { SvgIconPipe } from '@okr/shared-pipes';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { coerceBoolean, safeStructuredClone } from '@okr/shared-util-core';
 
@@ -12,7 +11,7 @@ import { WHITEBOARD_I18N_KEYS, WhiteboardI18n } from '@okr/instruments-whiteboar
 import { dismissOverlay } from '@okr/shared-util-angular';
 
 /**
- * Per-item editor modal: edits a clone of one sticker/label (text + colour) and can delete it. Edits
+ * Per-item editor modal: edits a clone of one note/label (name, description, link, colour) and can delete it. Edits
  * never touch the live board array, so the live Firestore stream keeps the board fresh underneath
  * (the grid instruments' D4 anti-pattern). Returns the edited item via `dismiss(item, 'confirm')`,
  * a deletion via `dismiss(null, 'delete')`; the store merges the result into the latest board.
@@ -20,8 +19,7 @@ import { dismissOverlay } from '@okr/shared-util-angular';
 @Component({
   selector: 'okr-whiteboard-item-edit-modal',
   standalone: true,
-  imports: [Header, ChangeConfirmation, WhiteboardItemForm, SvgIconPipe, IonContent, IonButton, IonIcon],
-  styles: [`.delete-bar { display: flex; justify-content: flex-end; padding: 8px 12px; }`],
+  imports: [Header, ChangeConfirmation, WhiteboardItemForm, IonContent],
   template: `
     <okr-header [i18n]="{ title: headerTitle() }" [isModal]="true" />
     @if (showConfirmation()) {
@@ -36,15 +34,8 @@ import { dismissOverlay } from '@okr/shared-util-angular';
           [i18n]="i18n"
           (dirty)="formDirty.set($event)"
           (valid)="formValid.set($event)"
+          (deleteClicked)="remove()"
         />
-      }
-      @if (!isReadOnly()) {
-        <div class="delete-bar">
-          <ion-button color="danger" fill="clear" (click)="remove()">
-            <ion-icon slot="start" src="{{ 'trash' | svgIcon }}" />
-            {{ i18n.as_delete() }}
-          </ion-button>
-        </div>
       }
     </ion-content>
   `,
@@ -59,9 +50,16 @@ export class WhiteboardItemEditModal {
 
   protected formDirty = signal(false);
   protected formValid = signal(false);
-  public itemData = linkedSignal(() => safeStructuredClone(this.item()));
+  public itemData = linkedSignal(() => this.editableCopy());
 
-  protected readonly headerTitle = computed(() => this.isReadOnly() ? this.i18n.view_label() : this.i18n.edit_label());
+  protected readonly headerTitle = computed(() => {
+    const isReadOnly = this.isReadOnly();
+    switch (this.item().kind) {
+      case 'drawing': return this.i18n.drawing();
+      case 'label': return isReadOnly ? this.i18n.label_view() : this.i18n.label_edit();
+      default: return isReadOnly ? this.i18n.note_view() : this.i18n.note_edit();
+    }
+  });
   protected readonly showConfirmation = computed(() => this.formValid() && this.formDirty());
   protected readonly changeConfirmationI18n = computed(() => ({
     cancel: this.i18n.changeConfirmation_cancel(),
@@ -74,11 +72,16 @@ export class WhiteboardItemEditModal {
 
   public cancel(): void {
     this.formDirty.set(false);
-    this.itemData.set(safeStructuredClone(this.item()));
+    this.itemData.set(this.editableCopy());
   }
 
   public async remove(): Promise<void> {
     await dismissOverlay(this.modalController, null, 'delete');
+  }
+
+  /** A clone to edit; description and link are absent on older items. */
+  private editableCopy(): WhiteboardItem {
+    return { description: '', url: '', ...safeStructuredClone(this.item()) } as WhiteboardItem;
   }
 
   protected onItemChange(item: WhiteboardItem): void {

@@ -4,7 +4,7 @@ import { IonButton, IonIcon } from '@ionic/angular';
 import { WhiteboardItem, WhiteboardItemKind } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { DrawingUiI18n, DrawingViewer } from '@okr/instruments-vectordraw-ui';
-import { clampItemSize, clampToCanvas, itemFootprint, WhiteboardDrawingView, WhiteboardI18n, WhiteboardTemplate, WhiteboardZone } from '@okr/instruments-whiteboard-util';
+import { clampItemSize, clampToCanvas, getItemLink, isAutoSized, itemFootprint, WhiteboardDrawingView, WhiteboardI18n, WhiteboardTemplate, WhiteboardZone } from '@okr/instruments-whiteboard-util';
 
 /** A single item's new position after a drag (spec: written on pointerup, last-write-wins). */
 export interface WhiteboardItemMove {
@@ -27,7 +27,7 @@ export interface WhiteboardItemAdd {
   y: number;
 }
 
-interface DragState { key: string; mode: 'move' | 'resize'; startClientX: number; startClientY: number; item: WhiteboardItem; moved: boolean; }
+interface DragState { key: string; mode: 'move' | 'resize'; startClientX: number; startClientY: number; item: WhiteboardItem; w: number; h: number; moved: boolean; }
 interface PanState { startClientX: number; startClientY: number; origPanX: number; origPanY: number; }
 
 const MIN_ZOOM = 0.2;
@@ -39,7 +39,7 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
 /**
  * The free-canvas whiteboard renderer — a **dumb** component (spec's hand-rolled DOM + CSS-transform
  * approach, deliberately no canvas library). A `transform: translate(pan) scale(zoom)` on a viewport
- * wrapper holds absolutely-positioned sticker/label/drawing `div`s (a drawing shows its SVG through the Fabric-free
+ * wrapper holds absolutely-positioned note/label/drawing `div`s (a drawing shows its SVG through the Fabric-free
  * `DrawingViewer`, an `<img>`); native pointer events drive drag & pan.
  * This buys native text rendering, a11y, CSS theming and `@for` rendering from a signal store for free.
  *
@@ -68,11 +68,17 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
       position: absolute; box-sizing: border-box; padding: 8px; overflow: hidden;
       font-size: 14px; line-height: 1.25; white-space: pre-wrap; word-break: break-word; cursor: pointer;
     }
-    .item.sticker { border-radius: 4px; background: var(--sticker, #fff4b8); box-shadow: 0 2px 4px rgba(0,0,0,.18); }
-    .item.label { background: transparent; color: var(--sticker, var(--ion-text-color)); font-weight: 600; }
+    /* no size of its own: as small as its name allows, long names wrap; room for the resize handle on the right */
+    .item.auto { width: max-content; min-width: 60px; max-width: 240px; min-height: 32px; padding-right: 20px; }
+    .item.note { border-radius: 4px; background: var(--note, #fff4b8); box-shadow: 0 2px 4px rgba(0,0,0,.18); }
+    .item.label { background: transparent; color: var(--note, var(--ion-text-color)); font-weight: 600; }
+    /* the link sits above the resize handle: room for both */
+    .item.linked { min-width: 72px; min-height: 48px; padding-right: 32px; }
+    .item-link { position: absolute; top: 0; right: 0; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; color: inherit; }
+    .item-link ion-icon { font-size: 16px; }
     .item.selected { outline: 2px solid var(--ion-color-primary); outline-offset: 1px; }
     .item.dragging { opacity: .85; box-shadow: 0 6px 14px rgba(0,0,0,.28); }
-    .item.read-only { cursor: default; }
+    .item.drawing.read-only { cursor: default; }
     .item.drawing { padding: 0; background: var(--ion-background-color, #fff); border: 1px solid var(--ion-color-step-200, #ccc); white-space: normal; }
     .item.drawing okr-drawing-viewer { width: 100%; height: 100%; pointer-events: none; user-select: none; }
     .drawing-note { padding: 8px; color: var(--ion-color-medium); font-style: italic; }
@@ -117,15 +123,17 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
 
         @for (item of renderItems(); track item.key) {
           <div class="item"
-               [class.sticker]="item.kind === 'sticker'"
+               [class.note]="item.kind === 'sticker'"
                [class.label]="item.kind === 'label'"
+               [class.auto]="autoSized(item)"
                [class.drawing]="item.kind === 'drawing'"
+               [class.linked]="!!itemLink(item)"
                [class.selected]="item.key === selectedKey()"
                [class.dragging]="item.key === drag.dragging?.key"
                [class.read-only]="readOnly()"
                [style.left.px]="item.x" [style.top.px]="item.y"
-               [style.width.px]="item.w" [style.height.px]="item.h"
-               [style.--sticker]="item.color || defaultTint(item.kind)"
+               [style.width.px]="autoSized(item) ? null : item.w" [style.height.px]="autoSized(item) ? null : item.h"
+               [style.--note]="item.color || defaultTint(item.kind)"
                (pointerdown)="onItemPointerDown($event, item)"
                (click)="onItemClick($event, item)">
             @if (item.kind === 'drawing') {
@@ -154,10 +162,17 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
               }
             } @else {
               @if (item.text) { {{ item.text }} } @else { <span class="placeholder">…</span> }
+              @if (itemLink(item); as link) {
+                <!-- stops the press: it must neither drag the note nor pan; the click must not open the dialog -->
+                <a class="item-link" [href]="link" target="_blank" rel="noopener noreferrer" [title]="i18n().itemUrl_open()" [attr.aria-label]="i18n().itemUrl_open()"
+                  (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
+                  <ion-icon src="{{ 'link' | svgIcon }}" aria-hidden="true" />
+                </a>
+              }
             }
             @if (!readOnly()) {
               <div class="resize-handle" aria-hidden="true"
-                   (pointerdown)="onResizePointerDown($event, item)" (click)="onResizeClick($event)"></div>
+                   (pointerdown)="onResizePointerDown($event, item)"></div>
             }
           </div>
         }
@@ -170,7 +185,7 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
       <!-- the button bars stop the press: the surface would capture the pointer to pan and swallow their click -->
       @if (!readOnly()) {
         <div class="add-controls" (pointerdown)="$event.stopPropagation()">
-          <ion-button size="small" fill="solid" (click)="addItem('sticker')" [title]="i18n().addSticker()">
+          <ion-button size="small" fill="solid" (click)="addItem('sticker')" [title]="i18n().addNote()">
             <ion-icon slot="icon-only" src="{{ 'add' | svgIcon }}" />
           </ion-button>
           <ion-button size="small" fill="outline" (click)="addItem('label')" [title]="i18n().addLabel()">
@@ -245,6 +260,14 @@ export class WhiteboardCanvas {
     return this.drawingViews()[item.drawingKey ?? ''] ?? NO_VIEW;
   }
 
+  protected itemLink(item: WhiteboardItem): string {
+    return getItemLink(item);
+  }
+
+  protected autoSized(item: WhiteboardItem): boolean {
+    return isAutoSized(item);
+  }
+
   protected defaultTint(kind: WhiteboardItemKind): string {
     return kind === 'sticker' ? '#fff4b8' : 'var(--ion-text-color)';
   }
@@ -259,18 +282,16 @@ export class WhiteboardCanvas {
     this.startDrag(event, item, 'resize');
   }
 
-  /** The click that ends a resize (or a tap on the handle) must not open the item editor. */
-  protected onResizeClick(event: MouseEvent): void {
-    event.stopPropagation();
-    this.suppressNextClick = false;
-  }
-
   private startDrag(event: PointerEvent, item: WhiteboardItem, mode: DragState['mode']): void {
     if (this.readOnly()) return;
     this.suppressNextClick = false; // a new press: an earlier drag whose click never came is over
     event.stopPropagation(); // don't also start a surface pan
     (event.target as HTMLElement).setPointerCapture?.(event.pointerId);
-    this.drag.dragging = { key: item.key, mode, startClientX: event.clientX, startClientY: event.clientY, item, moved: false };
+    // the size on screen: an item sized to its content has none of its own
+    const rect = (event.target as HTMLElement).closest('.item')?.getBoundingClientRect();
+    const w = isAutoSized(item) && rect ? rect.width / this.zoom() : item.w;
+    const h = isAutoSized(item) && rect ? rect.height / this.zoom() : item.h;
+    this.drag.dragging = { key: item.key, mode, startClientX: event.clientX, startClientY: event.clientY, item, w, h, moved: false };
   }
 
   protected onItemClick(event: MouseEvent, item: WhiteboardItem): void {
@@ -285,8 +306,7 @@ export class WhiteboardCanvas {
       if (isDoubleTap && this.drawingView(item).canEdit) this.drawingOpened.emit(item);
       return;
     }
-    if (this.readOnly()) return;
-    this.itemSelected.emit(item);
+    this.itemSelected.emit(item); // also read-only: description and link only show in the dialog
   }
 
   protected onOpenDrawing(event: MouseEvent, item: WhiteboardItem): void {
@@ -317,7 +337,7 @@ export class WhiteboardCanvas {
       if (!d.moved && Math.hypot(event.clientX - d.startClientX, event.clientY - d.startClientY) > DRAG_THRESHOLD) d.moved = true;
       if (d.moved) {
         this.dragOverlay.set(d.mode === 'resize'
-          ? { ...d.item, ...clampItemSize(this.template(), d.item, d.item.w + dx, d.item.h + dy) }
+          ? { ...d.item, ...clampItemSize(this.template(), d.item, d.w + dx, d.h + dy) }
           : { ...d.item, x: d.item.x + dx, y: d.item.y + dy });
       }
       return;
@@ -337,7 +357,7 @@ export class WhiteboardCanvas {
         if (d.mode === 'resize') {
           this.itemResized.emit({ key: d.key, w: overlay.w, h: overlay.h });
         } else {
-          this.itemMoved.emit({ key: d.key, ...clampToCanvas(this.template(), overlay) });
+          this.itemMoved.emit({ key: d.key, ...clampToCanvas(this.template(), { ...overlay, w: d.w, h: d.h }) });
         }
         this.suppressNextClick = true; // the trailing click is the end of a drag, not a tap
       }

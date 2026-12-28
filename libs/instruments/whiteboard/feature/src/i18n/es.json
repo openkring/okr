@@ -1,7 +1,7 @@
 {
   "whiteboard": "Pizarra",
   "plural": "Pizarras",
-  "desc": "Un muro para post-its y notas.",
+  "desc": "Un muro para notas y dibujos.",
   "empty": "Todavía no hay pizarras.",
   "done": "Hecho",
   "operation": {
@@ -18,6 +18,14 @@
       "confirm": "¿Desea realmente eliminar la pizarra ?"
     }
   },
+  "note": {
+    "edit": "Editar nota",
+    "view": "Ver nota"
+  },
+  "label": {
+    "edit": "Editar texto",
+    "view": "Ver texto"
+  },
   "changeConfirmation": {
     "ok": "OK",
     "cancel": "Cancelar",
@@ -30,13 +38,13 @@
     "delete": "Eliminar"
   },
   "editor": {
-    "addSticker": "Añadir adhesivo",
+    "addNote": "Añadir nota",
     "addLabel": "Añadir texto",
     "chooseTemplate": "Plantilla",
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
     "zoomReset": "Restablecer la vista",
-    "emptyCanvas": "Pulsar «+» para añadir un adhesivo.",
+    "emptyCanvas": "Pulsa «+» para añadir una nota.",
     "addDrawing": "Insertar dibujo",
     "openDrawing": "Editar dibujo",
     "itemOptions": "Editar elemento",

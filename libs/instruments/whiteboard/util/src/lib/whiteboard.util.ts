@@ -9,10 +9,10 @@ import { getWhiteboardTemplate } from './whiteboard-templates';
 
 /*-------------------------- default item sizes --------------------------------*/
 
-/** Default sticker footprint (canvas units) — a roughly square Post-it. */
-export const DEFAULT_STICKER_WIDTH = 160;
-export const DEFAULT_STICKER_HEIGHT = 120;
-/** Default label footprint — a wide, short text line. */
+/** Assumed size of a new note (canvas units), used to place it; the note itself is sized to its content. */
+export const DEFAULT_NOTE_WIDTH = 160;
+export const DEFAULT_NOTE_HEIGHT = 120;
+/** Assumed size of a new label, used to place it — a wide, short text line. */
 export const DEFAULT_LABEL_WIDTH = 220;
 export const DEFAULT_LABEL_HEIGHT = 44;
 /** Default drawing footprint — 16:9 like a new drawing (1600 × 900). */
@@ -23,13 +23,29 @@ export const DEFAULT_DRAWING_HEIGHT = 180;
 export const MIN_ITEM_WIDTH = 60;
 export const MIN_ITEM_HEIGHT = 32;
 
-/** The default size of a new item of this kind. */
+/** The size a new item of this kind is placed with (only a drawing also keeps it as its size). */
 export function itemFootprint(kind: WhiteboardItemKind): { w: number; h: number } {
   switch (kind) {
     case 'label': return { w: DEFAULT_LABEL_WIDTH, h: DEFAULT_LABEL_HEIGHT };
     case 'drawing': return { w: DEFAULT_DRAWING_WIDTH, h: DEFAULT_DRAWING_HEIGHT };
-    default: return { w: DEFAULT_STICKER_WIDTH, h: DEFAULT_STICKER_HEIGHT };
+    default: return { w: DEFAULT_NOTE_WIDTH, h: DEFAULT_NOTE_HEIGHT };
   }
+}
+
+/**
+ * Whether the canvas sizes the item to its content: no size of its own (w/h 0). Notes and labels from before
+ * 2026-12-29 were stored with the fixed default size and could not be resized, so that size counts as none too.
+ */
+export function isAutoSized(item: WhiteboardItem): boolean {
+  if (item.kind === 'drawing') return false;
+  const { w, h } = itemFootprint(item.kind);
+  return !item.w || !item.h || (item.w === w && item.h === h);
+}
+
+/** The link an item offers on the canvas: a web address or a page of the app; '' for none (a drawing has no link). */
+export function getItemLink(item: WhiteboardItem): string {
+  const url = item.url ?? '';
+  return item.kind !== 'drawing' && (url.startsWith('https://') || url.startsWith('/')) ? url : '';
 }
 
 /*-------------------------- type guard --------------------------------*/
@@ -54,18 +70,18 @@ export function createWhiteboard(tenantId: string, name = '', templateKey = ''):
 }
 
 /**
- * A new canvas item of the given kind at (x, y), sized to the kind's default footprint.
+ * A new canvas item of the given kind at (x, y). A drawing gets its default size, a note or label is sized to its content.
  * @param drawingKey the drawing a `drawing` item shows; ignored for the other kinds
  */
 export function createItem(kind: WhiteboardItemKind, x: number, y: number, text = '', drawingKey = ''): WhiteboardItem {
-  const { w, h } = itemFootprint(kind);
-  const item: WhiteboardItem = { key: crypto.randomUUID(), kind, text, x, y, w, h, color: '', ownerKey: '' };
+  const { w, h } = kind === 'drawing' ? itemFootprint(kind) : { w: 0, h: 0 };
+  const item: WhiteboardItem = { key: crypto.randomUUID(), kind, text, description: '', url: '', x, y, w, h, color: '', ownerKey: '' };
   if (kind === 'drawing') item.drawingKey = drawingKey;
   return item;
 }
 
-/** A new sticker at (x, y). */
-export function createSticker(x: number, y: number, text = ''): WhiteboardItem {
+/** A new note at (x, y). */
+export function createNote(x: number, y: number, text = ''): WhiteboardItem {
   return createItem('sticker', x, y, text);
 }
 
@@ -83,7 +99,7 @@ export function itemCenter(item: WhiteboardItem): { x: number; y: number } {
 
 /**
  * The id of the template zone containing point (x, y), or `''` if none. First match wins, so zones
- * should not overlap. This is the whole of "which quadrant is this sticker in" — a move recomputes
+ * should not overlap. This is the whole of "which quadrant is this note in" — a move recomputes
  * it for free, no persisted zone field (spec "Zone-Zuordnung … ergibt sich aus seiner Position").
  */
 export function zoneAtPoint(template: WhiteboardTemplate, x: number, y: number): string {

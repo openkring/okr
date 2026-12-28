@@ -1,7 +1,7 @@
 {
   "whiteboard": "Whiteboard",
   "plural": "Whiteboards",
-  "desc": "A wall for post-its and notes.",
+  "desc": "A wall for notes and drawings.",
   "empty": "No whiteboards yet.",
   "done": "Done",
   "operation": {
@@ -18,6 +18,14 @@
       "confirm": "Do you really want to delete the whiteboard ?"
     }
   },
+  "note": {
+    "edit": "Edit note",
+    "view": "View note"
+  },
+  "label": {
+    "edit": "Edit text",
+    "view": "View text"
+  },
   "changeConfirmation": {
     "ok": "OK",
     "cancel": "Cancel",
@@ -30,13 +38,13 @@
     "delete": "Delete"
   },
   "editor": {
-    "addSticker": "Add sticker",
+    "addNote": "Add note",
     "addLabel": "Add text",
     "chooseTemplate": "Template",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "zoomReset": "Reset view",
-    "emptyCanvas": "Tap «+» to add a sticker.",
+    "emptyCanvas": "Tap «+» to add a note.",
     "addDrawing": "Insert drawing",
     "openDrawing": "Edit drawing",
     "itemOptions": "Edit item",

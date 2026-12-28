@@ -1,7 +1,7 @@
 {
   "whiteboard": "Lavagna",
   "plural": "Lavagne",
-  "desc": "Una parete per post-it e note.",
+  "desc": "Una parete per note e disegni.",
   "empty": "Ancora nessuna lavagna.",
   "done": "Fatto",
   "operation": {
@@ -18,6 +18,14 @@
       "confirm": "Eliminare davvero la lavagna ?"
     }
   },
+  "note": {
+    "edit": "Modifica nota",
+    "view": "Visualizza nota"
+  },
+  "label": {
+    "edit": "Modifica testo",
+    "view": "Visualizza testo"
+  },
   "changeConfirmation": {
     "ok": "OK",
     "cancel": "Annulla",
@@ -30,13 +38,13 @@
     "delete": "Elimina"
   },
   "editor": {
-    "addSticker": "Aggiungi adesivo",
+    "addNote": "Aggiungi nota",
     "addLabel": "Aggiungi testo",
     "chooseTemplate": "Modello",
     "zoomIn": "Ingrandisci",
     "zoomOut": "Riduci",
     "zoomReset": "Reimposta la vista",
-    "emptyCanvas": "Tocca «+» per aggiungere un adesivo.",
+    "emptyCanvas": "Tocca «+» per aggiungere una nota.",
     "addDrawing": "Inserisci disegno",
     "openDrawing": "Modifica disegno",
     "itemOptions": "Modifica elemento",

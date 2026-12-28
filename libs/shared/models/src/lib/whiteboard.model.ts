@@ -6,7 +6,8 @@ import { NamedModel, OkrModel, PersistedModel, SearchableModel, TaggedModel } fr
 /**
  * The kind of free-canvas object on a whiteboard.
  *
- * - `sticker` — a Post-it: a coloured card with wrapped text and a size (the default object).
+ * - `sticker` — a note («Notiz»): a coloured card showing its name (the default object). The UI says «note»
+ *   everywhere; the stored value stays `sticker`.
  * - `label`   — standalone free text without card chrome (v1 scope: "stickers + labels").
  * - `drawing` — a vector drawing (`drawingKey`, FK -> drawings), placed like the other items.
  *
@@ -30,18 +31,20 @@ export type WhiteboardItemKind = 'sticker' | 'label' | 'drawing';
 export interface WhiteboardItem {
   key: string;              // local id, unique within the document
   kind: WhiteboardItemKind;
-  text: string;             // sticker / label text ('' when unset)
+  text: string;             // the name: the one line shown on the canvas ('' when unset)
+  description?: string;     // longer text, only shown in the item's edit dialog; absent on older items
+  url?: string;             // a link that belongs to the item, a link icon on the canvas; absent on older items
   x: number;                // canvas x of the item's top-left (unscaled)
   y: number;                // canvas y of the item's top-left (unscaled)
-  w: number;                // width in canvas units
-  h: number;                // height in canvas units
-  color: string;            // sticker fill tint / label text colour; '' = theme default
+  w: number;                // width in canvas units; 0 = sized to its content (until it is resized)
+  h: number;                // height in canvas units; 0 = sized to its content
+  color: string;            // note fill tint / label text colour; '' = theme default
   ownerKey: string;         // optional person okey the item is assigned to; '' = unassigned
   drawingKey?: string;      // FK -> drawings; only for kind 'drawing'
 }
 
 /**
- * A free-canvas whiteboard: a wall of draggable stickers and labels over an optional template
+ * A free-canvas whiteboard: a wall of draggable notes and labels over an optional template
  * background. The **blank canvas** is the baseline for all designabetterbusiness.tools canvases —
  * a `templateKey` turns it into a Persona / Customer Journey / … canvas without new code.
  *

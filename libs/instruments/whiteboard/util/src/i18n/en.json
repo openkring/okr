@@ -2,7 +2,7 @@
   "template": {
     "blank": {
       "label": "Empty board",
-      "desc": "An empty surface for post-its and notes."
+      "desc": "An empty surface for your notes."
     },
     "fourQuadrant": {
       "label": "Four quadrants",

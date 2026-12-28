@@ -2,7 +2,7 @@
   "template": {
     "blank": {
       "label": "Leere Wand",
-      "desc": "Eine leere Fläche für Post-its und Notizen."
+      "desc": "Eine leere Fläche für deine Notizen."
     },
     "fourQuadrant": {
       "label": "Vier Quadranten",

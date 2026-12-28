@@ -17,7 +17,7 @@ export const BLANK_WHITEBOARD: WhiteboardTemplate = {
 
 /**
  * A simple 2×2 quadrant template (e.g. value/effort, impact/effort). Proves the zone hit-test:
- * dragging a sticker across the axis reclassifies it. Zone tints match the four Ionic accent hints.
+ * dragging a note across the axis reclassifies it. Zone tints match the four Ionic accent hints.
  */
 export const FOUR_QUADRANT_WHITEBOARD: WhiteboardTemplate = {
   key: 'four-quadrant',

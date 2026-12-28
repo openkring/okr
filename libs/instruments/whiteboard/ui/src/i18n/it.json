@@ -9,9 +9,14 @@
     "placeholder": "Inserire una descrizione"
   },
   "item": {
-    "text": {
-      "label": "Testo",
-      "placeholder": "Inserire il testo"
+    "name": {
+      "label": "Nome",
+      "placeholder": "Inserire un nome"
+    },
+    "url": {
+      "label": "Link",
+      "placeholder": "https://",
+      "open": "Apri link"
     },
     "color": {
       "label": "Colore"

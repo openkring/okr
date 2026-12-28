@@ -15,6 +15,10 @@ export const WHITEBOARD_I18N_KEYS = {
   edit_label:                F + 'operation.edit.label',
   view_label:                F + 'operation.view.label',
   delete_confirm:            F + 'operation.delete.confirm',
+  note_edit:                 F + 'note.edit',
+  note_view:                 F + 'note.view',
+  label_edit:                F + 'label.edit',
+  label_view:                F + 'label.view',
 
   changeConfirmation_ok:           F + 'changeConfirmation.ok',
   changeConfirmation_cancel:       F + 'changeConfirmation.cancel',
@@ -26,7 +30,7 @@ export const WHITEBOARD_I18N_KEYS = {
   as_delete:                 F + 'actionsheet.delete',
 
   // editor toolbar
-  addSticker:                F + 'editor.addSticker',
+  addNote:                   F + 'editor.addNote',
   addLabel:                  F + 'editor.addLabel',
   chooseTemplate:            F + 'editor.chooseTemplate',
   zoomIn:                    F + 'editor.zoomIn',
@@ -56,9 +60,12 @@ export const WHITEBOARD_I18N_KEYS = {
   roleNeeded_label:          U + 'roleNeeded.label',
   editRoleNeeded_label:      U + 'editRoleNeeded.label',
 
-  // item (sticker/label) editor fields (ui)
-  itemText_label:            U + 'item.text.label',
-  itemText_placeholder:      U + 'item.text.placeholder',
+  // item (note/label) editor fields (ui)
+  itemName_label:            U + 'item.name.label',
+  itemName_placeholder:      U + 'item.name.placeholder',
+  itemUrl_label:             U + 'item.url.label',
+  itemUrl_placeholder:       U + 'item.url.placeholder',
+  itemUrl_open:              U + 'item.url.open',
   itemColor_label:           U + 'item.color.label',
   itemOwner_label:           U + 'item.owner.label',
 } satisfies Record<string, string>;

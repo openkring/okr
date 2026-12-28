@@ -1,7 +1,7 @@
 {
   "whiteboard": "Whiteboard",
   "plural": "Whiteboards",
-  "desc": "Eine Wand für Post-its und Notizen.",
+  "desc": "Eine Wand für Notizen und Zeichnungen.",
   "empty": "Noch keine Whiteboards vorhanden.",
   "done": "Fertig",
   "operation": {
@@ -18,6 +18,14 @@
       "confirm": "Soll das Whiteboard wirklich gelöscht werden ?"
     }
   },
+  "note": {
+    "edit": "Notiz ändern",
+    "view": "Notiz anzeigen"
+  },
+  "label": {
+    "edit": "Text ändern",
+    "view": "Text anzeigen"
+  },
   "changeConfirmation": {
     "ok": "OK",
     "cancel": "Abbrechen",
@@ -30,13 +38,13 @@
     "delete": "Löschen"
   },
   "editor": {
-    "addSticker": "Sticker hinzufügen",
+    "addNote": "Notiz hinzufügen",
     "addLabel": "Text hinzufügen",
     "chooseTemplate": "Vorlage",
     "zoomIn": "Vergrössern",
     "zoomOut": "Verkleinern",
     "zoomReset": "Ansicht zurücksetzen",
-    "emptyCanvas": "Tippe auf «+», um einen Sticker hinzuzufügen.",
+    "emptyCanvas": "Tippe auf «+», um eine Notiz hinzuzufügen.",
     "addDrawing": "Zeichnung einfügen",
     "openDrawing": "Zeichnung bearbeiten",
     "itemOptions": "Element bearbeiten",

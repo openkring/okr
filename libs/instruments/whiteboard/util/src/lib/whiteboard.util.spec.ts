@@ -21,12 +21,12 @@ import {
   whiteboardDrawingView,
   createItem,
   createLabel,
-  createSticker,
+  createNote,
   createWhiteboard,
   defaultBoardEditRole,
-  DEFAULT_LABEL_HEIGHT,
   DEFAULT_LABEL_WIDTH,
-  DEFAULT_STICKER_WIDTH,
+  getItemLink,
+  isAutoSized,
   getWhiteboardIndex,
   getWhiteboardIndexInfo,
   isWhiteboard,
@@ -49,7 +49,7 @@ describe('createWhiteboard', () => {
 
   it('clones template default items with fresh keys', () => {
     const template = getWhiteboardTemplate('four-quadrant');
-    template.defaultItems = [createSticker(10, 10, 'seed')];
+    template.defaultItems = [createNote(10, 10, 'seed')];
     const a = createWhiteboard(TENANT, 'A', 'four-quadrant');
     const b = createWhiteboard(TENANT, 'B', 'four-quadrant');
     expect(a.items).toHaveLength(1);
@@ -58,20 +58,28 @@ describe('createWhiteboard', () => {
   });
 });
 
-describe('createItem / createSticker / createLabel', () => {
-  it('creates a sticker with the default sticker footprint', () => {
-    const s = createSticker(100, 200, 'hello');
+describe('createItem / createNote / createLabel', () => {
+  it('creates a note that is sized to its content', () => {
+    const s = createNote(100, 200, 'hello');
     expect(s.kind).toBe('sticker');
     expect(s.text).toBe('hello');
     expect(s.x).toBe(100);
     expect(s.y).toBe(200);
-    expect(s.w).toBe(DEFAULT_STICKER_WIDTH);
+    expect(s).toMatchObject({ w: 0, h: 0, description: '', url: '' });
+    expect(isAutoSized(s)).toBe(true);
   });
 
-  it('creates a label with the default label height', () => {
+  it('creates a label that is sized to its content', () => {
     const l = createLabel(0, 0);
     expect(l.kind).toBe('label');
-    expect(l.h).toBe(DEFAULT_LABEL_HEIGHT);
+    expect(isAutoSized(l)).toBe(true);
+  });
+
+  it('keeps a size once resized, but not the old fixed default size', () => {
+    expect(isAutoSized({ ...createNote(0, 0), w: 200, h: 90 })).toBe(false);
+    expect(isAutoSized({ ...createNote(0, 0), w: 160, h: 120 })).toBe(true);
+    expect(isAutoSized({ ...createLabel(0, 0), w: 220, h: 44 })).toBe(true);
+    expect(isAutoSized(createItem('drawing', 0, 0))).toBe(false);
   });
 
   it('gives every item a distinct key', () => {
@@ -79,9 +87,25 @@ describe('createItem / createSticker / createLabel', () => {
   });
 });
 
+describe('getItemLink', () => {
+  const note = createNote(0, 0);
+
+  it('returns web addresses and app pages', () => {
+    expect(getItemLink({ ...note, url: 'https://example.com' })).toBe('https://example.com');
+    expect(getItemLink({ ...note, url: '/private/x' })).toBe('/private/x');
+  });
+
+  it('returns nothing without a usable link', () => {
+    expect(getItemLink(note)).toBe('');
+    expect(getItemLink({ ...note, url: undefined })).toBe('');
+    expect(getItemLink({ ...note, url: 'javascript:alert(1)' })).toBe('');
+    expect(getItemLink({ ...createItem('drawing', 0, 0), url: 'https://example.com' })).toBe('');
+  });
+});
+
 describe('itemCenter', () => {
   it('returns the geometric centre', () => {
-    const s = { ...createSticker(0, 0), w: 100, h: 40 };
+    const s = { ...createNote(0, 0), w: 100, h: 40 };
     expect(itemCenter(s)).toEqual({ x: 50, y: 20 });
   });
 });
@@ -101,7 +125,7 @@ describe('zoneAtPoint / zoneOfItem', () => {
   });
 
   it('classifies an item by its centre — dragging across the axis reclassifies it', () => {
-    const s = { ...createSticker(700, 400), w: 100, h: 40 }; // centre (750,420) → q1
+    const s = { ...createNote(700, 400), w: 100, h: 40 }; // centre (750,420) → q1
     expect(zoneOfItem(t, s)).toBe('q1');
     const moved = { ...s, x: 800 }; // centre (850,420) → q2
     expect(zoneOfItem(t, moved)).toBe('q2');
@@ -112,15 +136,15 @@ describe('clampItemSize', () => {
   const t = FOUR_QUADRANT_WHITEBOARD; // 1600 x 1000
 
   it('takes the requested size in whole units', () => {
-    expect(clampItemSize(t, createSticker(100, 100), 300.4, 200.6)).toEqual({ w: 300, h: 201 });
+    expect(clampItemSize(t, createNote(100, 100), 300.4, 200.6)).toEqual({ w: 300, h: 201 });
   });
 
   it('never goes below the minimum', () => {
-    expect(clampItemSize(t, createSticker(100, 100), -50, 0)).toEqual({ w: MIN_ITEM_WIDTH, h: MIN_ITEM_HEIGHT });
+    expect(clampItemSize(t, createNote(100, 100), -50, 0)).toEqual({ w: MIN_ITEM_WIDTH, h: MIN_ITEM_HEIGHT });
   });
 
   it('stops at the canvas edge', () => {
-    expect(clampItemSize(t, createSticker(1400, 900), 900, 900)).toEqual({ w: 200, h: 100 });
+    expect(clampItemSize(t, createNote(1400, 900), 900, 900)).toEqual({ w: 200, h: 100 });
   });
 
   it('keeps the proportions of a drawing', () => {
@@ -148,9 +172,9 @@ describe('templates', () => {
 describe('clampToCanvas', () => {
   it('keeps an item fully inside the canvas', () => {
     const t = FOUR_QUADRANT_WHITEBOARD; // 1600 x 1000
-    const off = { ...createSticker(-50, -50), w: 160, h: 120 };
+    const off = { ...createNote(-50, -50), w: 160, h: 120 };
     expect(clampToCanvas(t, off)).toEqual({ x: 0, y: 0 });
-    const over = { ...createSticker(2000, 2000), w: 160, h: 120 };
+    const over = { ...createNote(2000, 2000), w: 160, h: 120 };
     expect(clampToCanvas(t, over)).toEqual({ x: 1440, y: 880 });
   });
 });
@@ -171,7 +195,7 @@ describe('isWhiteboard', () => {
 describe('getWhiteboardIndex', () => {
   it('indexes the name and item texts', () => {
     const wb = createWhiteboard(TENANT, 'Retro');
-    wb.items = [createSticker(0, 0, 'Keep'), createLabel(0, 0, 'Stop')];
+    wb.items = [createNote(0, 0, 'Keep'), createLabel(0, 0, 'Stop')];
     const index = getWhiteboardIndex(wb);
     expect(index).toContain('n:Retro');
     expect(index).toContain('Keep');
@@ -424,8 +448,8 @@ describe('createItem drawing', () => {
     expect(itemFootprint('label').w).toBe(DEFAULT_LABEL_WIDTH);
   });
 
-  it('sticker and label carry no drawingKey', () => {
-    expect('drawingKey' in createSticker(0, 0)).toBe(false);
+  it('note and label carry no drawingKey', () => {
+    expect('drawingKey' in createNote(0, 0)).toBe(false);
   });
 });
 

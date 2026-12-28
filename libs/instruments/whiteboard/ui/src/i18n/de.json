@@ -9,9 +9,14 @@
     "placeholder": "Beschreibung eingeben"
   },
   "item": {
-    "text": {
-      "label": "Text",
-      "placeholder": "Text eingeben"
+    "name": {
+      "label": "Name",
+      "placeholder": "Name eingeben"
+    },
+    "url": {
+      "label": "Link",
+      "placeholder": "https://",
+      "open": "Link öffnen"
     },
     "color": {
       "label": "Farbe"

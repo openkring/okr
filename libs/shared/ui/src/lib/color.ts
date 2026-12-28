@@ -29,9 +29,9 @@ import { TileControl } from './tile-control.directive';
   `],
   template: `
     <ion-item lines="none">
-      <ion-label>{{ label() }}</ion-label>
+      @if (!isCompact()) { <ion-label>{{ label() }}</ion-label> }
       <ion-chip (click)="selectColor()" [okrTileControl]="label() + ' ' + hexColor()" [tileEnabled]="!isReadOnly()" style="background-color: {{ hexColor() }}" />
-      <ion-label>{{ hexColor() }}</ion-label>
+      @if (!isCompact()) { <ion-label>{{ hexColor() }}</ion-label> }
     </ion-item>
   `
 })
@@ -42,7 +42,10 @@ export class Color {
   public hexColor = model<string>('#ffffcc');
   public label = input.required<string>();
   public readOnly = input.required<boolean>();
+  /** true shows only the coloured circle; label and hex code stay available to screen readers */
+  public compact = input(false);
   protected isReadOnly = computed(() => coerceBoolean(this.readOnly()));
+  protected isCompact = computed(() => coerceBoolean(this.compact()));
 
   // actions
   public async selectColor(): Promise<void> {

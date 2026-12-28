@@ -3,7 +3,7 @@ import { WhiteboardItem } from '@okr/shared-models';
 /**
  * A named region of a template's canvas. Zones make the blank whiteboard into a Persona / Journey /
  * Context / … canvas without new code (spec "Templates"). Which zone an item belongs to is derived
- * from its position (`zoneAtPoint`), never stored — dragging a sticker from zone A to zone B is
+ * from its position (`zoneAtPoint`), never stored — dragging a note from zone A to zone B is
  * therefore a reclassification for free, not extra logic.
  *
  * Rectangles are in the same **unscaled canvas coordinates** as `WhiteboardItem` positions.
@@ -35,5 +35,5 @@ export interface WhiteboardTemplate {
   width: number;           // canvas width in canvas units
   height: number;          // canvas height in canvas units
   zones: WhiteboardZone[];
-  defaultItems: WhiteboardItem[]; // starter stickers/labels cloned onto a new board
+  defaultItems: WhiteboardItem[]; // starter notes/labels cloned onto a new board
 }

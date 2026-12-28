@@ -1,7 +1,7 @@
 {
   "whiteboard": "Tableau blanc",
   "plural": "Tableaux blancs",
-  "desc": "Un mur pour les post-it et les notes.",
+  "desc": "Un mur pour les notes et les dessins.",
   "empty": "Aucun tableau blanc pour le moment.",
   "done": "Terminé",
   "operation": {
@@ -18,6 +18,14 @@
       "confirm": "Voulez-vous vraiment supprimer le tableau blanc ?"
     }
   },
+  "note": {
+    "edit": "Modifier la note",
+    "view": "Afficher la note"
+  },
+  "label": {
+    "edit": "Modifier le texte",
+    "view": "Afficher le texte"
+  },
   "changeConfirmation": {
     "ok": "OK",
     "cancel": "Annuler",
@@ -30,13 +38,13 @@
     "delete": "Supprimer"
   },
   "editor": {
-    "addSticker": "Ajouter un autocollant",
+    "addNote": "Ajouter une note",
     "addLabel": "Ajouter du texte",
     "chooseTemplate": "Modèle",
     "zoomIn": "Agrandir",
     "zoomOut": "Réduire",
     "zoomReset": "Réinitialiser la vue",
-    "emptyCanvas": "Appuyer sur «+» pour ajouter un autocollant.",
+    "emptyCanvas": "Appuie sur «+» pour ajouter une note.",
     "addDrawing": "Insérer un dessin",
     "openDrawing": "Modifier le dessin",
     "itemOptions": "Modifier l'élément",

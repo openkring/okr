@@ -9,9 +9,14 @@
     "placeholder": "Saisir une description"
   },
   "item": {
-    "text": {
-      "label": "Texte",
-      "placeholder": "Saisir le texte"
+    "name": {
+      "label": "Nom",
+      "placeholder": "Saisir un nom"
+    },
+    "url": {
+      "label": "Lien",
+      "placeholder": "https://",
+      "open": "Ouvrir le lien"
     },
     "color": {
       "label": "Couleur"

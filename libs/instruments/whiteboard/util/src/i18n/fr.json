@@ -2,7 +2,7 @@
   "template": {
     "blank": {
       "label": "Tableau vide",
-      "desc": "Une surface vide pour les post-it et les notes."
+      "desc": "Une surface vide pour tes notes."
     },
     "fourQuadrant": {
       "label": "Quatre quadrants",
