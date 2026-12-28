@@ -1,6 +1,6 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ActionSheetController, ModalController, ToastController } from '@ionic/angular';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const platform = vi.fn(() => 'web');
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => platform(), isNativePlatform: () => platform() !== 'web' } }));
@@ -318,6 +318,33 @@ describe('FileSourcePickerService', () => {
     handler?.();
     // the dialog call happens synchronously inside the handler (Safari's user activation)
     expect(pickMultipleFiles).toHaveBeenCalledTimes(1);
+  });
+
+  describe('clipboard', () => {
+    const paste = (read: () => Promise<unknown>) => {
+      vi.stubGlobal('navigator', { clipboard: { read } });
+      chooseSource('source_clipboard');
+    };
+    const png = { types: ['image/png'], getType: async () => new Blob(['x'], { type: 'image/png' }) };
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('returns the pasted image; a single pick keeps one', async () => {
+      paste(async () => [png, png]);
+      const result = await build().pick({ preset: 'image', multiple: false });
+      expect(result.kind === 'files' && result.files.map((f) => f.type)).toEqual(['image/png']);
+    });
+
+    it('without an image it says so', async () => {
+      paste(async () => []);
+      expect(await build().pick({ preset: 'image', multiple: false })).toEqual({ kind: 'none' });
+      expect(toastCreate).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('clipboard_empty') }));
+    });
+
+    it('a refused access says so', async () => {
+      paste(async () => { throw Object.assign(new Error('no'), { name: 'NotAllowedError' }); });
+      expect(await build().pickFiles({ preset: 'receipt', multiple: true })).toEqual([]);
+      expect(toastCreate).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('clipboard_denied') }));
+    });
   });
 
   it('caps the album selection at max', async () => {

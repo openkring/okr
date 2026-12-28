@@ -256,7 +256,7 @@ export class TenantSettingsContent {
    */
   private async uploadImage(field: string): Promise<string | undefined> {
     const file = this.sourcePicker
-      ? (await this.sourcePicker.pickFiles({ preset: 'image', multiple: false, mimeTypes: SETTINGS_IMAGE_MIMETYPES, sources: ['upload', 'gallery'] }))[0]
+      ? (await this.sourcePicker.pickFiles({ preset: 'image', multiple: false, mimeTypes: SETTINGS_IMAGE_MIMETYPES, sources: ['upload', 'gallery', 'clipboard'] }))[0]
       : await this.uploadService.pickFile([...SETTINGS_IMAGE_MIMETYPES]);
     if (!file) return undefined;
     // the accept list of a file dialog is advisory: check the picked file again, by the type the images skill resolves

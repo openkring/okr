@@ -46,7 +46,7 @@ describe('AvatarToolbarStore.uploadPhoto', () => {
     const file = new File(['x'], 'a.png', { type: 'image/png' });
     pickFiles.mockResolvedValue([file]);
     await expect(create(true).uploadPhoto()).resolves.toBe(file);
-    expect(pickFiles).toHaveBeenCalledWith({ preset: 'image', multiple: false, sources: ['upload', 'gallery', 'camera'] });
+    expect(pickFiles).toHaveBeenCalledWith({ preset: 'image', multiple: false, sources: ['upload', 'gallery', 'camera', 'clipboard'] });
     expect(pickFile).not.toHaveBeenCalled();
   });
 

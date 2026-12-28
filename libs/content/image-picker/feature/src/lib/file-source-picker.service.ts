@@ -13,13 +13,14 @@ import {
 } from '@okr/shared-util-core';
 
 import { takeCameraPhoto } from './camera.util';
+import { canReadClipboardImages, ClipboardDeniedError, readClipboardImages } from './clipboard.util';
 import { pickGalleryFiles } from './gallery.util';
 
 const NONE: FileSourceResult = { kind: 'none' };
 
 /**
- * Lets the user choose where a file comes from: the file dialog, the device gallery or camera (apps only)
- * or the app's own storage. Which sources are offered is decided by `availableSources`.
+ * Lets the user choose where a file comes from: the file dialog, the device gallery or camera (apps only),
+ * the clipboard or the app's own storage. Which sources are offered is decided by `availableSources`.
  * Only this small service is eager; the album modal, the document browser and `@capacitor/camera` load on
  * demand (lazy-loading skill).
  */
@@ -86,7 +87,7 @@ export class FileSourcePickerService implements FileSourcePicker {
 
   private sourcesFor(opts: FileSourceOptions, files: boolean): FileSource[] {
     const anonymous = !this.appStore?.fbUser();
-    return availableSources(opts, this.platform(), { anonymous, copyAvailable: false, files })
+    return availableSources(opts, this.platform(), { anonymous, copyAvailable: false, files, clipboard: canReadClipboardImages(this.platform()) })
       // storage has a browser for images (the album) and documents (the document browser) only
       .filter((source) => source !== 'storage' || opts.preset === 'image' || opts.preset === 'document');
   }
@@ -96,6 +97,7 @@ export class FileSourcePickerService implements FileSourcePicker {
       case 'upload': return this.i18n.source_upload();
       case 'gallery': return this.i18n.source_gallery();
       case 'camera': return this.i18n.source_camera();
+      case 'clipboard': return this.i18n.source_clipboard();
       case 'storage': return opts.preset === 'document' ? this.i18n.source_documents() : this.i18n.source_album();
     }
   }
@@ -105,6 +107,7 @@ export class FileSourcePickerService implements FileSourcePicker {
       case 'upload': return this.capped(await this.upload(opts), opts);
       case 'gallery': return this.capped(await this.accepted(await pickGalleryFiles(opts.multiple, opts.max, opts.preset === 'video' ? 'video' : 'photo'), opts), opts);
       case 'camera': return this.capped(await this.accepted(await takeCameraPhoto(), opts), opts);
+      case 'clipboard': return this.capped(await this.clipboard(opts), opts);
       case 'storage': return this.capped(await this.storage(opts), opts);
     }
   }
@@ -135,6 +138,28 @@ export class FileSourcePickerService implements FileSourcePicker {
       await toast.present();
     }
     return this.asFiles(kept);
+  }
+
+  // the read starts before anything is awaited: Safari only allows it within the tap's call stack
+  private async clipboard(opts: FileSourceOptions): Promise<FileSourceResult> {
+    let files: File[];
+    try {
+      files = await readClipboardImages(this.platform());
+    } catch (ex) {
+      if (!(ex instanceof ClipboardDeniedError)) throw ex;
+      await this.tell(this.i18n.clipboard_denied());
+      return NONE;
+    }
+    if (files.length === 0) {
+      await this.tell(this.i18n.clipboard_empty());
+      return NONE;
+    }
+    return this.accepted(opts.multiple ? files : files.slice(0, 1), opts);
+  }
+
+  private async tell(message: string): Promise<void> {
+    const toast = await this.toastController.create({ message, duration: 4000 });
+    await toast.present();
   }
 
   private asFiles(files: File[]): FileSourceResult {

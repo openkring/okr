@@ -10,8 +10,8 @@ import {
 import { resolveMimeType } from './file.util';
 import type { ImageAudience } from './photo-declaration.util';
 
-/** Where a file can come from: the device's file dialog, its photo library, its camera, or the app's own storage. */
-export type FileSource = 'upload' | 'gallery' | 'camera' | 'storage';
+/** Where a file can come from: the device's file dialog, its photo library, its camera, its clipboard, or the app's own storage. */
+export type FileSource = 'upload' | 'gallery' | 'camera' | 'clipboard' | 'storage';
 /** What kind of file is wanted; decides the accepted types and the offered sources. */
 export type FilePreset = 'image' | 'document' | 'receipt' | 'svg' | 'video' | 'audio';
 export type PickerPlatform = 'web' | 'ios' | 'android';
@@ -31,38 +31,45 @@ export interface FileSourceOptions {
   storage?: 'reference' | 'copy';
 }
 
-const ALL_SOURCES: readonly FileSource[] = ['upload', 'gallery', 'camera', 'storage'];
+const ALL_SOURCES: readonly FileSource[] = ['upload', 'gallery', 'camera', 'clipboard', 'storage'];
 
 export const FILE_PRESETS: Record<FilePreset, { mimeTypes: readonly string[]; accept: string; sources: readonly FileSource[] }> = {
   image: { mimeTypes: IMAGE_MIMETYPES, accept: IMAGE_ACCEPT_ATTRIBUTE, sources: ALL_SOURCES },
   // gallery/camera: a phone photo of a paper is a document too (native apps only, see availableSources)
   document: { mimeTypes: DEFAULT_MIMETYPES, accept: DEFAULT_ACCEPT_ATTRIBUTE, sources: ALL_SOURCES },
-  receipt: { mimeTypes: RECEIPT_MIMETYPES, accept: [...RECEIPT_MIMETYPES, '.heic', '.heif'].join(','), sources: ['upload', 'gallery', 'camera'] },
+  receipt: { mimeTypes: RECEIPT_MIMETYPES, accept: [...RECEIPT_MIMETYPES, '.heic', '.heif'].join(','), sources: ['upload', 'gallery', 'camera', 'clipboard'] },
   svg: { mimeTypes: ['image/svg+xml'], accept: 'image/svg+xml', sources: ['upload'] },
   video: { mimeTypes: VIDEO_MIMETYPES, accept: VIDEO_MIMETYPES.join(','), sources: ['upload', 'gallery'] },
   audio: { mimeTypes: AUDIO_MIMETYPES, accept: AUDIO_MIMETYPES.join(','), sources: ['upload'] },
 };
 
 /**
- * The sources to offer, always in the order upload, gallery, camera, storage.
+ * The sources to offer, always in the order upload, gallery, camera, clipboard, storage.
  * `opts.sources` only narrows the preset's sources, never widens them. The web has no gallery/camera
  * (the file dialog covers both), an anonymous visitor has no storage, and a `pickFiles` call (`files`)
- * can only use storage when the picked file can be copied out of it.
+ * can only use storage when the picked file can be copied out of it. The clipboard is offered where the
+ * caller says images can be read from it (`clipboard`) and the site takes PNG, the format it delivers.
  */
 export function availableSources(
-  opts: Pick<FileSourceOptions, 'preset' | 'sources'>,
+  opts: Pick<FileSourceOptions, 'preset' | 'sources' | 'mimeTypes'>,
   platform: PickerPlatform,
-  opts2: { anonymous?: boolean; copyAvailable?: boolean; files?: boolean } = {},
+  opts2: { anonymous?: boolean; copyAvailable?: boolean; files?: boolean; clipboard?: boolean } = {},
 ): FileSource[] {
   const preset = FILE_PRESETS[opts.preset].sources;
   return ALL_SOURCES.filter((s) => {
     if (!preset.includes(s)) return false;
     if (opts.sources && !opts.sources.includes(s)) return false;
     if ((s === 'gallery' || s === 'camera') && platform === 'web') return false;
+    if (s === 'clipboard' && !(opts2.clipboard && takesPng(opts))) return false;
     if (s === 'storage' && opts2.anonymous) return false;
     if (s === 'storage' && opts2.files && !opts2.copyAvailable) return false;
     return true;
   });
+}
+
+function takesPng(opts: Pick<FileSourceOptions, 'preset' | 'mimeTypes'>): boolean {
+  const { accept } = acceptFor(opts.preset, opts.mimeTypes);
+  return accept === '' || accept.split(',').some((t) => t === 'image/png' || t === 'image/*');
 }
 
 const BARE_EXTENSIONS: Record<string, string> = { 'image/heic': '.heic', 'image/heif': '.heif', 'image/webp': '.webp' };

@@ -388,7 +388,7 @@ export class FieldRenderer {
 
   protected readonly isKnownType = computed(() => isKnownFieldType(this.field().type));
   /** public forms are anonymous: never the app's storage */
-  protected readonly publicImageSources: readonly FileSource[] = ['upload', 'gallery', 'camera'];
+  protected readonly publicImageSources: readonly FileSource[] = ['upload', 'gallery', 'camera', 'clipboard'];
   protected readonly maxCount = computed(() => {
     const f = this.field();
     return f.type === 'file' || f.type === 'images' ? f.maxCount ?? 1 : 1;

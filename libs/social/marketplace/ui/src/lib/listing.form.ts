@@ -267,7 +267,7 @@ export class ListingForm {
   protected readonly shortNameLength = SHORT_NAME_LENGTH;
   protected readonly dimensionMax = ITEM_DIMENSION_MAX_CM;
   protected readonly weightMax = ITEM_WEIGHT_MAX_KG;
-  protected readonly imageSources: readonly FileSource[] = ['upload', 'gallery', 'camera'];
+  protected readonly imageSources: readonly FileSource[] = ['upload', 'gallery', 'camera', 'clipboard'];
 
   // inputs
   public formData = model.required<ListingModel>();

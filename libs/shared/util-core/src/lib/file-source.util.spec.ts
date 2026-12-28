@@ -9,6 +9,22 @@ describe('file-source rules', () => {
     expect(availableSources({ preset: 'image' }, 'ios')).toEqual(['upload', 'gallery', 'camera', 'storage']);
     expect(availableSources({ preset: 'image' }, 'android')).toEqual(['upload', 'gallery', 'camera', 'storage']);
   });
+  it('offers the clipboard before the storage, only where images can be read from it', () => {
+    expect(availableSources({ preset: 'image' }, 'web', { clipboard: true })).toEqual(['upload', 'clipboard', 'storage']);
+    expect(availableSources({ preset: 'receipt' }, 'web', { clipboard: true, files: true, anonymous: true })).toEqual(['upload', 'clipboard']);
+    expect(availableSources({ preset: 'image' }, 'web', { clipboard: false })).not.toContain('clipboard');
+  });
+  it('offers the clipboard only where the site takes PNG', () => {
+    const offered = (preset: 'image' | 'document' | 'svg' | 'video' | 'audio', mimeTypes?: string[]) =>
+      availableSources({ preset, mimeTypes }, 'web', { clipboard: true }).includes('clipboard');
+    expect(offered('document')).toBe(true);
+    expect(offered('document', ['*/*'])).toBe(true);
+    expect(offered('image', ['image/*'])).toBe(true);
+    expect(offered('document', ['application/pdf'])).toBe(false);
+    for (const preset of ['svg', 'video', 'audio'] as const) expect(offered(preset)).toBe(false);
+  });
+  it('a list of sources without the clipboard leaves it out', () =>
+    expect(availableSources({ preset: 'image', sources: ['upload'] }, 'web', { clipboard: true })).toEqual(['upload']));
   it('sources narrows, never widens', () =>
     expect(availableSources({ preset: 'svg', sources: ['upload', 'camera'] }, 'ios')).toEqual(['upload']));
   it('anonymous never gets storage', () =>

@@ -118,7 +118,7 @@ export const AvatarToolbarStore = signalStore(
       /** One image from the upload dialog, the gallery or the camera; undefined when cancelled. */
       async uploadPhoto(): Promise<File | undefined> {
         if (store.filePicker) {
-          const files = await store.filePicker.pickFiles({ preset: 'image', multiple: false, sources: ['upload', 'gallery', 'camera'] });
+          const files = await store.filePicker.pickFiles({ preset: 'image', multiple: false, sources: ['upload', 'gallery', 'camera', 'clipboard'] });
           return files[0];
         }
         return store.uploadService.pickFile(IMAGE_MIMETYPES);

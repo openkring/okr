@@ -53,7 +53,7 @@ export class SectionImageService {
 
     const basePath = `tenant/${tenantId}/section/${section.okey}`;
     const files = this.filePicker
-      ? await this.filePicker.pickFiles({ preset: 'image', multiple: slot.multi, sources: ['upload', 'gallery', 'camera'] })
+      ? await this.filePicker.pickFiles({ preset: 'image', multiple: slot.multi, sources: ['upload', 'gallery', 'camera', 'clipboard'] })
       : slot.multi
         ? await this.uploadService.pickMultipleFiles(IMAGE_MIMETYPES)
         : [await this.uploadService.pickFile(IMAGE_MIMETYPES)].filter((f): f is File => !!f);

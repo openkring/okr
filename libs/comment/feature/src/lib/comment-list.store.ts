@@ -123,7 +123,7 @@ export const CommentListStore = signalStore(
        */
       async pickFiles(): Promise<void> {
         if (store.filePicker) {
-          const picked = await store.filePicker.pickFiles({ preset: 'document', multiple: true, sources: ['upload', 'gallery', 'camera'] });
+          const picked = await store.filePicker.pickFiles({ preset: 'document', multiple: true, sources: ['upload', 'gallery', 'camera', 'clipboard'] });
           if (picked.length > 0) patchState(store, { pendingFiles: [...store.pendingFiles(), ...picked] });
           return;
         }
