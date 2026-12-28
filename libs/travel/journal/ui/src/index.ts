@@ -9,6 +9,7 @@ export * from './lib/journal-comments';
 export * from './lib/journal-feedback.sheet';
 export * from './lib/notice.form';
 export * from './lib/notice.modal';
+export * from './lib/notice-guests.modal';
 export * from './lib/notice-info.modal';
 export * from './lib/notice-preview.modal';
 export * from './lib/journal-footer';

@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { PlannedStop, SectionFeedback, TransportMode } from '@okr/shared-models';
-import { GuestAccessView, IcebergsRes, JournalSectionType, NoticeToSend, PlannedStopState, ReactionSummary, TrackCopy, TrackCopyPhoto } from '@okr/travel-journal-util';
+import { GuestAccessView, IcebergsRes, JournalSectionType, NoticeGuest, NoticeToSend, PlannedStopState, ReactionSummary, TrackCopy, TrackCopyPhoto } from '@okr/travel-journal-util';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { activeFirebaseApp } from '@okr/shared-config';
 
@@ -20,6 +20,8 @@ export interface NoticePreview {
   subject: string;
   text: string;
   recipients: { email: number; none: number; muted: number };
+  /** the guests counted under `email`; absent from an older server, which cannot send to a choice of them either */
+  guests?: NoticeGuest[];
 }
 
 export interface GuestPhotoView { key: string; width: number; height: number; latitude?: number; longitude?: number; takenAt?: string; url: string; thumb: string }
@@ -165,14 +167,14 @@ export class JournalGuestService {
 
   /** `bannerImageKey` (1.234): a photo of the journal in place of the layout's banner; '' = the layout's own. */
   public async sendNotice(journalKey: string, notice: NoticeToSend): Promise<{ email: number }> {
-    const { subject, text, bannerImageKey, layout } = notice;
-    return (await this.call<{ sent: { email: number } }>('manageJournalGuest', { journalKey, action: 'sendNotice', subject, text, bannerImageKey, layout })).sent;
+    const { subject, text, bannerImageKey, layout, personKeys } = notice;
+    return (await this.call<{ sent: { email: number } }>('manageJournalGuest', { journalKey, action: 'sendNotice', subject, text, bannerImageKey, layout, ...(personKeys ? { personKeys } : {}) })).sent;
   }
 
   /** The notice as the first guest will see it, in the chosen or the journal's mail layout (1.234); nothing is sent. */
   public async renderNotice(journalKey: string, notice: NoticeToSend): Promise<string> {
-    const { subject, text, bannerImageKey, layout } = notice;
-    return (await this.call<{ html: string }>('manageJournalGuest', { journalKey, action: 'renderNotice', subject, text, bannerImageKey, layout })).html;
+    const { subject, text, bannerImageKey, layout, personKeys } = notice;
+    return (await this.call<{ html: string }>('manageJournalGuest', { journalKey, action: 'renderNotice', subject, text, bannerImageKey, layout, ...(personKeys ? { personKeys } : {}) })).html;
   }
 
   /** The email of every author and guest of the journal, '' when a person has none (spec 1.154 §9; authors only). */

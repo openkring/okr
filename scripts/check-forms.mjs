@@ -184,6 +184,7 @@ const MODAL_ALLOWLIST = {
   'libs/forms/feature/src/lib/section-encryption-setup.modal.ts': 'confirmation: shows a generated password, acknowledge to activate',
   'libs/content/esign/feature/src/lib/esign-send-document.modal.ts': 'wizard: upload, assign signees, send',
   'libs/calendar/course/ui/src/lib/course-invite.modal.ts': 'selection dialog, no stored form (spec 1.152 §8.1)',
+  'libs/travel/journal/ui/src/lib/notice-guests.modal.ts': 'picker: which guests get a notice (checkboxes, select-all), nothing is stored',
   'libs/shared/feature/src/lib/person-select.modal.ts': 'picker: one or several persons (checkboxes, select-all, group filter), nothing is stored',
 };
 

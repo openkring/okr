@@ -31,7 +31,7 @@ import { checkGuestPages, guestExtras, openGuestPage } from './guest-page';
 import { contentMark } from './guest-mark.logic';
 import { deleteGuestHistory, reportVisit } from './guest-visit';
 import { requireJournalAuthor } from './journal-auth';
-import { checkNotice } from './notify.logic';
+import { checkNotice, checkNoticeGuests } from './notify.logic';
 import { NOTICE_BANNER_PARAMS } from './journal-mail';
 import { NoticeFrame, NoticeTooSoon, previewNotice, renderNotice, sendNotice } from './notify';
 
@@ -525,7 +525,7 @@ async function noticeFrame(db: Firestore, journalKey: string, d: Data): Promise<
  * (the latest blocked link works again), renew (the old link is blocked for good, a new one made);
  * notices — `previewNotice` (what changed since the last notice, the proposed text, who would receive it), `renderNotice`
  * (the mail as a guest sees it, with an optional `bannerImageKey` and email template `layout`, placeholders filled, 1.234) and
- * `sendNotice` (the author's possibly changed text to every live, unmuted guest); people (spec 1.154 §9) —
+ * `sendNotice` (the author's possibly changed text to every live, unmuted guest, or to those of the optional `personKeys`); people (spec 1.154 §9) —
  * `people` (the email of every author and guest) and `hasEmail` (only whether a tenant person has one); `checkPages` (spec 1.243) — the
  * title of each given internal page as guests see it, '' when they cannot;
  * `create` takes an optional `email`, stored for a person who has none; `invite` (spec 1.232 §5.7) makes a guest from an email and
@@ -549,15 +549,19 @@ export const manageJournalGuest = onSecureCall('manageJournalGuest',
     if (action === 'renderNotice') {
       const notice = checkNotice(d['subject'], d['text']);
       if (!notice) throw new HttpsError('invalid-argument', 'notice');
-      return { html: await renderNotice(db, caller.tenantId, caller.journalKey, appUrl, notice, await noticeFrame(db, caller.journalKey, d)) };
+      const guests = checkNoticeGuests(d['personKeys']);
+      if (guests === null) throw new HttpsError('invalid-argument', 'personKeys');
+      return { html: await renderNotice(db, caller.tenantId, caller.journalKey, appUrl, notice, await noticeFrame(db, caller.journalKey, d), guests) };
     }
     if (action === 'previewNotice' || action === 'sendNotice') {
       const journal = (await db.collection(JournalCollection).doc(caller.journalKey).get()).data() ?? {};
       if (action === 'previewNotice') return { ...(await previewNotice(db, caller.journalKey, journal, caller.tenantId)) };
       const notice = checkNotice(d['subject'], d['text']);
       if (!notice) throw new HttpsError('invalid-argument', 'notice');
+      const guests = checkNoticeGuests(d['personKeys']);
+      if (guests === null) throw new HttpsError('invalid-argument', 'personKeys');
       try {
-        return { sent: await sendNotice(db, caller.journalKey, caller.tenantId, notice, await noticeFrame(db, caller.journalKey, d)) };
+        return { sent: await sendNotice(db, caller.journalKey, caller.tenantId, notice, await noticeFrame(db, caller.journalKey, d), guests) };
       } catch (error) {
         if (error instanceof NoticeTooSoon) throw new HttpsError('resource-exhausted', 'notice-too-soon');
         throw error;

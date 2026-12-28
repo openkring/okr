@@ -76,12 +76,12 @@ export class JournalGuestsSheet {
         await this.toast(i18n.notice_no_guests());
         return;
       }
-      const recipients = [fill(i18n.notice_recipients(), { email: preview.recipients.email }),
-        preview.recipients.muted > 0 ? fill(i18n.notice_muted(), { muted: preview.recipients.muted }) : ''].filter((x) => x).join(' ');
+      // an email-only guest may have no name on the server
+      const guests = (preview.guests ?? []).map((g) => ({ ...g, name: g.name || i18n.people_guest_placeholder() }));
       const modal = await this.modalController.create({
         component: NoticeModal,
         componentProps: {
-          notice: { subject: preview.subject, text: preview.text }, recipients,
+          notice: { subject: preview.subject, text: preview.text }, recipientCount: preview.recipients.email, mutedCount: preview.recipients.muted, guests,
           layouts: await this.noticeLayouts(),
           pickBanner: () => this.pickBanner(journalKey),
           renderPreview: (n: NoticeToSend) => this.guestService.renderNotice(journalKey, n),

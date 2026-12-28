@@ -16,7 +16,7 @@ import { createFirestoreDeps } from '../workflow/firestore-deps';
 import { OutboxDoc, WorkflowOutboxCollection } from '../workflow/outbox';
 import { renderEmail } from '../email/render-email';
 import { journalMailFrame } from './journal-mail';
-import { chooseChannel, digestRecipients, GuestChannelChoice, guestComments, guestMessage, proposedNotice } from './notify.logic';
+import { chooseChannel, chosenRecipients, digestRecipients, GuestChannelChoice, guestComments, guestMessage, proposedNotice } from './notify.logic';
 
 /*
  * News of the travel journals (spec 1.113 §8, plans 7 and 8). Guests are notified only when an author sends a
@@ -44,7 +44,11 @@ async function newsSince(db: Firestore, journalKey: string, cursor: Timestamp | 
 }
 
 /** `signal` is always 0 since the Signal channel was retired; kept for clients older than that release. */
-export interface NoticePreview { items: DigestItem[]; subject: string; text: string; recipients: Record<GuestChannelChoice | 'muted' | 'signal', number> }
+export interface NoticePreview {
+  items: DigestItem[]; subject: string; text: string; recipients: Record<GuestChannelChoice | 'muted' | 'signal', number>;
+  /** the guests counted under `email`, for the author to choose from */
+  guests: { personKey: string; name: string }[];
+}
 
 interface Recipient { link: JournalGuestLink; channel: GuestChannelChoice; email: string; firstName: string; lastName: string }
 
@@ -73,7 +77,9 @@ export async function previewNotice(db: Firestore, journalKey: string, journal: 
   const items = digestOf(news, state, journalKey);
   const { recipients, muted } = await recipientsOf(db, journalKey, tenantId);
   const count = (c: GuestChannelChoice) => recipients.filter((r) => r.channel === c).length;
-  return { items, ...proposedNotice(String(journal['title'] ?? ''), items), recipients: { email: count('email'), signal: 0, none: count('none'), muted } };
+  const guests = recipients.filter((r) => r.channel === 'email')
+    .map((r) => ({ personKey: r.link.personKey, name: `${r.firstName} ${r.lastName}`.trim() }));
+  return { items, ...proposedNotice(String(journal['title'] ?? ''), items), guests, recipients: { email: count('email'), signal: 0, none: count('none'), muted } };
 }
 
 /** How a notice is framed (1.234): a banner url instead of the layout's own, and the chosen email template. */
@@ -86,15 +92,16 @@ function noticeFor(notice: { subject: string; text: string }, values: NoticeValu
 
 /**
  * The notice as a guest will see it (1.234): the author's text in the chosen or the journal's layout, with the chosen
- * banner, the placeholders filled for the first guest (or shown as [Vorname] / [Nachname] without one). The link leads to
+ * banner, the placeholders filled for the first (chosen) guest (or shown as [Vorname] / [Nachname] without one). The link leads to
  * the journal without a guest code, so the preview opens nothing. Nothing is sent and no cursor moves.
  */
 export async function renderNotice(
   db: Firestore, tenantId: string, journalKey: string, appUrl: string, notice: { subject: string; text: string }, frameOf: NoticeFrame = {},
+  personKeys?: string[],
 ): Promise<string> {
   const { state } = await newsSince(db, journalKey, undefined);
   const { recipients } = await recipientsOf(db, journalKey, tenantId);
-  const first = recipients[0];
+  const first = chosenRecipients(recipients, personKeys).chosen[0];
   const values: NoticeValues = {
     firstName: first ? first.firstName : '[Vorname]', lastName: first ? first.lastName : '[Nachname]',
     ...noticeTripValues(publishedFootprintsOf(state, journalKey)),
@@ -105,11 +112,13 @@ export async function renderNotice(
 }
 
 /**
- * Sends the author's notice to every live, unmuted guest and moves the cursor. Returns how many were reached
+ * Sends the author's notice to every live, unmuted guest, or to those of `personKeys` only. The cursor moves only when
+ * no guest was left out: the others have not heard the news yet, so the next proposal lists it again. Returns how many were reached
  * (`signal` is always 0, kept for clients older than the release that retired the Signal channel).
  */
 export async function sendNotice(
   db: Firestore, journalKey: string, tenantId: string, notice: { subject: string; text: string }, frameOf: NoticeFrame = {},
+  personKeys?: string[],
 ): Promise<{ email: number; signal: number }> {
   // reserve the send slot first (transaction), so two calls cannot both pass the throttle
   const notifyRef = privateRef(db, journalKey, JournalNotifyDoc);
@@ -121,11 +130,12 @@ export async function sendNotice(
   const appUrl = (await tenantLinks(tenantId)).appUrl;
   const { newest, state } = await newsSince(db, journalKey, undefined);
   const { recipients } = await recipientsOf(db, journalKey, tenantId);
+  const { chosen, leftOut } = chosenRecipients(recipients, personKeys);
   const trip = noticeTripValues(publishedFootprintsOf(state, journalKey));
   const day = getTodayStr(DateFormat.StoreDate);
   const frame = await journalMailFrame(tenantId, journalKey, renderEmail, frameOf.bannerUrl, frameOf.layout);
   let email = 0;
-  for (const r of recipients) {
+  for (const r of chosen) {
     const link = `${appUrl}/g/${journalKey}/${r.link.linkCode}`;
     const message = guestMessage(noticeFor(notice, { firstName: r.firstName, lastName: r.lastName, ...trip }), link, `${link}?mute=1`);
     try {
@@ -141,7 +151,7 @@ export async function sendNotice(
       logger.warn(`journal notice: one guest of ${journalKey} not reached`, { error: String((error as Error)?.message ?? error) });
     }
   }
-  await privateRef(db, journalKey, JournalNotifyDoc).set({ lastNotifiedAt: newest ?? Timestamp.now() }, { merge: true });
+  if (!leftOut) await privateRef(db, journalKey, JournalNotifyDoc).set({ lastNotifiedAt: newest ?? Timestamp.now() }, { merge: true });
   logger.info(`journal notice: ${journalKey}: ${email} email(s)`);
   return { email, signal: 0 };
 }

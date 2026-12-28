@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { JournalChange } from '@okr/shared-models';
 
-import { checkNotice, chooseChannel, digestRecipients, guestComments, guestMessage, NOTICE_TEXT_MAX, proposedNotice, viewDate } from './notify.logic';
+import { checkNotice, checkNoticeGuests, chooseChannel, chosenRecipients, digestRecipients, guestComments, guestMessage, NOTICE_TEXT_MAX, proposedNotice, viewDate } from './notify.logic';
 
 const NOW = '2027-01-15T12:00:00Z';
 
@@ -38,6 +38,22 @@ describe('journal notify logic', () => {
     expect(m.html).toContain('Erste Zeile<br>zweite &lt;b&gt;Zeile&lt;/b&gt;');
     expect(m.html).toContain('href="https://app/g/j1/c?mute=1"');
     expect(viewDate('bad')).toBe('');
+  });
+
+  it('a choice of guests: none sent = everybody, an empty or malformed one is refused', () => {
+    expect(checkNoticeGuests(undefined)).toBeUndefined();
+    expect(checkNoticeGuests(['p1', 'p2'])).toEqual(['p1', 'p2']);
+    expect(checkNoticeGuests([])).toBeNull();
+    expect(checkNoticeGuests(['p1', 2])).toBeNull();
+    expect(checkNoticeGuests('p1')).toBeNull();
+  });
+
+  it('a notice goes to the chosen guests only and tells whether somebody was left out', () => {
+    const guest = (personKey: string, channel: 'email' | 'none' = 'email') => ({ link: { personKey }, channel });
+    const [a, b, silent] = [guest('a'), guest('b'), guest('c', 'none')];
+    expect(chosenRecipients([a, b, silent], undefined)).toEqual({ chosen: [a, b, silent], leftOut: false });
+    expect(chosenRecipients([a, b, silent], ['b', 'stranger'])).toEqual({ chosen: [b], leftOut: true });
+    expect(chosenRecipients([a, b, silent], ['a', 'b'])).toEqual({ chosen: [a, b], leftOut: false });
   });
 
   it('a notice must not be empty or too long', () => {

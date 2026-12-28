@@ -5,9 +5,11 @@ import { IonButton, IonCard, IonCardContent, IonContent, IonItem, IonLabel, IonL
 import { I18nService } from '@okr/shared-i18n';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
-import { JOURNAL_I18N_KEYS, JournalI18n, NoticeFormModel, NoticeToSend } from '@okr/travel-journal-util';
+import { fill } from '@okr/shared-util-core';
+import { JOURNAL_I18N_KEYS, JournalI18n, NoticeFormModel, NoticeGuest, NoticeToSend } from '@okr/travel-journal-util';
 
 import { NoticeForm } from './notice.form';
+import { NoticeGuestsModal } from './notice-guests.modal';
 import { NoticeInfoModal } from './notice-info.modal';
 import { NoticePreviewModal } from './notice-preview.modal';
 
@@ -23,7 +25,7 @@ export interface NoticeLayoutChoice { key: string; name: string }
  * the email template — the journal's own ('') unless the author picks standard, plain or one of `layouts` — then, for
  * the journal template only, the banner (the layout's own unless the author picks a photo with `pickBanner`, which the
  * server crops from the middle), and «Vorschau zeigen», which renders the mail on the server (`renderPreview`) and shows
- * it in its own modal. The (i) in the header explains sending and the placeholders.
+ * it in its own modal. The edit button before the recipients line narrows the guests (`guests`, all chosen at first). The (i) in the header explains sending and the placeholders.
  */
 @Component({
   selector: 'okr-notice-modal',
@@ -44,6 +46,7 @@ export interface NoticeLayoutChoice { key: string; name: string }
     }
     <ion-content class="ion-no-padding">
       <okr-notice-form [formData]="formData()" (formDataChange)="formData.set($event)" [i18n]="i18n" [recipients]="recipients()"
+        [canChooseGuests]="guests().length > 0" (chooseGuests)="chooseGuests()"
         [showForm]="showForm()" (dirty)="formDirty.set($event)" (valid)="formValid.set($event)" />
       <ion-card>
         <ion-card-content>
@@ -94,7 +97,11 @@ export class NoticeModal {
 
   /** The proposal from the server. */
   public readonly notice = input.required<NoticeFormModel>();
-  public readonly recipients = input('');
+  /** How many guests get an email, and how many have switched notifications off. */
+  public readonly recipientCount = input(0);
+  public readonly mutedCount = input(0);
+  /** The guests to choose from; empty (an older server) = no choice, the notice goes to everybody. */
+  public readonly guests = input<NoticeGuest[]>([]);
   /** The tenant's further email templates, after the journal's own, standard and plain. */
   public readonly layouts = input<NoticeLayoutChoice[]>([]);
   /** Lets the author pick one of the journal's photos as the banner; none = the layout's banner only. */
@@ -107,6 +114,12 @@ export class NoticeModal {
   protected formValid = signal(false);
   protected readonly formData = linkedSignal<NoticeFormModel>(() => ({ ...this.notice() }));
   protected showForm = signal(true);
+  /** The chosen guests; undefined = everybody. */
+  protected readonly chosenGuests = signal<string[] | undefined>(undefined);
+  protected readonly recipients = computed(() => [
+    fill(this.i18n.notice_recipients(), { email: this.chosenGuests()?.length ?? this.recipientCount() }),
+    this.mutedCount() > 0 ? fill(this.i18n.notice_muted(), { muted: this.mutedCount() }) : '',
+  ].filter((x) => x).join(' '));
   protected readonly banner = signal<NoticeBannerChoice | undefined>(undefined);
   protected readonly layout = signal('');
   protected readonly layoutsOpen = signal(false);
@@ -127,7 +140,23 @@ export class NoticeModal {
   protected readonly changeConfirmationI18n = computed(() => ({ cancel: this.i18n.cancel(), save: this.i18n.notice_send() } as ChangeConfirmationI18n));
 
   private toSend(): NoticeToSend {
-    return { ...this.formData(), bannerImageKey: this.isJournalLayout() ? this.banner()?.key ?? '' : '', layout: this.layout() };
+    const personKeys = this.chosenGuests();
+    return {
+      ...this.formData(), bannerImageKey: this.isJournalLayout() ? this.banner()?.key ?? '' : '', layout: this.layout(),
+      ...(personKeys ? { personKeys } : {}),
+    };
+  }
+
+  protected async chooseGuests(): Promise<void> {
+    const guests = this.guests();
+    const modal = await this.modalController.create({
+      component: NoticeGuestsModal,
+      componentProps: { guests, selected: this.chosenGuests() ?? guests.map((g) => g.personKey) },
+    });
+    await modal.present();
+    const { data, role } = await modal.onWillDismiss<string[]>();
+    if (role !== 'confirm' || !data) return;
+    this.chosenGuests.set(data.length === guests.length ? undefined : data);
   }
 
   protected openLayouts(event: Event): void {

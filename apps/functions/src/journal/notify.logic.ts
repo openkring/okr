@@ -64,6 +64,28 @@ export function checkNotice(subject: unknown, text: unknown): { subject: string;
   return { subject: s, text: t };
 }
 
+/**
+ * The guests an author chose for a notice: undefined when the client sends no choice (every guest, as before), null when
+ * the choice is malformed or empty — a notice is refused then, never sent to everybody instead.
+ */
+export function checkNoticeGuests(personKeys: unknown): string[] | undefined | null {
+  if (personKeys === undefined || personKeys === null) return undefined;
+  if (!Array.isArray(personKeys) || personKeys.length === 0) return null;
+  return personKeys.every((k) => typeof k === 'string' && k !== '') ? personKeys as string[] : null;
+}
+
+/**
+ * The recipients a notice goes to: all of them, or those of `personKeys` only (a key that is no live, unmuted guest adds
+ * nobody). `leftOut` = a guest with email was not chosen, so somebody has not heard the news yet.
+ */
+export function chosenRecipients<T extends { link: { personKey: string }; channel: GuestChannelChoice }>(
+  recipients: T[], personKeys: string[] | undefined,
+): { chosen: T[]; leftOut: boolean } {
+  if (!personKeys) return { chosen: recipients, leftOut: false };
+  const chosen = recipients.filter((r) => personKeys.includes(r.link.personKey));
+  return { chosen, leftOut: recipients.some((r) => r.channel === 'email' && !chosen.includes(r)) };
+}
+
 /** One guest's message: the author's text, then the personal link and how to switch notifications off. */
 export function guestMessage(notice: { subject: string; text: string }, link: string, muteLink: string): { subject: string; text: string; html: string } {
   const text = [notice.text, '', `Hier liest du weiter: ${link}`, '', `Keine Nachrichten mehr zu diesem Reisetagebuch? ${muteLink}`].join('\n');

@@ -33,9 +33,12 @@ export interface NoticeFormModel { subject: string; text: string }
 /** What the notice modal dismisses with: the text and the banner photo (1.234); '' = the mail layout's own banner. */
 /**
  * What the author sends (1.234): the text, a photo of the journal as banner ('' = the layout's own) and the email
- * template it is framed in ('' = the journal's mail layout).
+ * template it is framed in ('' = the journal's mail layout). `personKeys` = the chosen guests only; absent = every guest.
  */
-export interface NoticeToSend extends NoticeFormModel { bannerImageKey: string; layout: string }
+export interface NoticeToSend extends NoticeFormModel { bannerImageKey: string; layout: string; personKeys?: string[] }
+
+/** A guest a notice can reach by email, as the author chooses them. */
+export interface NoticeGuest { personKey: string; name: string }
 
 /** The placeholders an author may write into a notice; the server fills them for each guest (1.234). */
 export const NOTICE_PLACEHOLDERS = ['firstName', 'lastName', 'date', 'location'] as const;

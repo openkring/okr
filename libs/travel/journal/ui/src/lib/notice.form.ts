@@ -1,7 +1,8 @@
 import { Component, computed, effect, input, model, output } from '@angular/core';
 import { form } from '@angular/forms/signals';
-import { IonCard, IonCardContent } from '@ionic/angular';
+import { IonButton, IonCard, IonCardContent, IonIcon } from '@ionic/angular';
 
+import { SvgIconPipe } from '@okr/shared-pipes';
 import { ErrorNote, TextareaInput, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { JournalI18n, NOTICE_SUBJECT_MAX, NOTICE_TEXT_MAX, NoticeFormModel, noticeValidations } from '@okr/travel-journal-util';
@@ -10,17 +11,27 @@ import { JournalI18n, NOTICE_SUBJECT_MAX, NOTICE_TEXT_MAX, NoticeFormModel, noti
 @Component({
   selector: 'okr-notice-form',
   standalone: true,
-  imports: [TextInput, TextareaInput, ErrorNote, IonCard, IonCardContent],
+  imports: [TextInput, TextareaInput, ErrorNote, SvgIconPipe, IonButton, IonCard, IonCardContent, IonIcon],
   styles: [`
     @media (width <= 600px) { ion-card { margin: 5px;} }
-    .recipients { margin: 12px 16px 0; font-size: 0.85rem; color: var(--ion-color-medium); }
+    .recipients ion-button { flex: none; margin: 0; }
+    .recipients { display: flex; align-items: center; gap: 4px; margin: 12px 16px 0; font-size: 0.85rem; color: var(--ion-color-medium); }
   `],
   template: `
     @if (showForm()) {
       <form novalidate>
         <ion-card>
           <ion-card-content class="ion-no-padding">
-            @if (recipients()) { <p class="recipients">{{ recipients() }}</p> }
+            @if (recipients()) { 
+              <div class="recipients">
+                @if (canChooseGuests()) {
+                  <ion-button fill="clear" size="small" [attr.aria-label]="i18n().notice_guests_choose()" (click)="chooseGuests.emit()">
+                    <ion-icon slot="icon-only" src="{{ 'edit' | svgIcon }}" />
+                  </ion-button>
+                }
+                <span>{{ recipients() }}</span>
+              </div>
+            }
             <okr-text-input [i18n]="subjectI18n()" [value]="formData().subject" (valueChange)="onFieldChange('subject', $event)"
               [maxLength]="subjectMax" [autofocus]="true" [readOnly]="false" />
             <okr-error-note [errors]="subjectErrors()" />
@@ -38,10 +49,13 @@ export class NoticeForm {
   public formData = model.required<NoticeFormModel>();
   /** Who receives it, as one line (counts per channel). */
   public readonly recipients = input('');
+  /** Shows the edit button before `recipients`. */
+  public readonly canChooseGuests = input(false);
   public readonly showForm = input(true);
 
   public readonly dirty = output<boolean>();
   public readonly valid = output<boolean>();
+  public readonly chooseGuests = output<void>();
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   protected readonly noticeForm = form(this.formData, (path) => validateVestTree(path, noticeValidations as any));
