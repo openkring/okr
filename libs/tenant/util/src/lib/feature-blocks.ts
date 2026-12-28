@@ -1233,7 +1233,7 @@ const subject: FeatureBlock = {
       { key: 'person-check-favaddress', name: 'person-check-favaddress', url: 'checkFavAddresses', action: 'call', roleNeeded: 'admin', icon: 'location', label: '@item.person-check-favaddress' },
       { key: 'person-bexio-contacts', name: 'person-bexio-contacts', url: '/person/bexio-contacts', action: 'navigate', roleNeeded: 'admin', icon: 'bank', label: '@item.person-bexio-contacts' },
     ] },
-    { key: 'c-orgs', name: 'c-orgs', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
+    { key: 'c-orgs', name: 'c-orgs', url: '', action: 'context', roleNeeded: 'memberAdmin', icon: 'help-circle', label: '', children: [
       { key: 'org-add', name: 'org-add', url: 'add', action: 'call', roleNeeded: 'contentAdmin', icon: 'add-circle', label: '@item.org-add' },
       { key: 'org-export-addresses', name: 'org-export-addresses', url: 'exportAddresses', action: 'call', roleNeeded: 'contentAdmin', icon: 'download', label: '@item.org-export-addresses' },
       { key: 'org-copy-emails', name: 'org-copy-emails', url: 'copyEmailAddresses', action: 'call', roleNeeded: 'memberAdmin', icon: 'copy', label: '@item.org-copy-emails' },
@@ -1385,8 +1385,8 @@ const relationship: FeatureBlock = {
     // Fix round 1 (review): was missing entirely. `personal-rel-all` (above) and its route
     // both shipped without this context wrapper, so a fresh tenant enabling `relationship`
     // would render PersonalRelList with an empty action sheet — no add, no export. Verified
-    // live: `menuItems/c-prel`, roleNeeded `contentAdmin`, children `prel-add`/`prel-export-raw`.
-    { key: 'c-prel', name: 'c-prel', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
+    // live: `menuItems/c-prel`, roleNeeded `memberAdmin`, children `prel-add`/`prel-export-raw`.
+    { key: 'c-prel', name: 'c-prel', url: '', action: 'context', roleNeeded: 'memberAdmin', icon: 'help-circle', label: '', children: [
       { key: 'prel-add', name: 'prel-add', url: 'add', action: 'call', roleNeeded: 'memberAdmin', icon: 'add-circle', label: '@item.prel-add' },
       { key: 'prel-export-raw', name: 'prel-export-raw', url: 'exportRaw', action: 'call', roleNeeded: 'contentAdmin', icon: 'download', label: '@item.prel-export-raw' },
     ] },
