@@ -73,6 +73,31 @@ def put_obj(path, token=None, ctype="image/png"):
     try: return urllib.request.urlopen(r).status
     except urllib.error.HTTPError as e: return e.code
 
+def put_as(path, token, uploaded_by):
+    """Upload with the custom metadata the app writes (multipart, like the SDK)."""
+    meta = {"name": path, "contentType": "image/png"}
+    if uploaded_by is not None: meta["metadata"] = {"uploadedBy": uploaded_by}
+    body = (f"--b\r\nContent-Type: application/json; charset=utf-8\r\n\r\n{json.dumps(meta)}\r\n"
+            "--b\r\nContent-Type: image/png\r\n\r\nx\r\n--b--").encode()
+    hdr = {"Content-Type": "multipart/related; boundary=b", "X-Goog-Upload-Protocol": "multipart",
+           "Authorization": f"Bearer {token}"}
+    r = urllib.request.Request(f"http://{ST}/v0/b/{BUCKET}/o?name={urllib.parse.quote(path, safe='')}",
+                               data=body, headers=hdr, method="POST")
+    try: return urllib.request.urlopen(r).status
+    except urllib.error.HTTPError as e: return e.code
+
+def patch_meta(path, token, metadata):
+    hdr = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
+    r = urllib.request.Request(f"http://{ST}/v0/b/{BUCKET}/o/{urllib.parse.quote(path, safe='')}",
+                               data=json.dumps({"metadata": metadata}).encode(), headers=hdr, method="PATCH")
+    try: return urllib.request.urlopen(r).status
+    except urllib.error.HTTPError as e: return e.code
+
+def uploaded_by(path):
+    r = urllib.request.Request(f"http://{ST}/v0/b/{BUCKET}/o/{urllib.parse.quote(path, safe='')}",
+                               headers={"Authorization": "Bearer owner"})
+    return json.load(urllib.request.urlopen(r)).get("metadata", {}).get("uploadedBy")
+
 def del_obj(path, token=None):
     enc = urllib.parse.quote(path, safe="")
     hdr = {"Authorization": f"Bearer {token}"} if token else {}
@@ -177,6 +202,32 @@ for label, expect, path, tok in delete_cases:
     c = del_obj(path, tok); ok = (c in (200, 204)) == expect
     passed += ok; failed += not ok
     print(f"{'PASS' if ok else 'FAIL'} [{c}] {label}")
+
+# `uploadedBy` decides whose consent sends the content to Google AI (1.179): it is the caller's own uid or absent, also
+# when a file is overwritten. uidA uploaded each file; uidC is another member of the same tenant.
+def owned(path):
+    assert put_as(path, A, "uidA") == 200 and uploaded_by(path) == "uidA", f"could not seed {path}"
+    return path
+for prefix in ("tenant/t1/document/", "tenant/t1/ocr/expense/e1/", "tenants/t1/esign/", "t1/person/k/documents/"):
+    uploader_cases = [
+        (False, "new file in another member's name", lambda p: put_as(p + "n1.png", C, "uidA")),
+        (True,  "new file in the own name", lambda p: put_as(p + "n2.png", C, "uidC")),
+        (True,  "new file without uploader", lambda p: put_as(p + "n3.png", C, None)),
+        (False, "overwrite keeping the first uploader", lambda p: put_as(owned(p + "o1.png"), C, "uidA")),
+        (True,  "overwrite in the own name", lambda p: put_as(owned(p + "o2.png"), C, "uidC")),
+        (True,  "overwrite without uploader", lambda p: put_as(owned(p + "o3.png"), C, None)),
+        (True,  "the uploader overwrites the own file", lambda p: put_as(owned(p + "o4.png"), A, "uidA")),
+        (True,  "the uploader changes the metadata", lambda p: patch_meta(owned(p + "m1.png"), A, {"width": "1"})),
+        (False, "another member changes the metadata, uploader kept", lambda p: patch_meta(owned(p + "m2.png"), C, {"width": "1"})),
+    ]
+    for expect, label, run in uploader_cases:
+        c = run(prefix); ok = (c == 200) == expect and c in (200, 403)
+        passed += ok; failed += not ok
+        print(f"{'PASS' if ok else 'FAIL'} [{c}] {prefix}: {label} -> {'ALLOW' if expect else 'DENY'}")
+# without an uploader left behind, nobody's consent covers the new content
+c = uploaded_by("tenant/t1/document/o3.png"); ok = c is None
+passed += ok; failed += not ok
+print(f"{'PASS' if ok else 'FAIL'} overwrite without uploader leaves none ({c})")
 
 # The project write lock: member and tenant admin writes stop, the operator (admin of exactly ['bka']) and reads go on.
 # (want while locked, label, fn); without the lock doc every write is allowed.

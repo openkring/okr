@@ -122,14 +122,14 @@ service firebase.storage {
     }
 
     // The uploader the app records in the custom metadata (`uploadedBy`, shown in «Bild Details»): when set, it must
-    // be the caller's own uid, so nobody can make a file look like someone else's upload. A value that stays as it
-    // was is fine, because a metadata update keeps the existing custom metadata. Only used on create/update, where
-    // request.resource is never null.
+    // be the caller's own uid, so nobody can make a file look like someone else's upload. That holds for an overwrite
+    // too: the functions send a file to Google AI on the consent of its `uploadedBy` (spec 1.179), so keeping the first
+    // uploader would send new content on their «yes». It also means that only the uploader can change the metadata of
+    // a file that names one; the app does not do that. Only used on create/update, where request.resource is never null.
     function uploaderOk() {
       let uploadedBy = request.resource.metadata == null ? null : request.resource.metadata.get('uploadedBy', null);
       return uploadedBy == null
-        || uploadedBy == request.auth.uid
-        || (resource != null && resource.metadata != null && resource.metadata.get('uploadedBy', null) == uploadedBy);
+        || uploadedBy == request.auth.uid;
     }
 
     // ---- tenant-scoped data (dominant prefix) ----
