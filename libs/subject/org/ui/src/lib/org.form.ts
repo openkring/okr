@@ -10,7 +10,7 @@ import { coerceBoolean, hasRole, isFieldShown, NO_HIDDEN_FIELDS } from '@okr/sha
 
 import { OrgI18n, orgValidations } from '@okr/subject-org-util';
 import { ZefixCompanyDetails } from '@okr/subject-org-data-access';
-import { BEXIO_ID_LENGTH, DESCRIPTION_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { BEXIO_ID_LENGTH, DESCRIPTION_LENGTH, LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 
 import { ZefixLookup } from './zefix-lookup';
 
@@ -47,7 +47,7 @@ import { ZefixLookup } from './zefix-lookup';
             }
             <ion-row class="ion-align-items-center">
               <ion-col [size]="isZefixLookupVisible() ? 10 : 12">
-                <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" autocomplete="organization" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" autocomplete="organization" [maxLength]="nameLength" [readOnly]="isReadOnly()" />
                 <okr-error-note [errors]="nameErrors()" />
               </ion-col>
               @if (isZefixLookupVisible()) {
@@ -108,6 +108,8 @@ export class OrgForm {
   protected readonly bexioIdLength = BEXIO_ID_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly shortNameLength = SHORT_NAME_LENGTH;
+  /** kept in step with the cap the Vest suite enforces on this field */
+  protected readonly nameLength = LONG_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly descriptionLength = DESCRIPTION_LENGTH;
   public readonly i18n = input.required<OrgI18n>();

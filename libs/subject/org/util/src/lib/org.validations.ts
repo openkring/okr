@@ -1,11 +1,11 @@
 import { enforce, omitWhen, staticSuite, test } from 'vest';
 
-import { BEXIO_ID_LENGTH, DESCRIPTION_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { BEXIO_ID_LENGTH, DESCRIPTION_LENGTH, LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { OrgModel } from '@okr/shared-models';
 import { dateValidations, isAfterDate, stringValidations } from '@okr/shared-util-core';
 
 export const orgValidations = staticSuite((model: OrgModel, tenants: string, tags: string) => {
-  stringValidations('name', model.name, SHORT_NAME_LENGTH, 3, true);
+  stringValidations('name', model.name, LONG_NAME_LENGTH, 3, true);
   stringValidations('type', model.type);
   dateValidations('dateOfFoundation', model.dateOfFoundation);
   dateValidations('dateOfLiquidation', model.dateOfLiquidation);
