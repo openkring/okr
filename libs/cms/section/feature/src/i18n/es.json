@@ -1189,6 +1189,10 @@
         "title": "Esta página no se puede mostrar aquí",
         "text": "Por motivos de seguridad, la app solo muestra páginas de sitios web autorizados. Este no es uno de ellos."
       },
+      "external": {
+        "title": "Esta página se abre fuera de la app",
+        "text": "{host} no se puede mostrar directamente en la app en iPhone y iPad. Con el botón de abajo abres la página en el navegador."
+      },
       "website": "Sitio web",
       "since": "Solicitada",
       "retry": "Reintentar",

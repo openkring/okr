@@ -1189,6 +1189,10 @@
         "title": "This page cannot be shown here",
         "text": "For security reasons, the app only shows pages from approved websites. This is not one of them."
       },
+      "external": {
+        "title": "This page opens outside the app",
+        "text": "{host} cannot be shown directly in the app on iPhone and iPad. Use the button below to open the page in your browser."
+      },
       "website": "Website",
       "since": "Requested",
       "retry": "Try again",

@@ -6,10 +6,11 @@ import { IonButton, IonCard, IonCardContent, IonSpinner } from '@ionic/angular';
 import { I18nService } from '@okr/shared-i18n';
 import { IframeSection } from '@okr/shared-models';
 import { OptionalCardHeader, Spinner } from '@okr/shared-ui';
+import { isIosApp } from '@okr/shared-util-angular';
 import { DateFormat, fill, getSafeEmbedUrl, getTodayStr } from '@okr/shared-util-core';
 import {
   IFRAME_SECTION_I18N_KEYS, IFRAME_TIMEOUT_MS, IframeEvent, iframeHeightCss, iframeHost, iframeProblemOf, IframeSectionI18n, IframeState,
-  initialIframeState, nextIframeState
+  initialIframeState, isFramableInIosApp, nextIframeState
 } from '@okr/cms-section-util';
 
 @Component({
@@ -69,7 +70,7 @@ import {
                     <dt>{{ i18n.since() }}</dt><dd>{{ startedAt() }}</dd>
                   </dl>
                   <div class="actions">
-                    @if(problem() !== 'blocked') {
+                    @if(problem() !== 'blocked' && problem() !== 'external') {
                       <ion-button (click)="start()">{{ i18n.retry() }}</ion-button>
                     }
                     @if(host()) {
@@ -112,9 +113,9 @@ export class IframeSectionComponent {
   // would be stored XSS. An invalid URL renders no iframe at all: binding a
   // plain string to [src] makes Angular throw NG0904 on every CD pass (SC7-6).
   private readonly safeUrl = computed(() => getSafeEmbedUrl(this.link()));
-  // Offline there is no iframe either: it could only show the browser's own error page.
+  // Offline there is no iframe either: it could only show the browser's own error page. Nor for a page this client cannot frame.
   protected url = computed(() => {
-    const safe = this.state() === 'offline' ? null : this.safeUrl();
+    const safe = this.state() === 'offline' || this.state() === 'external' ? null : this.safeUrl();
     return safe ? this.sanitizer.bypassSecurityTrustResourceUrl(safe) : null;
   });
 
@@ -156,7 +157,7 @@ export class IframeSectionComponent {
   protected start(): void {
     clearTimeout(this.timer);
     this.startedAt.set(getTodayStr(DateFormat.ViewDateTime));
-    this.state.set(initialIframeState(this.safeUrl() !== null, navigator.onLine));
+    this.state.set(initialIframeState(this.safeUrl() !== null, navigator.onLine, !isIosApp() || isFramableInIosApp(this.host())));
     this.attempt.update(n => n + 1);
     if (this.state() === 'loading') this.timer = setTimeout(() => this.onEvent('timeout'), IFRAME_TIMEOUT_MS);
   }

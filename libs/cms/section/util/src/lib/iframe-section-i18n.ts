@@ -13,6 +13,8 @@ export const IFRAME_SECTION_I18N_KEYS = {
   refused_text:    PFX + 'iframe.load.refused.text',
   blocked_title:   PFX + 'iframe.load.blocked.title',
   blocked_text:    PFX + 'iframe.load.blocked.text',
+  external_title:  PFX + 'iframe.load.external.title',
+  external_text:   PFX + 'iframe.load.external.text',
   website:         PFX + 'iframe.load.website',
   since:           PFX + 'iframe.load.since',
   retry:           PFX + 'iframe.load.retry',

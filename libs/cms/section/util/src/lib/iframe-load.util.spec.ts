@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { iframeHost, iframeProblemOf, initialIframeState, nextIframeState } from './iframe-load.util';
+import { iframeHost, iframeProblemOf, initialIframeState, isFramableInIosApp, nextIframeState } from './iframe-load.util';
 
 describe('initialIframeState', () => {
   it('loads an allowed page only when online', () => {
@@ -11,6 +11,12 @@ describe('initialIframeState', () => {
   it('blocks a page off the allowlist, online or not', () => {
     expect(initialIframeState(false, true)).toBe('blocked');
     expect(initialIframeState(false, false)).toBe('blocked');
+  });
+
+  it('never tries a page this client cannot frame', () => {
+    expect(initialIframeState(true, true, false)).toBe('external');
+    expect(initialIframeState(true, false, false)).toBe('external');
+    expect(initialIframeState(false, true, false)).toBe('blocked');
   });
 });
 
@@ -37,6 +43,21 @@ describe('nextIframeState', () => {
   it('reports a refusal even when load came first', () => {
     expect(nextIframeState('loaded', 'refused', true)).toBe('refused');
     expect(nextIframeState('blocked', 'refused', true)).toBe('blocked');
+  });
+
+  it('keeps external whatever happens', () => {
+    expect(nextIframeState('external', 'load', true)).toBe('external');
+    expect(nextIframeState('external', 'timeout', true)).toBe('external');
+    expect(nextIframeState('external', 'refused', true)).toBe('external');
+  });
+});
+
+describe('isFramableInIosApp', () => {
+  it('knows the hosts whose frame-ancestors leave out the iOS app', () => {
+    expect(isFramableInIosApp('www.siscontrol.ch')).toBe(false);
+    expect(isFramableInIosApp('WWW.siscontrol.ch')).toBe(false);
+    expect(isFramableInIosApp('live.andermatt-sedrun-disentis.ch')).toBe(true);
+    expect(isFramableInIosApp('')).toBe(true);
   });
 });
 

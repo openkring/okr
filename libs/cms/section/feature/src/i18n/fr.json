@@ -1189,6 +1189,10 @@
         "title": "Cette page ne peut pas être affichée ici",
         "text": "Pour des raisons de sécurité, l'app n'affiche que les pages de sites autorisés. Celui-ci n'en fait pas partie."
       },
+      "external": {
+        "title": "Cette page s'ouvre en dehors de l'app",
+        "text": "{host} ne peut pas s'afficher directement dans l'app sur iPhone et iPad. Avec le bouton ci-dessous, tu ouvres la page dans le navigateur."
+      },
       "website": "Site web",
       "since": "Demandée le",
       "retry": "Réessayer",

@@ -1189,6 +1189,10 @@
         "title": "Diese Seite kann hier nicht angezeigt werden",
         "text": "Aus Sicherheitsgründen zeigt die App nur Seiten von freigegebenen Websites an. Diese gehört nicht dazu."
       },
+      "external": {
+        "title": "Diese Seite öffnet sich ausserhalb der App",
+        "text": "{host} lässt sich in der App auf iPhone und iPad nicht direkt anzeigen. Mit dem Knopf unten öffnest du die Seite im Browser."
+      },
       "website": "Website",
       "since": "Aufgerufen",
       "retry": "Erneut versuchen",

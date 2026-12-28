@@ -5,17 +5,32 @@
  * - `timeout`: the website has not answered in time (it may still do so later)
  * - `refused`: the security rules (CSP) this client runs with do not allow the website, e.g. an outdated app version
  * - `blocked`: the website is not on the embed allowlist, so it is never requested
+ * - `external`: the website cannot be framed by the native iOS app (`isFramableInIosApp`), only opened on its own
  */
-export type IframeProblem = 'offline' | 'timeout' | 'refused' | 'blocked';
+export type IframeProblem = 'offline' | 'timeout' | 'refused' | 'blocked' | 'external';
 export type IframeState = 'loading' | 'loaded' | IframeProblem;
 export type IframeEvent = 'load' | 'timeout' | 'refused';
 
 /** how long an embedded page may take before the reader is told that it does not answer */
 export const IFRAME_TIMEOUT_MS = 10_000;
 
-/** The state an embedded page starts in, on opening and on every retry. */
-export function initialIframeState(allowed: boolean, online: boolean): IframeState {
+/**
+ * Allowed hosts that send `frame-ancestors *`. That covers every https page, but not the native iOS app: its pages live at
+ * `capacitor://localhost`, and WebKit's `*` matches only http(s), ws(s) and the framed site's own scheme. The refused frame
+ * stays white and still fires `load`, so it cannot be detected and is not tried. Android (`https://localhost`) and the web
+ * are not affected.
+ */
+const HOSTS_NOT_FRAMABLE_IN_IOS_APP: readonly string[] = ['www.siscontrol.ch'];
+
+/** whether the native iOS app can show a page of this host in a frame */
+export function isFramableInIosApp(host: string): boolean {
+  return !HOSTS_NOT_FRAMABLE_IN_IOS_APP.includes(host.toLowerCase());
+}
+
+/** The state an embedded page starts in, on opening and on every retry. `framable`: this client can show the website in a frame. */
+export function initialIframeState(allowed: boolean, online: boolean, framable = true): IframeState {
   if (!allowed) return 'blocked';
+  if (!framable) return 'external';
   return online ? 'loading' : 'offline';
 }
 
@@ -25,7 +40,7 @@ export function initialIframeState(allowed: boolean, online: boolean): IframeSta
  */
 export function nextIframeState(state: IframeState, event: IframeEvent, online: boolean): IframeState {
   switch (event) {
-    case 'refused': return state === 'blocked' ? state : 'refused';
+    case 'refused': return state === 'blocked' || state === 'external' ? state : 'refused';
     case 'load':    return state === 'loading' || state === 'timeout' ? 'loaded' : state;
     case 'timeout':
       if (state !== 'loading') return state;
