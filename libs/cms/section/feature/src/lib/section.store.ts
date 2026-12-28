@@ -536,7 +536,7 @@ export const _SectionStore = signalStore(
       },
 
       /**
-       * «Versenden» of a news article: first the recipients are picked (persons, with group filter and select-all), then the usual Versand
+       * «Versenden» of a news article: first the recipients are picked (persons with group filter, and orgs), then the usual Versand
        * (spec 1.145) opens with them, its subject the article's title and its mail the article's blocks, as «Artikel einfügen» would put them
        * in (spec 1.176 §8.3). Nothing happens if the picker is closed or nobody is checked.
        */
@@ -546,17 +546,16 @@ export const _SectionStore = signalStore(
         if (!currentUser) return;
         const picker = await store.modalController.create({
           component: await loadPersonSelectModal(),
-          componentProps: { selectedTag: '', currentUser, multiple: true },
+          componentProps: { selectedTag: '', currentUser, multiple: true, withOrgs: true },
           cssClass: 'modal-fixed-height',
         });
         await picker.present();
         const { data, role } = await picker.onWillDismiss<PersonSelectResult>();
-        if (role !== 'confirm' || data?.kind !== 'multi' || data.persons.length === 0) return;
+        if (role !== 'confirm' || data?.kind !== 'multi' || data.persons.length + (data.orgs?.length ?? 0) === 0) return;
 
         // the Versand lib is loaded only when a Versand starts: it carries the composer and its editor
-        const { openBulkEmailFlow, toVersandRecipients } = await import('@okr/content-pdf-template-feature');
-        await store.appStore.loadDirectory(data.persons.map(p => `person.${p.okey}`));
-        const recipients = toVersandRecipients(data.persons, (p) => store.appStore.getDirectoryEntry(`person.${p.okey}`)?.favEmail);
+        const { loadVersandRecipients, openBulkEmailFlow } = await import('@okr/content-pdf-template-feature');
+        const recipients = await loadVersandRecipients(store.appStore, data);
         // a mail is a snapshot: avatar:/icon: references become the picture they show now (spec 1.200)
         // (an avatar not cached yet is read first, so the mail does not get the default icon)
         const blocks = await resolveMailImageRefsAwaited(

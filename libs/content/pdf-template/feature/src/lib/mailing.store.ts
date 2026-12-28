@@ -224,7 +224,7 @@ export const MailingStore = signalStore(
     },
 
     /**
-     * «Neuen Versand erstellen» of the overview: the recipients are picked first (persons, with group filter and select-all, as
+     * «Neuen Versand erstellen» of the overview: the recipients are picked first (persons with group filter, and orgs, as
      * «Versenden» of a news article does), then the usual Versand opens with them. Nothing happens if the picker is closed or
      * nobody is checked. The composer and its editor are loaded only now, never with the list.
      */
@@ -233,15 +233,14 @@ export const MailingStore = signalStore(
       if (!currentUser) return;
       const picker = await store.modalController.create({
         component: PersonSelectModal,
-        componentProps: { selectedTag: '', currentUser, multiple: true },
+        componentProps: { selectedTag: '', currentUser, multiple: true, withOrgs: true },
         cssClass: 'modal-fixed-height',
       });
       await picker.present();
       const { data, role } = await picker.onWillDismiss<PersonSelectResult>();
-      if (role !== 'confirm' || data?.kind !== 'multi' || data.persons.length === 0) return;
-      const { openBulkEmailFlow, toVersandRecipients } = await import('./bulk-email');
-      await store.appStore.loadDirectory(data.persons.map(p => `person.${p.okey}`));
-      const recipients = toVersandRecipients(data.persons, (p) => store.appStore.getDirectoryEntry(`person.${p.okey}`)?.favEmail);
+      if (role !== 'confirm' || data?.kind !== 'multi' || data.persons.length + (data.orgs?.length ?? 0) === 0) return;
+      const { loadVersandRecipients, openBulkEmailFlow } = await import('./bulk-email');
+      const recipients = await loadVersandRecipients(store.appStore, data);
       await openBulkEmailFlow({
         modalController: store.modalController,
         firestoreService: store.firestoreService,

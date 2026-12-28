@@ -28,6 +28,9 @@
     "group_empty": "Ce groupe n'a pas de membres actifs.",
     "clear": "Annuler la sélection"
   },
+  "recipient": {
+    "select": "Choisir les destinataires"
+  },
   "resource": {
     "select": "Choisir la ressource",
     "empty": "Aucune ressource trouvée.",

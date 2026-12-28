@@ -2,24 +2,28 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
 import {
   IonAvatar, IonCheckbox, IonContent, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonItem, IonItemDivider,
-  IonLabel, IonList, IonSelect, IonSelectOption, ModalController
+  IonLabel, IonList, IonSegment, IonSegmentButton, IonSelect, IonSelectOption, ModalController
 } from '@ionic/angular';
 
-import { PersonModel, PersonModelName, UserModel } from '@okr/shared-models';
+import { OrgModel, OrgModelName, PersonModel, PersonModelName, UserModel } from '@okr/shared-models';
 import { FullNamePipe, SvgIconPipe } from '@okr/shared-pipes';
 import { ChangeConfirmation, ChangeConfirmationI18n, EmptyList, Header, Spinner, ImgDirective } from '@okr/shared-ui';
 
 import { AvatarPipe } from '@okr/avatar-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
-import { PersonCustomAs } from '@okr/shared-util-core';
+import { orgRecipientKey, PersonCustomAs } from '@okr/shared-util-core';
 
+import { OrgSelectStore } from './org-select.store';
 import { PersonSelectStore } from './person-select.store';
 
 export type PersonSelectResult =
   | { kind: 'predefined'; person: PersonModel }
   | { kind: 'custom'; label: string }
-  /** Only with `multiple`: the checked persons, in the order the picker lists them. */
-  | { kind: 'multi'; persons: PersonModel[] };
+  /** Only with `multiple`: the checked persons (and, with `withOrgs`, orgs), in the order the picker lists them. */
+  | { kind: 'multi'; persons: PersonModel[]; orgs?: OrgModel[] };
+
+/** What the list shows; the choice is only offered with `multiple` and `withOrgs`. */
+type PersonSelectSegment = 'person' | 'org';
 
 /** Rows added to the DOM per infinite-scroll step. */
 const PAGE_SIZE = 50;
@@ -32,14 +36,17 @@ const PAGE_SIZE = 50;
     FullNamePipe, AvatarPipe, EmptyList, SvgIconPipe,
     IonContent, IonItem, IonItemDivider, IonLabel, IonAvatar, IonList, IonIcon,
     IonSelect, IonSelectOption, IonCheckbox, ChangeConfirmation,
-    IonInfiniteScroll, IonInfiniteScrollContent,
+    IonInfiniteScroll, IonInfiniteScrollContent, IonSegment, IonSegmentButton,
   ],
-  providers: [PersonSelectStore],
+  providers: [PersonSelectStore, OrgSelectStore],
   styles: [`
     .item { padding: 0px; min-height: 40px; }
     ion-avatar { margin-top: 0px; margin-bottom: 0px; }
     ion-list { padding: 0px; }
     ion-checkbox.row-check { margin-inline-end: 12px; }
+    ion-segment { margin: 8px 0; }
+    /* the modal sets --border-* (modals.scss); ion-segment-button reads the same variables */
+    ion-segment-button { --border-width: 0; --border-style: none; min-width: 0; }
   `],
   template: `
     <okr-header
@@ -47,14 +54,20 @@ const PAGE_SIZE = 50;
       (searchTermChange)="onSearchTermChange($event)"
       [isSearchable]="true"
       [lettersOnly]="lettersOnly()"
-      [i18n]="{ title: multiple() ? store.i18n.person_select_multi() : store.i18n.person_select() }"
+      [i18n]="{ title: headerTitle() }"
       [isModal]="true"
     />
     @if(multiple() && checkedCount() > 0) {
-      <!-- multi-select: the standard confirmation bar takes the checked persons; cancel clears the checks -->
+      <!-- multi-select: the standard confirmation bar takes the checked rows (of both segments); cancel clears the checks -->
       <okr-change-confirmation [i18n]="confirmationI18n()" (saveClicked)="confirmMulti()" (cancelClicked)="clearChecks()" />
     }
     <ion-content>
+      @if(hasOrgSegment()) {
+        <ion-segment [value]="segment()" (ionChange)="segment.set($any($event).detail.value)">
+          <ion-segment-button value="person"><ion-label>{{ store.i18n.segment_person() }}</ion-label></ion-segment-button>
+          <ion-segment-button value="org"><ion-label>{{ store.i18n.segment_org() }}</ion-label></ion-segment-button>
+        </ion-segment>
+      }
       @if(multiple()) {
         <ion-list lines="full">
           <ion-item class="item">
@@ -62,12 +75,12 @@ const PAGE_SIZE = 50;
             <ion-checkbox class="all-check" labelPlacement="end" justify="start"
               [checked]="isAllSelected()"
               [indeterminate]="isIndeterminate()"
-              [disabled]="visiblePersons().length === 0"
+              [disabled]="visibleKeys().length === 0"
               (ionChange)="toggleAll($any($event).detail.checked)">{{ store.i18n.person_select_all() }}</ion-checkbox>
           </ion-item>
         </ion-list>
       }
-      @if(isGroupSelectVisible()) {
+      @if(isGroupSelectVisible() && segment() === 'person') {
         <ion-list lines="full">
           <ion-item class="item">
             <ion-select [label]="store.i18n.person_group()" interface="popover"
@@ -83,6 +96,28 @@ const PAGE_SIZE = 50;
       }
       @if(isLoading()) {
         <okr-spinner />
+      } @else if(segment() === 'org') {
+        @if(filteredOrgs().length === 0) {
+          <okr-empty-list [message]="store.i18n.org_empty()" />
+        } @else {
+          <ion-list lines="none">
+            @for(org of renderedOrgs(); track org.okey) {
+              <ion-item class="item">
+                <ion-checkbox slot="start" class="row-check"
+                  [attr.aria-label]="org.name"
+                  [checked]="checkedKeys().has(orgKey(org))"
+                  (ionChange)="toggle(orgKey(org), $any($event).detail.checked)" />
+                <ion-avatar slot="start">
+                  <img okrImg src="{{ orgKey(org) | avatar:orgDefaultIcon }}" alt="Avatar Logo" />
+                </ion-avatar>
+                <ion-label>{{ org.name }}</ion-label>
+              </ion-item>
+            }
+          </ion-list>
+          <ion-infinite-scroll [disabled]="renderLimit() >= filteredOrgs().length" (ionInfinite)="onInfinite($event)">
+            <ion-infinite-scroll-content />
+          </ion-infinite-scroll>
+        }
       } @else {
         @if(store.showCustomEntry()) {
           <ion-list lines="none">
@@ -145,6 +180,7 @@ const PAGE_SIZE = 50;
 })
 export class PersonSelectModal {
   protected readonly store = inject(PersonSelectStore);
+  private readonly orgStore = inject(OrgSelectStore);
   private readonly modalController = inject(ModalController);
 
   // inputs
@@ -161,6 +197,8 @@ export class PersonSelectModal {
   public groupKey = input<string>('');
   /** Multi-select with checkboxes, select-all and a confirm button; dismisses { kind: 'multi' }. */
   public multiple = input<boolean>(false);
+  /** With `multiple`: a second segment lists the orgs; persons and orgs can be checked together. */
+  public withOrgs = input<boolean>(false);
   /** the search accepts letters and spaces only (PersonSelectOptions.lettersOnly) */
   public lettersOnly = input<boolean>(false);
   /**
@@ -173,6 +211,13 @@ export class PersonSelectModal {
   /** List the travel-journal guests created by email (PersonSelectOptions.includeJournalGuests). */
   public includeJournalGuests = input<boolean>(false);
 
+  protected readonly hasOrgSegment = computed(() => this.multiple() && this.withOrgs());
+  protected readonly segment = signal<PersonSelectSegment>('person');
+  protected readonly headerTitle = computed(() => {
+    if (this.hasOrgSegment()) return this.store.i18n.recipient_select();
+    return this.multiple() ? this.store.i18n.person_select_multi() : this.store.i18n.person_select();
+  });
+
   protected searchTerm = linkedSignal(() => this.store.searchTerm());
   protected memberSection = computed(() => this.store.memberSection() ?? []);
   protected otherSection = computed(() => this.store.otherSection() ?? []);
@@ -183,12 +228,14 @@ export class PersonSelectModal {
    * rendered; the infinite scroll adds a page at a time. Reset whenever the matches change.
    */
   protected renderLimit = linkedSignal({
-    source: () => [this.store.searchTerm(), this.store.selectedTag(), this.store.groupKey()],
+    source: () => [this.store.searchTerm(), this.store.selectedTag(), this.store.groupKey(), this.segment()],
     computation: () => PAGE_SIZE,
   });
   protected renderedMemberSection = computed(() => this.memberSection().slice(0, this.renderLimit()));
   protected renderedOtherSection = computed(() =>
     this.otherSection().slice(0, Math.max(0, this.renderLimit() - this.memberSection().length)));
+  protected readonly filteredOrgs = computed(() => this.orgStore.filteredOrgs() ?? []);
+  protected readonly renderedOrgs = computed(() => this.filteredOrgs().slice(0, this.renderLimit()));
   protected isLoading = computed(() => this.store.isLoading());
 
   protected groups = computed(() => this.store.appStore.allGroups() ?? []);
@@ -196,31 +243,37 @@ export class PersonSelectModal {
   /** A group is chosen, but it has no active member (before search/tag narrowing). */
   protected isGroupEmpty = computed(() => this.store.groupKey().length > 0 && this.store.scopedPersons().length === 0);
 
-  // multi-select: the checks survive a change of search term or group, so several groups can be combined
+  // multi-select: the checks survive a change of search term, group or segment, so several groups (and orgs) can be
+  // combined. A person is held by its okey, an org by `org.<okey>`.
   protected checkedKeys = signal<Set<string>>(new Set());
   protected checkedCount = computed(() => this.checkedKeys().size);
   protected readonly confirmationI18n = computed(() => ({
     save: `${this.store.i18n.person_confirm()} (${this.checkedCount()})`,
     cancel: this.store.i18n.person_clear(),
   } as ChangeConfirmationI18n));
-  protected visiblePersons = computed(() => [...this.memberSection(), ...this.otherSection()]);
+  /** The keys «Alle auswählen» acts on: the shown segment as currently filtered. */
+  protected visibleKeys = computed(() => this.segment() === 'org'
+    ? this.filteredOrgs().map(org => this.orgKey(org))
+    : [...this.memberSection(), ...this.otherSection()].map(person => person.okey));
   protected isAllSelected = computed(() => {
-    const visible = this.visiblePersons();
+    const visible = this.visibleKeys();
     const keys = this.checkedKeys();
-    return visible.length > 0 && visible.every(p => keys.has(p.okey));
+    return visible.length > 0 && visible.every(key => keys.has(key));
   });
   protected isIndeterminate = computed(() => {
-    const visible = this.visiblePersons();
+    const visible = this.visibleKeys();
     const keys = this.checkedKeys();
-    const checked = visible.filter(p => keys.has(p.okey)).length;
+    const checked = visible.filter(key => keys.has(key)).length;
     return checked > 0 && checked < visible.length;
   });
 
   protected defaultIcon = this.store.appStore.getCategoryIcon('model_type', PersonModelName);
+  protected orgDefaultIcon = this.store.appStore.getCategoryIcon('model_type', OrgModelName);
 
   constructor() {
     effect(() => {
       this.store.setSelectedTag(this.selectedTag());
+      this.orgStore.setSelectedTag(this.selectedTag());
     });
     effect(() => {
       this.store.setCurrentUser(this.currentUser());
@@ -253,6 +306,7 @@ export class PersonSelectModal {
 
   protected onSearchTermChange(searchTerm: string): void {
     this.store.setSearchTerm(searchTerm);
+    this.orgStore.setSearchTerm(searchTerm);
   }
 
   protected async onInfinite(event: Event): Promise<void> {
@@ -264,10 +318,14 @@ export class PersonSelectModal {
     this.store.setGroupKey(groupKey ?? '');
   }
 
-  protected toggle(okey: string, checked: boolean): void {
+  protected orgKey(org: OrgModel): string {
+    return orgRecipientKey(org.okey);
+  }
+
+  protected toggle(key: string, checked: boolean): void {
     this.checkedKeys.update(keys => {
       const updated = new Set(keys);
-      if (checked) updated.add(okey); else updated.delete(okey);
+      if (checked) updated.add(key); else updated.delete(key);
       return updated;
     });
   }
@@ -277,8 +335,8 @@ export class PersonSelectModal {
     if (checked === this.isAllSelected()) return;
     this.checkedKeys.update(keys => {
       const updated = new Set(keys);
-      for (const person of this.visiblePersons()) {
-        if (checked) updated.add(person.okey); else updated.delete(person.okey);
+      for (const key of this.visibleKeys()) {
+        if (checked) updated.add(key); else updated.delete(key);
       }
       return updated;
     });
@@ -292,7 +350,8 @@ export class PersonSelectModal {
     const keys = this.checkedKeys();
     // every eligible person, not just the visible ones: a check made under another group or search counts too
     const persons = this.store.persons().filter(p => keys.has(p.okey));
-    return dismissOverlay(this.modalController, { kind: 'multi', persons } satisfies PersonSelectResult, 'confirm');
+    const orgs = this.hasOrgSegment() ? { orgs: (this.orgStore.orgs() ?? []).filter(org => keys.has(this.orgKey(org))) } : {};
+    return dismissOverlay(this.modalController, { kind: 'multi', persons, ...orgs } satisfies PersonSelectResult, 'confirm');
   }
 
   public select(person: PersonModel): Promise<boolean> {

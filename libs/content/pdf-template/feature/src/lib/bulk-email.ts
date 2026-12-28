@@ -49,6 +49,22 @@ export function toOrgVersandRecipients(orgs: OrgModel[], getEmail: (org: OrgMode
 }
 
 /**
+ * The persons and orgs checked in the recipient picker (`PersonSelectModal` with `withOrgs`) as Versand recipients:
+ * the persons first, then the orgs. Each is reached at its favourite email address, as the directory has it.
+ */
+export async function loadVersandRecipients(
+  appStore: Pick<InstanceType<typeof AppStore>, 'loadDirectory' | 'getDirectoryEntry'>,
+  picked: { persons: PersonModel[]; orgs?: OrgModel[] },
+): Promise<VersandRecipient[]> {
+  const orgs = picked.orgs ?? [];
+  await appStore.loadDirectory([...picked.persons.map((p) => `person.${p.okey}`), ...orgs.map((o) => orgRecipientKey(o.okey))]);
+  return [
+    ...toVersandRecipients(picked.persons, (p) => appStore.getDirectoryEntry(`person.${p.okey}`)?.favEmail),
+    ...toOrgVersandRecipients(orgs, (o) => appStore.getDirectoryEntry(orgRecipientKey(o.okey))?.favEmail),
+  ];
+}
+
+/**
  * The Versand flow shared by the person, membership and meeting lists (spec 1.145): one modal,
  * «Versand vorbereiten», with the segments Editor, Vorschau, Zustellung and Verteiler.
  *

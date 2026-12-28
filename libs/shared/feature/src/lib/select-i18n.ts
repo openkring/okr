@@ -28,6 +28,8 @@ export const SHARED_FEATURE_I18N_KEYS = {
   person_clear: PFX + 'person.clear',
   person_label: '@select.label',
 
+  recipient_select: PFX + 'recipient.select',
+
   resource_select: PFX + 'resource.select',
   resource_empty:  PFX + 'resource.empty',
   resource_custom_use: PFX + 'resource.custom_use',
