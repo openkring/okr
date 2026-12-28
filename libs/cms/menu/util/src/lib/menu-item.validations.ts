@@ -6,7 +6,7 @@ import { enforce, omitWhen, staticSuite, test } from 'vest';
 // strings live. An '@'-prefixed message is instead looked up as a TOP-LEVEL bundle key
 // and silently misses — that is what rendered these four as empty error notes.
 
-import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, MAX_MENU_BAR_ITEMS, MAX_STATIC_BULLET_SIZE, MAX_STATIC_MENU_ITEMS, MAX_STATIC_SUB_ITEMS, MAX_SUBMENU_OFFSET, MIN_STATIC_BULLET_SIZE, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, MAX_MENU_BAR_ITEMS, MAX_STATIC_BULLET_SIZE, MAX_STATIC_MENU_ITEMS, MAX_STATIC_SUB_ITEMS, MAX_SUBMENU_OFFSET, MIN_STATIC_BULLET_SIZE, NAME_LENGTH } from '@okr/shared-constants';
 import { MenuItemModel } from '@okr/shared-models';
 import { booleanValidations, isArrayOfBaseProperties, isArrayOfStrings, numberValidations, stringValidations, urlValidations } from '@okr/shared-util-core';
 
@@ -37,7 +37,8 @@ export const menuItemValidations = staticSuite((
 
   //tagValidations(_tags, 'tags', model.tags);
   stringValidations('description', model.description, DESCRIPTION_LENGTH);
-  stringValidations('label', model.label, SHORT_NAME_LENGTH);
+  // NAME_LENGTH, not SHORT_NAME_LENGTH: a label is often an i18n key, and live keys are up to 49 characters long
+  stringValidations('label', model.label, NAME_LENGTH);
   stringValidations('icon', model.icon);
   // free-text search words, absent on every legacy row — only checked once set
   omitWhen(model.nickName === undefined, () => {

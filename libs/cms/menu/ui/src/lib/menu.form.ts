@@ -2,7 +2,7 @@ import { Component, computed, effect, input, model, output } from '@angular/core
 import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent, IonCol, IonGrid, IonItem, IonLabel, IonRow } from '@ionic/angular';
 
-import { DEFAULT_MENU_ACTION, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_ROLE, DEFAULT_TAGS, DEFAULT_URL, DESCRIPTION_LENGTH, LONG_NAME_LENGTH, MAX_STATIC_BULLET_SIZE, MAX_SUBMENU_OFFSET, MIN_STATIC_BULLET_SIZE, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DEFAULT_MENU_ACTION, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_ROLE, DEFAULT_TAGS, DEFAULT_URL, DESCRIPTION_LENGTH, LONG_NAME_LENGTH, MAX_STATIC_BULLET_SIZE, MAX_SUBMENU_OFFSET, MIN_STATIC_BULLET_SIZE, NAME_LENGTH } from '@okr/shared-constants';
 import { BaseProperty, CategoryListModel, MenuItemModel, RoleName, StaticMenuConfig, UserModel } from '@okr/shared-models';
 import { CategorySelect, Chips, ErrorNote, Color, TextareaInput, TextareaInputI18n, NumberInput, NumberInputI18n, StringList, StringSelect, StringSelectI18n, TextInput, TextInputI18n, UrlInput, UrlInputI18n, IconInput } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
@@ -58,7 +58,7 @@ import { RichTextInput } from '@okr/shared-ui-editor';
                 </ion-col>
 
                 <ion-col size="12" size-md="6">
-                  <okr-text-input [i18n]="labelI18n()" [value]="label()" (valueChange)="onFieldChange('label', $event)" [showHelper]=true [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                  <okr-text-input [i18n]="labelI18n()" [value]="label()" (valueChange)="onFieldChange('label', $event)" [showHelper]=true [maxLength]="labelLength" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="labelErrors()" />
                 </ion-col>
 
@@ -103,7 +103,7 @@ import { RichTextInput } from '@okr/shared-ui-editor';
             @if(menuAction() === 'sub') {
               <ion-row>
                 <ion-col size="12">
-                  <okr-text-input [i18n]="labelI18n()" [value]="label()" (valueChange)="onFieldChange('label', $event)" [showHelper]=true [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                  <okr-text-input [i18n]="labelI18n()" [value]="label()" (valueChange)="onFieldChange('label', $event)" [showHelper]=true [maxLength]="labelLength" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="labelErrors()" />
                 </ion-col>
 
@@ -228,7 +228,7 @@ export class MenuForm {
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly longNameLength = LONG_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
-  protected readonly shortNameLength = SHORT_NAME_LENGTH;
+  protected readonly labelLength = NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly descriptionLength = DESCRIPTION_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */

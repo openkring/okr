@@ -65,6 +65,16 @@ describe('menuItemValidations messages', () => {
   });
 });
 
+describe('menuItemValidations: label', () => {
+  const labelErrors = (label: string) => suite(Object.assign(new MenuItemModel('scs'), { label }), 'scs', '').getErrors('label');
+
+  it('accepts a label of 50 characters, so rows with a long i18n key can be saved', () => {
+    expect(labelErrors('@calendar/meeting/feature.operation.create.label')).toEqual([]);
+    expect(labelErrors('x'.repeat(50))).toEqual([]);
+    expect(labelErrors('x'.repeat(51))).toContain('tooLong');
+  });
+});
+
 describe('menuItemValidations: info', () => {
   const sub = { menuItems: [] };
 
