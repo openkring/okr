@@ -19,7 +19,7 @@ export function defaultOrgOf(orgs: Map<string, OrgModel>, ownerOrgId: string | u
   return orgs.get(ownerOrgId ?? '') ?? orgs.get(tenantId);
 }
 
-/** The group a tenant's new members join by default, when `app-config.ownerOrgId` names a group instead of an org (sc7). */
+/** The group a tenant's new members join by default, when `app-config.ownerOrgId` names a group instead of an org. */
 export function defaultGroupOf(
   orgs: Map<string, OrgModel>, groups: Map<string, GroupModel>, ownerOrgId: string | undefined
 ): GroupModel | undefined {
