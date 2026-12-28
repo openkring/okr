@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { DocumentModel } from '@okr/shared-models';
 
-import { documentVersions, latestVersions } from './document-versions.util';
+import { documentVersions, latestVersions, nextDocumentVersion } from './document-versions.util';
 
 const doc = (okey: string, priorVersionKey = ''): DocumentModel =>
   Object.assign(new DocumentModel('scs'), { okey, priorVersionKey });
@@ -53,5 +53,24 @@ describe('latestVersions', () => {
   it('never drops a document linked in a circle', () => {
     expect(latestVersions([doc('a', 'b'), doc('b', 'a')])).toHaveLength(1);
     expect(keys(latestVersions([doc('s', 's')]))).toEqual(['s']);
+  });
+});
+
+describe('nextDocumentVersion', () => {
+  const version = (v: string, okey = 'p', prior = ''): DocumentModel => Object.assign(doc(okey, prior), { version: v });
+
+  it('counts up the prior version', () => {
+    expect(nextDocumentVersion(version('1.0'), [], '20261228')).toBe('1.1');
+    expect(nextDocumentVersion(version('1.9'), [], '20261228')).toBe('1.10');
+  });
+
+  it('continues after the old placeholder x.y', () => {
+    const v1 = version('1.0', 'v1');
+    const v2 = version('x.y', 'v2', 'v1');
+    expect(nextDocumentVersion(v2, [v1, v2], '20261228')).toBe('1.2');
+  });
+
+  it('uses the date after a free-text version', () => {
+    expect(nextDocumentVersion(version('final'), [], '20261228')).toBe('20261228');
   });
 });

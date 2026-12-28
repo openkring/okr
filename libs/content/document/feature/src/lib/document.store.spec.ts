@@ -8,13 +8,16 @@ import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { DocumentModel } from '@okr/shared-models';
-import { AppNavigationService } from '@okr/shared-util-angular';
+import { AppNavigationService, saveFile } from '@okr/shared-util-angular';
 import { UploadService } from '@okr/avatar-data-access';
 import { DocumentService, OfflineFolderService } from '@okr/content-document-data-access';
 import { FolderService } from '@okr/content-folder-data-access';
 
 import { DocumentStore } from './document.store';
 
+vi.mock('@okr/shared-util-angular', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@okr/shared-util-angular')>()), saveFile: vi.fn(),
+}));
 vi.mock('./document-edit.modal', () => ({ DocumentEditModal: class DocumentEditModal {} }));
 
 const doc = (okey: string, over: Partial<DocumentModel> = {}): DocumentModel =>
@@ -37,7 +40,7 @@ function makeStore() {
       { provide: DocumentService, useValue: documentService },
       { provide: FolderService, useValue: { list: vi.fn(() => of([])), listByParent: vi.fn(() => of([])), read: vi.fn(() => of(undefined)) } },
       { provide: UploadService, useValue: {} },
-      { provide: OfflineFolderService, useValue: {} },
+      { provide: OfflineFolderService, useValue: { enabled: () => false } },
       // every key resolves to its own name, so the skip message shows which template was used
       { provide: I18nService, useValue: { translateAll: () => new Proxy({}, { get: (_t, key) => () => `${String(key)}:{file}` }) } },
     ],
@@ -83,5 +86,38 @@ describe('DocumentStore.linkDocuments', () => {
     ctx.store.setListId('d:all');
     await ctx.store.linkDocuments([doc('a')]);
     expect(ctx.documentService.updateFolderMembership).not.toHaveBeenCalled();
+  });
+});
+
+describe('DocumentStore.download', () => {
+  const file = doc('a', { url: 'https://x/a.pdf', fullPath: 'tenant/scs/document/a.pdf' });
+  // braces: vitest runs a returned function as cleanup, and the mock is one
+  beforeEach(() => { vi.mocked(saveFile).mockReset().mockResolvedValue(undefined); });
+
+  it('saves the file under its name and opens no tab', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    await makeStore().store.download(file, false);
+    expect(saveFile).toHaveBeenCalledWith('https://x/a.pdf', 'a.pdf');
+    expect(open).not.toHaveBeenCalled();
+    open.mockRestore();
+  });
+
+  it('tells the user when the file cannot be fetched', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.mocked(saveFile).mockRejectedValue(new Error('404'));
+    const { store, toastController } = makeStore();
+    await store.download(file, false);
+    expect(toastController.create).toHaveBeenCalled();
+    errorLog.mockRestore();
+  });
+
+  it('saves the file when a tapped document may not open a tab', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    await makeStore().store.openInTab(file);
+    expect(saveFile).toHaveBeenCalledTimes(1);
+    open.mockReturnValue({} as Window);
+    await makeStore().store.openInTab(file);
+    expect(saveFile).toHaveBeenCalledTimes(1);
+    open.mockRestore();
   });
 });

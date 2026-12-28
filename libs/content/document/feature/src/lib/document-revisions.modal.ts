@@ -46,7 +46,7 @@ export class DocumentRevisionsModal {
 
   /** Opens the file of the tapped version; the list stays open to compare. */
   protected async open(document: DocumentModel): Promise<void> {
-    await this.store.download(document, false);
+    await this.store.openInTab(document);
   }
 
   public async close(): Promise<void> {

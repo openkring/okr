@@ -1,6 +1,6 @@
 import { computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { AlertController, ModalController, ToastController } from '@ionic/angular';
+import { AlertController, isPlatform, ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
@@ -11,11 +11,11 @@ import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { CategoryListModel, DocumentCollection, DocumentModel, DocumentModelName, FolderModel } from '@okr/shared-models';
 import { chipMatches, debugItemLoaded, debugListLoaded, fileName, getFileHash, getSystemQuery, getTodayStr, nameMatches } from '@okr/shared-util-core';
-import { confirm, AppNavigationService, downloadFile, okrPrompt, showToast } from '@okr/shared-util-angular';
+import { confirm, AppNavigationService, downloadFile, okrPrompt, saveFile, showToast } from '@okr/shared-util-angular';
 import { I18nService } from '@okr/shared-i18n';
 
 import { DocumentService, OfflineFolderService } from '@okr/content-document-data-access';
-import { buildUploadedDocument, canDeleteDocumentDirectly, contentDocumentPath, DOCUMENT_I18N_KEYS, documentMatchesNamePattern, documentVersions, isLooseDocument, isRootListId, matchesAnyTag, matchesAnyType, MimeClass, mimeMatches, planDocumentLinks, planUpload, uploadSkipMessage } from '@okr/content-document-util';
+import { buildUploadedDocument, canDeleteDocumentDirectly, contentDocumentPath, DOCUMENT_I18N_KEYS, documentMatchesNamePattern, documentVersions, isLooseDocument, isRootListId, matchesAnyTag, matchesAnyType, MimeClass, mimeMatches, nextDocumentVersion, planDocumentLinks, planUpload, uploadSkipMessage } from '@okr/content-document-util';
 import { FolderService } from '@okr/content-folder-data-access';
 import { canWriteFolderDirectly, FOLDER_I18N_KEYS, FolderI18n, inheritMembersMayUpload, newFolderModel, descendantFolderKeys, rootFolders } from '@okr/content-folder-util';
 import { UploadService } from '@okr/avatar-data-access';
@@ -344,7 +344,7 @@ export const DocumentStore = signalStore(
        * 4) create the document in the database
        * 5) navigate to documents details page to edit additional metadata
        */
-      async add(priorVersionKey?: string): Promise<void> {
+      async add(prior?: DocumentModel): Promise<void> {
         const currentUser = store.currentUser();
         if (!currentUser) return;
 
@@ -355,9 +355,9 @@ export const DocumentStore = signalStore(
         document.folderKeys = folderKey ? [folderKey] : [];
         document.authorKey = currentUser.personKey;
         document.authorName = currentUser.firstName + ' ' + currentUser.lastName;
-        if (priorVersionKey) {
-          document.priorVersionKey = priorVersionKey;
-          document.version = 'x.y';
+        if (prior) {
+          document.priorVersionKey = prior.okey;
+          document.version = nextDocumentVersion(prior, store.documents(), getTodayStr());  // can be changed by the user
         } else {
           document.priorVersionKey = '';
           document.version = '1.0';  // initial version, can be changed by the user
@@ -632,7 +632,7 @@ export const DocumentStore = signalStore(
       // add a new version of the document
       async update(document: DocumentModel, readOnly = true): Promise<void> {
         if (!document || readOnly) return;
-        await this.add(document.okey);
+        await this.add(document);
         //store.documentsResource.reload();
       },
 
@@ -744,10 +744,35 @@ export const DocumentStore = signalStore(
         await this.openDocument(document);
       },
 
+      /** Show the file in a new tab. Only for a direct tap: after an ActionSheet the browser blocks the tab, use download(). */
+      async openInTab(document: DocumentModel): Promise<void> {
+        if (await this.openOffline(document)) return;
+        // null = the tab was blocked: save the file instead of doing nothing
+        if (!window.open(document.url, '_blank')) await this.saveToDevice(document);
+      },
+
       async download(document?: DocumentModel, readOnly = true): Promise<void> {
         if (!document || readOnly) return;
         if (await this.openOffline(document)) return;
-        window.open(document.url, '_blank');
+        await this.saveToDevice(document);
+      },
+
+      /**
+       * Fetch the file and save it under its own name. Never `window.open` here: after the await on an
+       * ActionSheet the user gesture has expired and Safari blocks the tab without a word.
+       * Native and iOS web go through downloadFile() (share sheet), where saving a blob is unreliable.
+       */
+      async saveToDevice(document: DocumentModel): Promise<void> {
+        const name = fileName(document.fullPath) || document.title || 'document';
+        try {
+          if (Capacitor.isNativePlatform() || isPlatform('ios')) await downloadFile(document.url, name);
+          else await saveFile(document.url, name);
+        } catch (ex) {
+          // closing the native share sheet rejects with «Share canceled»: the normal way to leave it
+          if (/cancel/i.test(ex instanceof Error ? ex.message : String(ex))) return;
+          console.error(`DocumentStore.saveToDevice: could not download ${document.okey}`, ex);
+          await showToast(store.toastController, '@shared/ui.download.openFailed');
+        }
       },
 
       /**

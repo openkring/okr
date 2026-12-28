@@ -98,7 +98,7 @@ export class DocumentsAccordion {
   }
 
   protected async add(): Promise<void> {
-    // no argument: add()'s parameter is the PRIOR VERSION key. The parent is already known to the store via
+    // no argument: add()'s parameter is the PRIOR VERSION. The parent is already known to the store via
     // setListId(`f:<parentKey>`) in the constructor, and add() files the new document under that folder.
     await this.store.add();
   }
@@ -110,7 +110,7 @@ export class DocumentsAccordion {
    */
   protected async showActions(document: DocumentModel): Promise<void> {
     if (this.readOnly()) {
-      await this.store.download(document, false);
+      await this.store.openInTab(document);
     } else {
       const actionSheetOptions = createActionSheetOptions(this.store.i18n.as_title());
       this.addActionSheetButtons(actionSheetOptions, document);

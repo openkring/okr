@@ -104,7 +104,7 @@ export interface UploadedDocumentInput {
 }
 
 /** `'1.0'` → `'1.1'`; anything that is not `<major>.<minor>` is replaced by `today`. */
-function nextVersion(prior: DocumentModel, today: string): string {
+export function nextVersion(prior: DocumentModel, today: string): string {
   const m = /^(\d+)\.(\d+)$/.exec(prior.version ?? '');
   return m ? `${m[1]}.${Number(m[2]) + 1}` : today;
 }

@@ -1,5 +1,7 @@
 import { DocumentModel } from '@okr/shared-models';
 
+import { nextVersion } from './document-upload.util';
+
 /**
  * All versions of a document found in `documents`, newest first. Works from any version of the chain:
  * climbs to the newest one, then follows `priorVersionKey` down. A deleted (= not listed) version ends
@@ -38,4 +40,12 @@ export function latestVersions(documents: DocumentModel[]): DocumentModel[] {
   // versions linked in a circle have no newest one: keep one of them, or the document would disappear
   documents.forEach((d) => { if (!covered.has(d.okey)) add(d); });
   return documents.filter((d) => latest.has(d.okey));
+}
+
+/**
+ * The version string of a new version of `prior`: `1.0` → `1.1`. Older app versions stored the placeholder
+ * `x.y`; after one of those the number is the count of versions so far (1.0, x.y → `1.2`).
+ */
+export function nextDocumentVersion(prior: DocumentModel, documents: DocumentModel[], today: string): string {
+  return prior.version === 'x.y' ? `1.${documentVersions(prior, documents).length}` : nextVersion(prior, today);
 }
