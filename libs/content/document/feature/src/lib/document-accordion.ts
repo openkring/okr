@@ -7,6 +7,8 @@ import { CountPill, EmptyList, Spinner } from '@okr/shared-ui';
 import { coerceBoolean } from '@okr/shared-util-core';
 import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
 
+import { latestVersions } from '@okr/content-document-util';
+
 import { DocumentStore } from './document.store';
 
 @Component({
@@ -83,7 +85,8 @@ export class DocumentsAccordion {
   protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));
 
   protected readonly currentUser = computed(() => this.store.currentUser());
-  protected readonly documents = computed(() => this.store.filteredDocuments() ?? []);
+  /** only the newest version of each document; the older ones are behind «Versionen anzeigen» */
+  protected readonly documents = computed(() => latestVersions(this.store.filteredDocuments() ?? []));
   protected readonly accordionTitle = computed(() => this.title() ?? this.store.i18n.documents());
 
   private imgixBaseUrl = this.store.appStore.env.services.imgixBaseUrl;
@@ -124,7 +127,9 @@ export class DocumentsAccordion {
     actionSheetOptions.buttons.push(createActionSheetButton('document.download', this.store.i18n.download(), this.imgixBaseUrl, 'download'));
     actionSheetOptions.buttons.push(createActionSheetButton('document.edit', this.store.i18n.update(), this.imgixBaseUrl, 'edit'));
     actionSheetOptions.buttons.push(createActionSheetButton('document.update', this.store.i18n.upload_new(), this.imgixBaseUrl, 'upload'));
-    actionSheetOptions.buttons.push(createActionSheetButton('document.showRevisions', this.store.i18n.revisions(), this.imgixBaseUrl, 'timeline'));
+    if (this.store.getRevisions(document).length > 1) {
+      actionSheetOptions.buttons.push(createActionSheetButton('document.showRevisions', this.store.i18n.view_revisions(), this.imgixBaseUrl, 'timeline'));
+    }
     actionSheetOptions.buttons.push(createActionSheetButton('document.delete', this.store.i18n.delete(), this.imgixBaseUrl, 'trash'));
     actionSheetOptions.buttons.push(createActionSheetButton('cancel', this.store.i18n.cancel(), this.imgixBaseUrl, 'cancel'));
   }
@@ -153,13 +158,9 @@ export class DocumentsAccordion {
         case 'document.edit':
           await this.store.edit(document, this.readOnly());
           break;
-        case 'document.showRevisions': {
-          const revisions = await this.store.getRevisions(document);
-          for (const rev of revisions) {
-            console.log(` - revision: ${rev.okey} / version: ${rev.version} / last update: ${rev.dateOfDocLastUpdate}`);
-          }
+        case 'document.showRevisions':
+          await this.store.showRevisions(document);
           break;
-        }
       }
     }
   }

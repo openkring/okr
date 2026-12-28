@@ -1075,7 +1075,9 @@ export class DocumentList {
     }
     actionSheetOptions.buttons.push(createActionSheetButton('document.download', this.store.i18n.download(), this.imgixBaseUrl, 'download'));
     actionSheetOptions.buttons.push(createActionSheetButton('document.share', this.store.i18n.share(), this.imgixBaseUrl, 'share'));
-    actionSheetOptions.buttons.push(createActionSheetButton('document.showRevisions', this.store.i18n.revisions(), this.imgixBaseUrl, 'timeline'));
+    if (this.store.getRevisions(document).length > 1) {
+      actionSheetOptions.buttons.push(createActionSheetButton('document.showRevisions', this.store.i18n.view_revisions(), this.imgixBaseUrl, 'timeline'));
+    }
     if (canDeleteDocument(document, folder, this.currentUser(), this.groupAdmin()) && !this.writeLocked()) {
       actionSheetOptions.buttons.push(createActionSheetButton('document.delete', this.store.i18n.delete(), this.imgixBaseUrl, 'trash'));
     }

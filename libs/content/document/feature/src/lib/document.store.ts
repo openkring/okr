@@ -15,7 +15,7 @@ import { confirm, AppNavigationService, downloadFile, okrPrompt, showToast } fro
 import { I18nService } from '@okr/shared-i18n';
 
 import { DocumentService, OfflineFolderService } from '@okr/content-document-data-access';
-import { buildUploadedDocument, canDeleteDocumentDirectly, contentDocumentPath, DOCUMENT_I18N_KEYS, documentMatchesNamePattern, isLooseDocument, isRootListId, matchesAnyTag, matchesAnyType, MimeClass, mimeMatches, planDocumentLinks, planUpload, uploadSkipMessage } from '@okr/content-document-util';
+import { buildUploadedDocument, canDeleteDocumentDirectly, contentDocumentPath, DOCUMENT_I18N_KEYS, documentMatchesNamePattern, documentVersions, isLooseDocument, isRootListId, matchesAnyTag, matchesAnyType, MimeClass, mimeMatches, planDocumentLinks, planUpload, uploadSkipMessage } from '@okr/content-document-util';
 import { FolderService } from '@okr/content-folder-data-access';
 import { canWriteFolderDirectly, FOLDER_I18N_KEYS, FolderI18n, inheritMembersMayUpload, newFolderModel, descendantFolderKeys, rootFolders } from '@okr/content-folder-util';
 import { UploadService } from '@okr/avatar-data-access';
@@ -636,24 +636,9 @@ export const DocumentStore = signalStore(
         //store.documentsResource.reload();
       },
 
-      /**
-       * Returns all prior versions of the given document, ordered by version descending.
-       * Follows the priorVersion field backwardd until no more.
-       * Works starting from any version in the chain.
-       * @param document 
-       */
-      async getRevisions(document?: DocumentModel): Promise<DocumentModel[]> {
-        const versions: DocumentModel[] = [];
-        let currentDoc = document;
-        while (currentDoc) {
-          versions.push(currentDoc);
-          if (currentDoc.priorVersionKey) {
-            currentDoc = await firstValueFrom(store.documentService.read(currentDoc.priorVersionKey));
-          } else {
-            currentDoc = undefined;
-          }
-        }
-        return versions;
+      /** All versions of the given document, newest first — starting from any version of the chain. */
+      getRevisions(document: DocumentModel): DocumentModel[] {
+        return documentVersions(document, store.documents());
       },
 
       async export(type: string): Promise<void> {
@@ -793,7 +778,7 @@ export const DocumentStore = signalStore(
       },
 
       async showRevisions(document: DocumentModel): Promise<void> {
-        const revisions = await this.getRevisions(document);
+        const revisions = this.getRevisions(document);
         const { DocumentRevisionsModal } = await import('./document-revisions.modal');
         const modal = await store.modalController.create({
           component: DocumentRevisionsModal,
