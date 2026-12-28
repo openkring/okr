@@ -829,7 +829,7 @@
       },
       "ownerOrgId": {
         "label": "Organizzazione",
-        "helper": "L'organizzazione dietro a questa app, per esempio come beneficiaria sulle QR-fatture. Vuoto: sulle QR-fatture vale l'organizzazione con l'identificativo dell'app."
+        "helper": "L'organizzazione dietro a questa app. Viene proposta per le nuove adesioni ed è la beneficiaria sulle QR-fatture. È possibile anche un gruppo. Vuoto: vale l'organizzazione con l'identificativo dell'app."
       },
       "ownerUserId": {
         "label": "Account responsabile",

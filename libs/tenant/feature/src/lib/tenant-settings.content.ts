@@ -180,7 +180,7 @@ export class TenantSettingsContent {
       locationName: (key) => (location?.okey === key ? location.name : ''),
       resourceName: (key) => this.appStore.getResource(key)?.name ?? '',
       startName: (url) => starts.find((target) => target.url === url)?.label ?? '',
-      orgName: (key) => this.appStore.getOrg(key)?.name ?? '',
+      orgName: (key) => this.appStore.getOrg(key)?.name ?? this.appStore.getGroup(key)?.name ?? '',
       notificationSources: this.notificationSources(),
     };
   });

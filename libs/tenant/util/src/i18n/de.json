@@ -829,7 +829,7 @@
       },
       "ownerOrgId": {
         "label": "Organisation",
-        "helper": "Die Organisation hinter dieser App, zum Beispiel als Empfängerin auf QR-Rechnungen. Leer: Auf QR-Rechnungen gilt die Organisation mit der Kennung der App."
+        "helper": "Die Organisation hinter dieser App. Neue Mitgliedschaften schlagen sie vor, und auf QR-Rechnungen ist sie die Empfängerin. Auch eine Gruppe ist möglich. Leer: Es gilt die Organisation mit der Kennung der App."
       },
       "ownerUserId": {
         "label": "Verantwortliches Konto",

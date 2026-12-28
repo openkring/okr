@@ -10,7 +10,7 @@ import { AhvFormat, formatAhv } from '@okr/shared-util-angular';
 
 // new person
 /** `genders`: the tenant's list; the new person starts with `male` if offered, else the first item. */
-export function createNewPersonFormModel(org?: OrgModel, genders?: CategoryListModel): PersonNewFormModel {
+export function createNewPersonFormModel(org?: Pick<OrgModel, 'okey' | 'name'>, genders?: CategoryListModel): PersonNewFormModel {
   const model = { ...PERSON_NEW_FORM_SHAPE };
   model.gender = defaultItemName(genders, model.gender);
   model.orgKey = org?.okey ?? DEFAULT_KEY;

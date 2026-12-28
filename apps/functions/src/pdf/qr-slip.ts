@@ -23,7 +23,12 @@ export async function resolvePayee(db: Firestore, tenantId: string, payeeOrgId?:
     orgId = (configSnap.data()?.['ownerOrgId'] as string) || tenantId;
   }
 
-  const orgSnap = await db.collection(OrgCollection).doc(orgId).get();
+  let orgSnap = await db.collection(OrgCollection).doc(orgId).get();
+  if (!orgSnap.exists && !payeeOrgId && orgId !== tenantId) {
+    // ownerOrgId may name a group, which has no bank address: the org with the tenant's id is the payee then
+    orgId = tenantId;
+    orgSnap = await db.collection(OrgCollection).doc(orgId).get();
+  }
   const orgName = (orgSnap.data()?.['name'] as string) ?? '';
 
   // D-L1: prefer this tenant's own addresses. An org shared by two tenants carries both

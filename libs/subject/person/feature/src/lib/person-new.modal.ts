@@ -53,7 +53,8 @@ export class PersonNewModal {
   protected readonly store = inject(PersonStore);
 
   // inputs
-  public org = input.required<OrgModel>();
+  /** the default org of the tenant, or its default group */
+  public org = input.required<Pick<OrgModel, 'okey' | 'name'>>();
 
   // signals
   protected formDirty = signal(false);
