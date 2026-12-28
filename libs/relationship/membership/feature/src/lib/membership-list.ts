@@ -539,6 +539,16 @@ export class MembershipList {
   }
 
   /**
+   * «filtered/total» persons of the given group, for a parent that shows the title itself (group view).
+   * Reads no input: the parent may ask before this component's required inputs are set (NG0950).
+   * @returns undefined while loading, or as long as the shared store still holds another org's members
+   */
+  public getPersonsCountLabel(groupKey: string): string | undefined {
+    if (this.store.isLoading() || this.store.orgId() !== groupKey) return undefined;
+    return `${this.store.filteredPersons().length}/${this.store.personsCount()}`;
+  }
+
+  /**
    * Check whether the current user is allowed to make changes on the data.
    * @returns true if the current user is allowed to make changes
    */

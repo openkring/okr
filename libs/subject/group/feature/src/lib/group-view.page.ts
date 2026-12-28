@@ -49,7 +49,7 @@ import { loadCalEventList } from '@okr/calendar-calevent-feature';
     <ion-header>
       <ion-toolbar color="secondary">
         <ion-buttons slot="start"><ion-menu-button /></ion-buttons>
-        <ion-title>{{ name() }}</ion-title>
+        <ion-title>{{ title() }}</ion-title>
         <ion-buttons slot="end">
           @if(access() === 'granted') {
           <!-- view toggle of the selected segment, hoisted from the segment toolbar -->
@@ -352,6 +352,12 @@ export class GroupViewPage implements ViewWillEnter {
   private readonly membershipList = viewChild(MembershipList);
   // content/chat render through the PageDispatcher; it exposes a hoist facade we delegate to.
   private readonly pageDispatcher = viewChild(PageDispatcher);
+
+  // Group name; in the members segment preceded by the member count, e.g. «12/34 Vorstand» (as in the other lists).
+  protected readonly title = computed(() => {
+    const count = this.selectedSegment() === 'members' ? this.membershipList()?.getPersonsCountLabel(this.id()) : undefined;
+    return count ? `${count} ${this.name()}` : this.name();
+  });
 
   protected readonly segmentPopupId = contextMenuId('group-segment-menu');
 
