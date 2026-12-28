@@ -3,6 +3,12 @@ import { isType } from "./type.util";
 import { addIndexElement } from "./base-model.util";
 
 /**
+ * Items the system itself writes into records, per category name. Their label is translated even in a list whose item
+ * names are the labels (`translateItems: false`): the calendar sync stores the type `external` for every tenant.
+ */
+const SYSTEM_ITEMS: Readonly<Record<string, readonly string[]>> = { calevent_type: ['external'] };
+
+/**
  * Return the label of a given category list item.
  * @param category the CategoryListModel
  * @param itemName the item name
@@ -10,7 +16,8 @@ import { addIndexElement } from "./base-model.util";
  */
 export function getItemLabel(category: CategoryListModel | undefined, itemName?: string): string {
   if (!itemName) return '';
-  if (!category?.i18n || category.i18n.length === 0 || !category.translateItems) return itemName;
+  if (!category?.i18n || category.i18n.length === 0) return itemName;
+  if (!category.translateItems && !SYSTEM_ITEMS[category.name]?.includes(itemName)) return itemName;
   // `category.i18n` already carries the leading '@' scope prefix (e.g. '@task/feature') — that is
   // the convention in every production category document and in the okr-category-select component.
   // Pass it through unchanged; do NOT prepend another '@'. Prepending doubled it to

@@ -51,6 +51,15 @@ describe('category.util', () => {
       expect(result).toBe('');
     });
 
+    // the calendar sync stores the type `external` for every tenant, also where the item names are the labels (la21staefa)
+    it('translates the system type external in an untranslated calevent_type list, and nothing else', () => {
+      const types = createCategoryModel('calevent_type', '@calendar/calevent/feature', false);
+      expect(getItemLabel(types, 'external')).toBe('@calendar/calevent/feature.calevent_type.external.label');
+      expect(getItemLabel(types, 'Verein LA21')).toBe('Verein LA21');
+      expect(getItemLabel(createCategoryModel('other', '@x', false), 'external')).toBe('external');
+      expect(getItemLabel(createCategoryModel('calevent_type', '', false), 'external')).toBe('external');
+    });
+
     it('should return itemName when i18nBase is not provided', () => {
       const category = createCategoryModel('testCategory', undefined, true);
       const itemName = 'testItem';

@@ -14,8 +14,10 @@
  * ships the new catalogue, and only for the tenant that saves. A copy of `seed-no-team-menu.mjs`; same additive rules
  * (nothing is deleted).
  *
- * Category lists with `translateItems: false` (e.g. la21staefa's, whose item NAMES are the labels) are skipped and
- * reported: an item named `external` would show the raw word there. Add a labelled item by hand if wanted.
+ * Category lists with `translateItems: false` (e.g. la21staefa's, whose item NAMES are the labels) are skipped without
+ * `--with-untranslated`. Pass it only once those tenants run a release after v7.74.0: from then on `getItemLabel`
+ * translates the item `external` there too, before it the raw word shows. The item keeps the name `external`,
+ * because the sync stores exactly that type.
  *
  * Usage:
  *   node scripts/seed-external-calendar-1240.mjs            # dry run (default)
@@ -71,6 +73,7 @@ function newItem(template) {
 }
 
 const apply = process.argv.includes('--apply');
+const withUntranslated = process.argv.includes('--with-untranslated');
 
 async function seedMenu(db, parents) {
   const menuItems = db.collection('menuItems');
@@ -141,8 +144,8 @@ async function seedCategory(lists) {
       console.log(`  ok      ${where} — already has '${TYPE_ITEM}'`);
       continue;
     }
-    if (data.translateItems !== true) {
-      console.log(`  skip    ${where} — translateItems is off, an item '${TYPE_ITEM}' would show the raw name`);
+    if (data.translateItems !== true && !(withUntranslated && data.i18n)) {
+      console.log(`  skip    ${where} — translateItems is off; pass --with-untranslated once the tenant runs a release after v7.74.0`);
       continue;
     }
     const item = newItem(items[0]);
