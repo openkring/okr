@@ -5,7 +5,7 @@ import { WhiteboardItem } from '@okr/shared-models';
 import { stringValidations } from '@okr/shared-util-core';
 
 /**
- * One canvas item as the item modal edits it: its text and — for stickers — its colour.
+ * One canvas item as the item modal edits it: its text and its colour.
  * Position, size, kind and owner are set by the canvas, not typed, so they carry no rules here.
  * The colour comes from the picker ('' = theme default), so it is checked for type only, never capped.
  */

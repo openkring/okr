@@ -19,6 +19,10 @@ export const DEFAULT_LABEL_HEIGHT = 44;
 export const DEFAULT_DRAWING_WIDTH = 320;
 export const DEFAULT_DRAWING_HEIGHT = 180;
 
+/** The smallest size an item can be resized to: still readable, and its handle can still be grabbed. */
+export const MIN_ITEM_WIDTH = 60;
+export const MIN_ITEM_HEIGHT = 32;
+
 /** The default size of a new item of this kind. */
 export function itemFootprint(kind: WhiteboardItemKind): { w: number; h: number } {
   switch (kind) {
@@ -103,6 +107,25 @@ export function clampToCanvas(template: WhiteboardTemplate, item: WhiteboardItem
   return {
     x: Math.min(Math.max(0, item.x), maxX),
     y: Math.min(Math.max(0, item.y), maxY),
+  };
+}
+
+/**
+ * The size of an item resized to (w, h) from its bottom-right corner: whole canvas units, never below
+ * the minimum and never past the canvas edge. The top-left corner stays where it is.
+ * A drawing keeps its proportions (its image fills the width), so its height follows from `w`.
+ */
+export function clampItemSize(template: WhiteboardTemplate, item: WhiteboardItem, w: number, h: number): { w: number; h: number } {
+  const maxW = template.width - item.x;
+  const maxH = template.height - item.y;
+  if (item.kind === 'drawing' && item.w > 0 && item.h > 0) {
+    const ratio = item.h / item.w;
+    const width = Math.max(MIN_ITEM_WIDTH, MIN_ITEM_HEIGHT / ratio, Math.min(w, maxW, maxH / ratio));
+    return { w: Math.round(width), h: Math.round(width * ratio) };
+  }
+  return {
+    w: Math.max(MIN_ITEM_WIDTH, Math.round(Math.min(w, maxW))),
+    h: Math.max(MIN_ITEM_HEIGHT, Math.round(Math.min(h, maxH))),
   };
 }
 

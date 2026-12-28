@@ -11,6 +11,22 @@
       "q2": "Top right",
       "q3": "Bottom left",
       "q4": "Bottom right"
+    },
+    "swot": {
+      "label": "SWOT analysis",
+      "desc": "Collect strengths, weaknesses, opportunities and threats freely on the canvas.",
+      "strengths": "Strengths",
+      "weaknesses": "Weaknesses",
+      "opportunities": "Opportunities",
+      "threats": "Threats"
+    },
+    "eisenhower": {
+      "label": "Eisenhower matrix",
+      "desc": "Arrange tasks by importance and urgency.",
+      "do": "Do immediately",
+      "schedule": "Schedule",
+      "delegate": "Delegate",
+      "delete": "Eliminate"
     }
   }
 }

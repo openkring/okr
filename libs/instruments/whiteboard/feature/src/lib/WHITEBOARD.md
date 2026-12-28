@@ -19,7 +19,7 @@ live cursors in v1 (last-write-wins per item on `pointerup`).
 
 | Field | Meaning |
 |-------|---------|
-| `templateKey` | references a **code-constant** `WhiteboardTemplate` (`@okr/instruments-whiteboard-util`); `''` = blank canvas. The shape is code; the placed items are data. |
+| `templateKey` | references a **code-constant** `WhiteboardTemplate` (`@okr/instruments-whiteboard-util`); `''` = blank canvas; also `four-quadrant`, `swot`, `eisenhower`. The shape is code; the placed items are data. |
 | `items[]` | embedded `WhiteboardItem`s. `kind` = `sticker` \| `label`; `x/y/w/h` in **unscaled canvas coordinates** (pan/zoom lives on the viewport wrapper, not the item); `color` (sticker tint / label text colour, `''` = theme default); `ownerKey` (optional `Person`). |
 | `author` | `AvatarInfo` of the creator/owner. |
 | `visibility` | extends visibility beyond author + privileged. |
@@ -34,6 +34,8 @@ Component-provided signal store. Lists boards (tenant-scoped `searchData`), stre
 live, and turns canvas intents into single-document writes:
 
 - **move** → `moveItem(key, x, y)` — one position write on `pointerup` (D4: no form state to lose).
+- **resize** → `resizeItem(key, w, h)` — one size write on `pointerup`, dragged from the corner handle of
+  any item; at least 60 × 32 and never past the canvas edge (`clampItemSize`).
 - **add** → `addItem(kind, x, y)` — appends a new item.
 - **tap** → `editItem(item)` — opens the per-item modal, which edits a **clone**; the live stream
   keeps the board fresh underneath and the merge writes to the **latest** board on save/delete.

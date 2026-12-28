@@ -11,6 +11,22 @@
       "q2": "Oben rechts",
       "q3": "Unten links",
       "q4": "Unten rechts"
+    },
+    "swot": {
+      "label": "SWOT-Analyse",
+      "desc": "Sammle Stärken, Schwächen, Chancen und Risiken frei auf der Fläche.",
+      "strengths": "Stärken",
+      "weaknesses": "Schwächen",
+      "opportunities": "Chancen",
+      "threats": "Risiken"
+    },
+    "eisenhower": {
+      "label": "Eisenhower-Matrix",
+      "desc": "Ordne Aufgaben nach Wichtigkeit und Dringlichkeit.",
+      "do": "Sofort erledigen",
+      "schedule": "Terminieren",
+      "delegate": "Delegieren",
+      "delete": "Weglassen"
     }
   }
 }

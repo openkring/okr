@@ -4,13 +4,20 @@ import { IonButton, IonIcon } from '@ionic/angular';
 import { WhiteboardItem, WhiteboardItemKind } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { DrawingUiI18n, DrawingViewer } from '@okr/instruments-vectordraw-ui';
-import { clampToCanvas, itemFootprint, WhiteboardDrawingView, WhiteboardI18n, WhiteboardTemplate, WhiteboardZone } from '@okr/instruments-whiteboard-util';
+import { clampItemSize, clampToCanvas, itemFootprint, WhiteboardDrawingView, WhiteboardI18n, WhiteboardTemplate, WhiteboardZone } from '@okr/instruments-whiteboard-util';
 
 /** A single item's new position after a drag (spec: written on pointerup, last-write-wins). */
 export interface WhiteboardItemMove {
   key: string;
   x: number;
   y: number;
+}
+
+/** A single item's new size after dragging its resize handle (written on pointerup, like a move). */
+export interface WhiteboardItemResize {
+  key: string;
+  w: number;
+  h: number;
 }
 
 /** A request to add a new item at a canvas position (the store builds the model). */
@@ -20,7 +27,7 @@ export interface WhiteboardItemAdd {
   y: number;
 }
 
-interface DragState { key: string; startClientX: number; startClientY: number; origX: number; origY: number; moved: boolean; }
+interface DragState { key: string; mode: 'move' | 'resize'; startClientX: number; startClientY: number; item: WhiteboardItem; moved: boolean; }
 interface PanState { startClientX: number; startClientY: number; origPanX: number; origPanY: number; }
 
 const MIN_ZOOM = 0.2;
@@ -37,9 +44,9 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
  * This buys native text rendering, a11y, CSS theming and `@for` rendering from a signal store for free.
  *
  * It owns only view state (pan / zoom / in-flight drag). During a drag ONLY local state changes; on
- * `pointerup` it emits one `itemMoved` — the parent writes it and the live stream feeds it back
+ * `pointerup` it emits one `itemMoved` (or `itemResized` for the corner handle) — the parent writes it and the live stream feeds it back
  * (spec: "während des Drags nur lokalen State, erst auf pointerup schreiben"). It never touches
- * Firestore or a store; it emits intents (`itemMoved` / `itemSelected` / `itemAdded`).
+ * Firestore or a store; it emits intents (`itemMoved` / `itemResized` / `itemSelected` / `itemAdded`).
  */
 @Component({
   selector: 'okr-whiteboard-canvas',
@@ -73,6 +80,10 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
     .item-actions button { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; border: 0;
       border-radius: 18px; cursor: pointer; background: var(--ion-color-primary); color: var(--ion-color-primary-contrast); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
     .item-actions ion-icon { font-size: 18px; }
+    .resize-handle { position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; cursor: nwse-resize; touch-action: none; opacity: .45; }
+    .resize-handle::after { content: ''; position: absolute; right: 4px; bottom: 4px; width: 9px; height: 9px;
+      border-right: 2px solid var(--ion-color-dark, #222); border-bottom: 2px solid var(--ion-color-dark, #222); }
+    .item:hover > .resize-handle, .item.selected > .resize-handle, .item.dragging > .resize-handle { opacity: 1; }
     .placeholder { color: var(--ion-color-medium); font-style: italic; }
     .controls { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
     .controls ion-button { --padding-start: 6px; --padding-end: 6px; margin: 0; }
@@ -144,6 +155,10 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
             } @else {
               @if (item.text) { {{ item.text }} } @else { <span class="placeholder">…</span> }
             }
+            @if (!readOnly()) {
+              <div class="resize-handle" aria-hidden="true"
+                   (pointerdown)="onResizePointerDown($event, item)" (click)="onResizeClick($event)"></div>
+            }
           </div>
         }
       </div>
@@ -152,8 +167,9 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
         <div class="empty-hint">{{ i18n().emptyCanvas() }}</div>
       }
 
+      <!-- the button bars stop the press: the surface would capture the pointer to pan and swallow their click -->
       @if (!readOnly()) {
-        <div class="add-controls">
+        <div class="add-controls" (pointerdown)="$event.stopPropagation()">
           <ion-button size="small" fill="solid" (click)="addItem('sticker')" [title]="i18n().addSticker()">
             <ion-icon slot="icon-only" src="{{ 'add' | svgIcon }}" />
           </ion-button>
@@ -166,7 +182,7 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
         </div>
       }
 
-      <div class="controls">
+      <div class="controls" (pointerdown)="$event.stopPropagation()">
         <ion-button size="small" fill="solid" color="light" (click)="zoomByStep(1.2)" [title]="i18n().zoomIn()">
           <ion-icon slot="icon-only" src="{{ 'add' | svgIcon }}" />
         </ion-button>
@@ -192,6 +208,7 @@ export class WhiteboardCanvas {
   public readonly drawingI18n = input.required<DrawingUiI18n>();
 
   public readonly itemMoved = output<WhiteboardItemMove>();
+  public readonly itemResized = output<WhiteboardItemResize>();
   public readonly itemSelected = output<WhiteboardItem>();
   public readonly itemAdded = output<WhiteboardItemAdd>();
   /** double-tap (or the edit button) on a drawing item the user may edit: the parent opens the drawing editor */
@@ -207,16 +224,17 @@ export class WhiteboardCanvas {
   private readonly panY = signal(0);
   protected readonly transform = computed(() => `translate(${this.panX()}px, ${this.panY()}px) scale(${this.zoom()})`);
 
-  // in-flight drag / pan (plain fields; only dragPos drives re-render during a drag)
+  // in-flight drag / pan (plain fields; only dragOverlay drives re-render during a drag)
   protected drag: { dragging: DragState | null } = { dragging: null };
   protected pan: { dragging: PanState | null } = { dragging: null };
-  private readonly dragPos = signal<{ key: string; x: number; y: number } | null>(null);
+  private readonly dragOverlay = signal<WhiteboardItem | null>(null);
 
-  /** Items with the in-flight drag position overlaid on the dragged item. */
+  /** Items with the in-flight position / size overlaid on the dragged item. */
   protected readonly renderItems = computed<WhiteboardItem[]>(() => {
-    const pos = this.dragPos();
-    if (!pos) return this.items();
-    return this.items().map(item => item.key === pos.key ? { ...item, x: pos.x, y: pos.y } : item);
+    const overlay = this.dragOverlay();
+    if (!overlay) return this.items();
+    return this.items().map(item => item.key === overlay.key
+      ? { ...item, x: overlay.x, y: overlay.y, w: overlay.w, h: overlay.h } : item);
   });
 
   protected zoneLabel(zone: WhiteboardZone): string {
@@ -234,10 +252,25 @@ export class WhiteboardCanvas {
   /*-------------------------- item drag --------------------------------*/
 
   protected onItemPointerDown(event: PointerEvent, item: WhiteboardItem): void {
+    this.startDrag(event, item, 'move');
+  }
+
+  protected onResizePointerDown(event: PointerEvent, item: WhiteboardItem): void {
+    this.startDrag(event, item, 'resize');
+  }
+
+  /** The click that ends a resize (or a tap on the handle) must not open the item editor. */
+  protected onResizeClick(event: MouseEvent): void {
+    event.stopPropagation();
+    this.suppressNextClick = false;
+  }
+
+  private startDrag(event: PointerEvent, item: WhiteboardItem, mode: DragState['mode']): void {
     if (this.readOnly()) return;
+    this.suppressNextClick = false; // a new press: an earlier drag whose click never came is over
     event.stopPropagation(); // don't also start a surface pan
     (event.target as HTMLElement).setPointerCapture?.(event.pointerId);
-    this.drag.dragging = { key: item.key, startClientX: event.clientX, startClientY: event.clientY, origX: item.x, origY: item.y, moved: false };
+    this.drag.dragging = { key: item.key, mode, startClientX: event.clientX, startClientY: event.clientY, item, moved: false };
   }
 
   protected onItemClick(event: MouseEvent, item: WhiteboardItem): void {
@@ -282,7 +315,11 @@ export class WhiteboardCanvas {
       const dx = (event.clientX - d.startClientX) / this.zoom();
       const dy = (event.clientY - d.startClientY) / this.zoom();
       if (!d.moved && Math.hypot(event.clientX - d.startClientX, event.clientY - d.startClientY) > DRAG_THRESHOLD) d.moved = true;
-      if (d.moved) this.dragPos.set({ key: d.key, x: d.origX + dx, y: d.origY + dy });
+      if (d.moved) {
+        this.dragOverlay.set(d.mode === 'resize'
+          ? { ...d.item, ...clampItemSize(this.template(), d.item, d.item.w + dx, d.item.h + dy) }
+          : { ...d.item, x: d.item.x + dx, y: d.item.y + dy });
+      }
       return;
     }
     const p = this.pan.dragging;
@@ -295,15 +332,17 @@ export class WhiteboardCanvas {
   protected onPointerUp(_event: PointerEvent): void {
     const d = this.drag.dragging;
     if (d) {
-      const pos = this.dragPos();
-      if (d.moved && pos) {
-        const item = this.items().find(i => i.key === d.key);
-        const clamped = item ? clampToCanvas(this.template(), { ...item, x: pos.x, y: pos.y }) : { x: pos.x, y: pos.y };
-        this.itemMoved.emit({ key: d.key, x: clamped.x, y: clamped.y });
+      const overlay = this.dragOverlay();
+      if (d.moved && overlay) {
+        if (d.mode === 'resize') {
+          this.itemResized.emit({ key: d.key, w: overlay.w, h: overlay.h });
+        } else {
+          this.itemMoved.emit({ key: d.key, ...clampToCanvas(this.template(), overlay) });
+        }
         this.suppressNextClick = true; // the trailing click is the end of a drag, not a tap
       }
       this.drag.dragging = null;
-      this.dragPos.set(null);
+      this.dragOverlay.set(null);
     }
     this.pan.dragging = null;
   }

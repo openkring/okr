@@ -230,6 +230,14 @@ export const WhiteboardStore = signalStore(
       await store.whiteboardService.update({ ...board, items }, store.currentUser());
     },
 
+    /** Persist a resized item — a single write of its new size on pointerup, like a move. */
+    async resizeItem(key: string, w: number, h: number): Promise<void> {
+      const board = store.whiteboard();
+      if (!board) return;
+      const items = board.items.map(it => it.key === key ? { ...it, w, h } : it);
+      await store.whiteboardService.update({ ...board, items }, store.currentUser());
+    },
+
     /** Open the per-item editor (edits a clone; live stream keeps the board fresh underneath). */
     async editItem(item: WhiteboardItem, readOnly = false): Promise<void> {
       const modal = await store.modalController.create({

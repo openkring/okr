@@ -11,6 +11,22 @@
       "q2": "En haut à droite",
       "q3": "En bas à gauche",
       "q4": "En bas à droite"
+    },
+    "swot": {
+      "label": "Analyse SWOT",
+      "desc": "Rassemble librement les forces, faiblesses, opportunités et menaces sur la surface.",
+      "strengths": "Forces",
+      "weaknesses": "Faiblesses",
+      "opportunities": "Opportunités",
+      "threats": "Menaces"
+    },
+    "eisenhower": {
+      "label": "Matrice d'Eisenhower",
+      "desc": "Classe les tâches selon leur importance et leur urgence.",
+      "do": "Faire immédiatement",
+      "schedule": "Planifier",
+      "delegate": "Déléguer",
+      "delete": "Éliminer"
     }
   }
 }

@@ -4,6 +4,9 @@ import { CategoryListModel, DrawingModel, RoleName, Roles, UserModel, Whiteboard
 import { drawingSvgPath } from '@okr/instruments-vectordraw-util';
 
 import {
+  clampItemSize,
+  MIN_ITEM_HEIGHT,
+  MIN_ITEM_WIDTH,
   boardDrawingInherit,
   boardListQueries,
   boardRoleOptions,
@@ -31,7 +34,7 @@ import {
   zoneAtPoint,
   zoneOfItem,
 } from './whiteboard.util';
-import { FOUR_QUADRANT_WHITEBOARD, getWhiteboardTemplate } from './whiteboard-templates';
+import { FOUR_QUADRANT_WHITEBOARD, getWhiteboardTemplate, WHITEBOARD_TEMPLATES } from './whiteboard-templates';
 
 const TENANT = 'scs';
 
@@ -102,6 +105,43 @@ describe('zoneAtPoint / zoneOfItem', () => {
     expect(zoneOfItem(t, s)).toBe('q1');
     const moved = { ...s, x: 800 }; // centre (850,420) → q2
     expect(zoneOfItem(t, moved)).toBe('q2');
+  });
+});
+
+describe('clampItemSize', () => {
+  const t = FOUR_QUADRANT_WHITEBOARD; // 1600 x 1000
+
+  it('takes the requested size in whole units', () => {
+    expect(clampItemSize(t, createSticker(100, 100), 300.4, 200.6)).toEqual({ w: 300, h: 201 });
+  });
+
+  it('never goes below the minimum', () => {
+    expect(clampItemSize(t, createSticker(100, 100), -50, 0)).toEqual({ w: MIN_ITEM_WIDTH, h: MIN_ITEM_HEIGHT });
+  });
+
+  it('stops at the canvas edge', () => {
+    expect(clampItemSize(t, createSticker(1400, 900), 900, 900)).toEqual({ w: 200, h: 100 });
+  });
+
+  it('keeps the proportions of a drawing', () => {
+    const drawing = createItem('drawing', 0, 0); // 320 x 180
+    expect(clampItemSize(t, drawing, 640, 5)).toEqual({ w: 640, h: 360 });
+    expect(clampItemSize(t, { ...drawing, y: 820 }, 1600, 900)).toEqual({ w: 320, h: 180 });
+    expect(clampItemSize(t, drawing, 0, 0)).toEqual({ w: 60, h: 34 });
+  });
+});
+
+describe('templates', () => {
+  it('have unique keys and zone ids (the editor resolves zone labels by id)', () => {
+    const keys = WHITEBOARD_TEMPLATES.map(t => t.key);
+    const ids = WHITEBOARD_TEMPLATES.flatMap(t => t.zones.map(z => z.id));
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('place SWOT and Eisenhower items in the right quadrant', () => {
+    expect(zoneAtPoint(getWhiteboardTemplate('swot'), 900, 600)).toBe('swot-threats');
+    expect(zoneAtPoint(getWhiteboardTemplate('eisenhower'), 900, 10)).toBe('eisenhower-schedule');
   });
 });
 

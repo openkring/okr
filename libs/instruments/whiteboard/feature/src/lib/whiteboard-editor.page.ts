@@ -6,7 +6,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 
 import { DRAWING_UI_I18N_KEYS, DrawingUiI18n } from '@okr/instruments-vectordraw-ui';
-import { WhiteboardCanvas, WhiteboardItemAdd, WhiteboardItemMove } from '@okr/instruments-whiteboard-ui';
+import { WhiteboardCanvas, WhiteboardItemAdd, WhiteboardItemMove, WhiteboardItemResize } from '@okr/instruments-whiteboard-ui';
 import { WHITEBOARD_TEMPLATES } from '@okr/instruments-whiteboard-util';
 import type { WhiteboardItem } from '@okr/shared-models';
 
@@ -15,7 +15,7 @@ import { WhiteboardStore } from './whiteboard.store';
 /**
  * Full-page canvas editor for one whiteboard. Reads `:whiteboardKey` from the route, streams the
  * board live from the store and hosts the dumb `WhiteboardCanvas`, translating its intents into
- * store writes: a move → `moveItem` (single position write on pointerup), a tap → `editItem`
+ * store writes: a move → `moveItem` (single position write on pointerup), a drag on the corner handle → `resizeItem`, a tap → `editItem`
  * (per-item modal), the add buttons → `addItem` («Zeichnung einfügen» opens the drawing picker), a double-tap on a
  * drawing → `openDrawing` (drawing editor page). Store is component-provided (DI contract).
  */
@@ -60,6 +60,7 @@ import { WhiteboardStore } from './whiteboard.store';
             [drawingViews]="store.drawingViews()"
             [drawingI18n]="drawingI18n"
             (itemMoved)="onItemMoved($event)"
+            (itemResized)="onItemResized($event)"
             (itemAdded)="onItemAdded($event)"
             (itemSelected)="onItemSelected($event)"
             (drawingOpened)="onDrawingOpened($event)"
@@ -100,6 +101,10 @@ export class WhiteboardEditorPage {
 
   protected onItemMoved(move: WhiteboardItemMove): void {
     void this.store.moveItem(move.key, move.x, move.y);
+  }
+
+  protected onItemResized(resize: WhiteboardItemResize): void {
+    void this.store.resizeItem(resize.key, resize.w, resize.h);
   }
 
   protected onItemAdded(add: WhiteboardItemAdd): void {

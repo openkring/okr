@@ -11,6 +11,22 @@
       "q2": "In alto a destra",
       "q3": "In basso a sinistra",
       "q4": "In basso a destra"
+    },
+    "swot": {
+      "label": "Analisi SWOT",
+      "desc": "Raccogli liberamente punti di forza, punti di debolezza, opportunità e minacce sulla superficie.",
+      "strengths": "Punti di forza",
+      "weaknesses": "Punti di debolezza",
+      "opportunities": "Opportunità",
+      "threats": "Minacce"
+    },
+    "eisenhower": {
+      "label": "Matrice di Eisenhower",
+      "desc": "Ordina le attività per importanza e urgenza.",
+      "do": "Fare subito",
+      "schedule": "Pianificare",
+      "delegate": "Delegare",
+      "delete": "Eliminare"
     }
   }
 }
