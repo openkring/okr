@@ -6,7 +6,7 @@ import { AddressModel, CategoryListModel, City, RoleName, UserModel } from '@okr
 import { CategorySelect, Checkbox, CheckboxI18n, Chips, CountrySelect, CountrySelectI18n, EmailInput, EmailInputI18n, ErrorNote, IbanInput, IbanInputI18n, TextareaInput, TextareaInputI18n, PhoneInput, PhoneInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, hasRole } from '@okr/shared-util-core';
-import { CITY_LENGTH, DEFAULT_ADDRESS_CHANNEL, DEFAULT_COUNTRY, DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, EMAIL_LENGTH, LONG_NAME_LENGTH, NUMBER_LENGTH, PHONE_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { CITY_LENGTH, DEFAULT_ADDRESS_CHANNEL, DEFAULT_COUNTRY, DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, EMAIL_LENGTH, LONG_NAME_LENGTH, NAME_LENGTH, NUMBER_LENGTH, PHONE_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 
 import { CitySearch } from '@okr/subject-swisscities-ui';
 import { addressValidations, AddressesI18n } from '@okr/subject-address-util';
@@ -66,7 +66,7 @@ import { addressValidations, AddressesI18n } from '@okr/subject-address-util';
 
             @if(addressUsage() === 'custom') {
               <ion-col size="12" size-md="6">
-                <okr-text-input [i18n]="addressUsageLabelI18n()" [value]="addressUsageLabel()" (valueChange)="onFieldChange('addressUsageLabel', $event)" [showHelper]="true" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                <okr-text-input [i18n]="addressUsageLabelI18n()" [value]="addressUsageLabel()" (valueChange)="onFieldChange('addressUsageLabel', $event)" [showHelper]="true" [maxLength]="usageLabelLength" [readOnly]="isReadOnly()" />
                 <okr-error-note [errors]="usageLabelError()" />                                                                                                                     
               </ion-col>
             }
@@ -195,6 +195,7 @@ export class AddressForm {
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly shortNameLength = SHORT_NAME_LENGTH;
   protected readonly longNameLength = LONG_NAME_LENGTH;
+  protected readonly usageLabelLength = NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly numberLength = NUMBER_LENGTH;

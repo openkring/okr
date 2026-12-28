@@ -39,6 +39,16 @@ describe('addressValidations — phone format', () => {
   });
 });
 
+describe('addressValidations — usage label', () => {
+  it('accepts up to 50 characters', () => {
+    const address = phoneAddress('0791231234');
+    address.addressUsageLabel = 'x'.repeat(50);
+    expect(addressValidations(address, tenantId, '').hasErrors('addressUsageLabel')).toBe(false);
+    address.addressUsageLabel = 'x'.repeat(51);
+    expect(addressValidations(address, tenantId, '').getErrors('addressUsageLabel')).toContain('tooLong');
+  });
+});
+
 function postalAddress(countryCode: string, zipCode: string): AddressModel {
   const address = new AddressModel(tenantId);
   address.addressChannel = 'postal';

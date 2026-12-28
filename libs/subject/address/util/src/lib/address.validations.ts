@@ -1,6 +1,6 @@
 import { enforce, omitWhen, staticSuite, test } from 'vest';
 
-import { CITY_LENGTH, DESCRIPTION_LENGTH, EMAIL_LENGTH, LONG_NAME_LENGTH, NUMBER_LENGTH, PHONE_LENGTH, SHORT_NAME_LENGTH, ZIP_LENGTH } from '@okr/shared-constants';
+import { CITY_LENGTH, DESCRIPTION_LENGTH, EMAIL_LENGTH, LONG_NAME_LENGTH, NAME_LENGTH, NUMBER_LENGTH, PHONE_LENGTH, SHORT_NAME_LENGTH, ZIP_LENGTH } from '@okr/shared-constants';
 import { AddressModel } from '@okr/shared-models';
 import { baseValidations, booleanValidations, stringValidations, urlValidations } from '@okr/shared-util-core';
 import { isPhoneNumberValid } from '@okr/shared-util-angular';
@@ -19,7 +19,7 @@ export const addressValidations = staticSuite((model: AddressModel, tenants: str
   stringValidations('addressChannel', model.addressChannel);
   stringValidations('addressChannelLabel', model.addressChannelLabel, SHORT_NAME_LENGTH);
   stringValidations('addressUsage', model.addressUsage);
-  stringValidations('addressUsageLabel', model.addressUsageLabel, SHORT_NAME_LENGTH);
+  stringValidations('addressUsageLabel', model.addressUsageLabel, NAME_LENGTH);
   stringValidations('phone', model.phone, PHONE_LENGTH);
   stringValidations('email', model.email, EMAIL_LENGTH);
   stringValidations('streetName', model.streetName, LONG_NAME_LENGTH);
