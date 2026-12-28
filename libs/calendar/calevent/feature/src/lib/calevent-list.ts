@@ -260,7 +260,7 @@ type CalEventSortField = 'date' | 'topic' | 'location' | 'organiser';
             </ion-button>
           </ion-buttons>
         </ion-toolbar>
-        <ion-toolbar>
+        <ion-toolbar color="primary">
           <!-- attendance filter: cycles all -> accepted -> declined -> open -->
           <ion-buttons slot="start">
             <ion-button (click)="cycleAttendanceFilter()">
