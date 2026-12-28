@@ -7,7 +7,7 @@ import { CategoryItemModel, CategoryListModel, ColorIonic, RoleName, UserModel }
 import { CategoryItems, Checkbox, CheckboxI18n, Chips, ErrorNote, ListCopy, TextareaInput, TextareaInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, debugFormModel, getItemLabel, hasRole, ListCopyStatus } from '@okr/shared-util-core';
-import { DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, LONG_NAME_LENGTH, NAME_LENGTH } from '@okr/shared-constants';
 
 @Component({
   selector: 'okr-category-list-form',
@@ -31,7 +31,7 @@ import { DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, NAME_LEN
                 </ion-col>
               }
               <ion-col size="12" size-md="6">
-                <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)"  [autofocus]="true" [copyable]="true" [maxLength]="shortNameLength" [readOnly]="identityReadOnly()" />
+                <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)"  [autofocus]="true" [copyable]="true" [maxLength]="longNameLength" [readOnly]="identityReadOnly()" />
                 <okr-error-note [errors]="nameErrors()" />
               </ion-col>
             </ion-row>
@@ -84,7 +84,7 @@ import { DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, NAME_LEN
 })
 export class CategoryListForm {
   /** kept in step with the cap the Vest suite enforces on this field */
-  protected readonly shortNameLength = SHORT_NAME_LENGTH;
+  protected readonly longNameLength = LONG_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly nameLength = NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */

@@ -10,7 +10,7 @@ export const orgNewFormValidations = staticSuite((model: OrgNewFormModel) => {
   stringValidations('type', model.type);
   dateValidations('dateOfFoundation', model.dateOfFoundation);
   dateValidations('dateOfLiquidation', model.dateOfLiquidation);
-  stringValidations('streetName', model.streetName, SHORT_NAME_LENGTH);
+  stringValidations('streetName', model.streetName, LONG_NAME_LENGTH);
   stringValidations('streetNumber', model.streetNumber, NUMBER_LENGTH);
   stringValidations('zipCode', model.zipCode, ZIP_LENGTH);
   stringValidations('city', model.city, CITY_LENGTH);

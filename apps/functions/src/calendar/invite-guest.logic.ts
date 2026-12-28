@@ -3,7 +3,7 @@
  * existing person, the event checks and the documents written. No Firestore and no firebase-functions
  * here — `invite-guest.ts` gathers the facts and writes.
  */
-import { COMMENT_LENGTH, EMAIL_LENGTH, JOURNAL_GUEST_TAG, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { COMMENT_LENGTH, EMAIL_LENGTH, JOURNAL_GUEST_TAG, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { AddressModel, AvatarInfo, InvitationModel, PersonModel, PrivacyUsage } from '@okr/shared-models';
 import { addIndexElement, getFullName, getCaleventLastDay } from '@okr/shared-util-core';
 
@@ -33,7 +33,7 @@ function trimmedString(v: unknown): string | undefined {
 
 /**
  * The callable's input, trimmed, or undefined when anything is missing or out of bounds. Name caps
- * are the person form's (`SHORT_NAME_LENGTH`), the note cap is `COMMENT_LENGTH`. The email is kept
+ * are the person form's (`LONG_NAME_LENGTH`), the note cap is `COMMENT_LENGTH`. The email is kept
  * as typed (trimmed): the lookup also searches that spelling.
  */
 export function validateInviteGuestInput(i: unknown): InviteGuestInput | undefined {
@@ -44,8 +44,8 @@ export function validateInviteGuestInput(i: unknown): InviteGuestInput | undefin
   const lastName = trimmedString(r['lastName']);
   const email = trimmedString(r['email']);
   const note = r['note'] === undefined || r['note'] === null ? '' : r['note'];
-  if (!firstName || firstName.length > SHORT_NAME_LENGTH) return undefined;
-  if (!lastName || lastName.length > SHORT_NAME_LENGTH) return undefined;
+  if (!firstName || firstName.length > LONG_NAME_LENGTH) return undefined;
+  if (!lastName || lastName.length > LONG_NAME_LENGTH) return undefined;
   if (!email || email.length > EMAIL_LENGTH || !EMAIL_RE.test(email)) return undefined;
   if (typeof note !== 'string' || note.length > COMMENT_LENGTH) return undefined;
   return { caleventKey: r['caleventKey'] as string, firstName, lastName, email, note };

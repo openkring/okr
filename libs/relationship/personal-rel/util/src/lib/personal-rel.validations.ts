@@ -1,7 +1,7 @@
 
 import { enforce, omitWhen, staticSuite, test } from 'vest';
 
-import { DESCRIPTION_LENGTH, SHORT_NAME_LENGTH, WORD_LENGTH } from '@okr/shared-constants';
+import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, SHORT_NAME_LENGTH, WORD_LENGTH } from '@okr/shared-constants';
 import { PersonalRelModel } from '@okr/shared-models';
 import { dateValidations, isAfterOrEqualDate, stringValidations } from '@okr/shared-util-core';
 
@@ -12,14 +12,14 @@ export const personalRelValidations = staticSuite((model: PersonalRelModel, tena
 
   // subject
   stringValidations('subjectKey', model.subjectKey);
-  stringValidations('subjectFirstName', model.subjectFirstName, SHORT_NAME_LENGTH);
-  stringValidations('subjectLastName', model.subjectLastName, SHORT_NAME_LENGTH);
+  stringValidations('subjectFirstName', model.subjectFirstName, LONG_NAME_LENGTH);
+  stringValidations('subjectLastName', model.subjectLastName, LONG_NAME_LENGTH);
   stringValidations('subjectGender', model.subjectGender, WORD_LENGTH);
 
   // object
   stringValidations('objectKey', model.objectKey);
-  stringValidations('objectFirstName', model.objectFirstName, SHORT_NAME_LENGTH);
-  stringValidations('objectLastName', model.objectLastName, SHORT_NAME_LENGTH);
+  stringValidations('objectFirstName', model.objectFirstName, LONG_NAME_LENGTH);
+  stringValidations('objectLastName', model.objectLastName, LONG_NAME_LENGTH);
   stringValidations('objectGender', model.objectGender, WORD_LENGTH);
 
   stringValidations('type', model.type);

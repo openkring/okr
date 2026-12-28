@@ -8,7 +8,7 @@ import { validateVestTree, vestErrors } from "@okr/shared-util-angular";
 import { coerceBoolean, hasRole } from "@okr/shared-util-core";
 
 import { USER_FORM_SHAPE, UserI18n, UserModelFormModel, userModelFormValidations } from "@okr/user-util";
-import { DESCRIPTION_LENGTH, EMAIL_LENGTH, NAME_LENGTH } from '@okr/shared-constants';
+import { DESCRIPTION_LENGTH, EMAIL_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
 
 @Component({
   selector: 'okr-user-model-form',
@@ -38,11 +38,11 @@ import { DESCRIPTION_LENGTH, EMAIL_LENGTH, NAME_LENGTH } from '@okr/shared-const
                 <okr-error-note [errors]="personKeyErrors()" />
               </ion-col>
               <ion-col size="12" size-md="6">
-                <okr-text-input [i18n]="firstNameI18n()" [value]="firstName()" (valueChange)="onFieldChange('firstName', $event)" [copyable]=true [maxLength]="nameLength" [readOnly]="isReadOnly()" />
+                <okr-text-input [i18n]="firstNameI18n()" [value]="firstName()" (valueChange)="onFieldChange('firstName', $event)" [copyable]=true [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                 <okr-error-note [errors]="firstNameErrors()" />
               </ion-col>
               <ion-col size="12" size-md="6">
-                <okr-text-input [i18n]="lastNameI18n()" [value]="lastName()" (valueChange)="onFieldChange('lastName', $event)" [copyable]=true [maxLength]="nameLength" [readOnly]="isReadOnly()" />
+                <okr-text-input [i18n]="lastNameI18n()" [value]="lastName()" (valueChange)="onFieldChange('lastName', $event)" [copyable]=true [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                 <okr-error-note [errors]="lastNameErrors()" />
               </ion-col>
               <ion-col size="12" size-md="6">
@@ -73,7 +73,7 @@ export class UserModelForm {
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly emailLength = EMAIL_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
-  protected readonly nameLength = NAME_LENGTH;
+  protected readonly longNameLength = LONG_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly descriptionLength = DESCRIPTION_LENGTH;
   // inputs

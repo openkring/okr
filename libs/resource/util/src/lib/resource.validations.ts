@@ -1,14 +1,14 @@
 import { enforce, omitWhen, staticSuite, test } from 'vest';
 import 'vest/enforce/compounds';
 
-import { COMMENT_LENGTH, DESCRIPTION_LENGTH, SHORT_NAME_LENGTH, WORD_LENGTH } from '@okr/shared-constants';
+import { COMMENT_LENGTH, DESCRIPTION_LENGTH, LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { ResourceModel } from '@okr/shared-models';
 import { baseValidations, isArrayOfBaseProperties, numberValidations, stringValidations } from '@okr/shared-util-core';
 
 export const resourceValidations = staticSuite((model: ResourceModel, tenants: string, tags: string) => {
   baseValidations(model, tenants, tags);
 
-  stringValidations('name', model.name, SHORT_NAME_LENGTH);
+  stringValidations('name', model.name, LONG_NAME_LENGTH);
   // Mirrors baseValidations, like every sibling suite does. Uncapped: `index` is generated
   // (getResourceIndex) and the service overwrites it at save time, after this suite has run.
   // This line used to pass model.NAME while filing under 'index' — a copy/paste slip that made

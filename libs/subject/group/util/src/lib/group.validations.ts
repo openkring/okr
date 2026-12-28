@@ -1,6 +1,6 @@
 import { enforce, omitWhen, staticSuite, test } from 'vest';
 
-import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { GroupModel } from '@okr/shared-models';
 import { booleanValidations, stringValidations } from '@okr/shared-util-core';
 
@@ -9,7 +9,7 @@ export const GROUP_COLOR_LENGTH = 7;
 
 export const groupValidations = staticSuite((model: GroupModel, tenants: string, tags: string) => {
   stringValidations('okey', model.okey);
-  stringValidations('name', model.name, SHORT_NAME_LENGTH, 3, true);
+  stringValidations('name', model.name, LONG_NAME_LENGTH, 3, true);
   stringValidations('notes', model.notes, DESCRIPTION_LENGTH);
   // legacy groups lack both fields: read as ''
   stringValidations('subTitle', model.subTitle ?? '', LONG_NAME_LENGTH);
@@ -31,7 +31,7 @@ export const groupValidations = staticSuite((model: GroupModel, tenants: string,
     booleanValidations('hasNewsletter', model.hasNewsletter);
   });
   stringValidations('parentKey', model.parentKey);
-  stringValidations('parentName', model.parentName, SHORT_NAME_LENGTH);
+  stringValidations('parentName', model.parentName, LONG_NAME_LENGTH);
   stringValidations('parentModelType', model.parentModelType);
 
 });

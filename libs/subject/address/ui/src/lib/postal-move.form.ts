@@ -2,7 +2,7 @@ import { Component, computed, effect, input, model, output, signal } from '@angu
 import { form } from '@angular/forms/signals';
 import { IonButton, IonCard, IonCardContent, IonCol, IonGrid, IonItem, IonLabel, IonList, IonNote, IonRow, IonSpinner } from '@ionic/angular';
 
-import { CITY_LENGTH, DEFAULT_COUNTRY, NAME_LENGTH, NUMBER_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { CITY_LENGTH, DEFAULT_COUNTRY, LONG_NAME_LENGTH, NUMBER_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { CountrySelect, CountrySelectI18n, DateInput, DateInputI18n, ErrorNote, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean } from '@okr/shared-util-core';
@@ -143,7 +143,7 @@ export type PostalSearchState = 'idle' | 'searching' | 'done' | 'error';
 })
 export class PostalMoveForm {
   /** kept in step with the cap the Vest suite enforces on this field */
-  protected readonly nameLength = NAME_LENGTH;
+  protected readonly nameLength = LONG_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly numberLength = NUMBER_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */

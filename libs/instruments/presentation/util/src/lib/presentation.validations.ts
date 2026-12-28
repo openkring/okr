@@ -1,6 +1,6 @@
 import { staticSuite } from 'vest';
 
-import { DESCRIPTION_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { PresentationModel } from '@okr/shared-models';
 import { baseValidations, booleanValidations, numberValidations, stringValidations } from '@okr/shared-util-core';
 
@@ -14,8 +14,8 @@ export const MAX_DEFAULT_DWELL_MS = 60000;
  * picker ('' = theme default), so it is checked for type only, never capped.
  */
 export const presentationValidations = staticSuite((model: PresentationModel, tenants: string, tags: string) => {
-  baseValidations(model, tenants, tags, SHORT_NAME_LENGTH);
-  stringValidations('name', model.name, SHORT_NAME_LENGTH, 1, true);
+  baseValidations(model, tenants, tags);
+  stringValidations('name', model.name, LONG_NAME_LENGTH, 1, true);
   stringValidations('description', model.description, DESCRIPTION_LENGTH);
   booleanValidations('isPublished', model.isPublished);
   booleanValidations('autoAdvance', model.autoAdvance);

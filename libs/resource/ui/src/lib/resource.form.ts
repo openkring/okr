@@ -6,7 +6,7 @@ import { BaseProperty, CategoryListModel, ResourceModel, RoleName, UserModel } f
 import { Checkbox, CheckboxI18n, CategorySelect, Chips, Color, ErrorNote, TextareaInput, TextareaInputI18n, NumberInput, NumberInputI18n, PropertyList, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { canHaveCox, coerceBoolean, getYear, hasRole, isFieldShown, NO_HIDDEN_FIELDS } from '@okr/shared-util-core';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
-import { DEFAULT_CAR_TYPE, DEFAULT_GENDER, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_PET_TYPE, DEFAULT_PRICE, DEFAULT_RBOAT_TYPE, DEFAULT_RBOAT_USAGE, DEFAULT_TAGS, COMMENT_LENGTH, DESCRIPTION_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { COMMENT_LENGTH, DEFAULT_CAR_TYPE, DEFAULT_GENDER, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_PET_TYPE, DEFAULT_PRICE, DEFAULT_RBOAT_TYPE, DEFAULT_RBOAT_USAGE, DEFAULT_TAGS, DESCRIPTION_LENGTH, LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 
 import { getUsageForYear, ResourceI18n, resourceValidations, getKeyNr, getLockerNr, setUsageFromYear } from '@okr/resource-util';
 
@@ -40,7 +40,7 @@ import { getUsageForYear, ResourceI18n, resourceValidations, getKeyNr, getLocker
                   }
                   <ion-row>
                     <ion-col size="12">
-                      <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                      <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                       <okr-error-note [errors]="nameErrors()" />
                     </ion-col>
                     <ion-col size="12">
@@ -112,7 +112,7 @@ import { getUsageForYear, ResourceI18n, resourceValidations, getKeyNr, getLocker
                   }
                   <ion-row>
                     <ion-col size="12">
-                      <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                      <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                       <okr-error-note [errors]="nameErrors()" />
                     </ion-col>
 <!--                   tbd. boat subtype and category
@@ -161,7 +161,7 @@ import { getUsageForYear, ResourceI18n, resourceValidations, getKeyNr, getLocker
                   }
                   <ion-row>
                     <ion-col size="12">
-                      <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                      <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                       <okr-error-note [errors]="nameErrors()" />
                     </ion-col>
                     <ion-col size="12">
@@ -270,7 +270,7 @@ import { getUsageForYear, ResourceI18n, resourceValidations, getKeyNr, getLocker
                   }
                   <ion-row>
                     <ion-col size="12">
-                      <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                      <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                       <okr-error-note [errors]="nameErrors()" />
                     </ion-col>
                   <ion-col size="12">
@@ -306,7 +306,7 @@ import { getUsageForYear, ResourceI18n, resourceValidations, getKeyNr, getLocker
                   }
                   <ion-row>
                     <ion-col size="12">
-                      <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                      <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                       <okr-error-note [errors]="nameErrors()" />
                     </ion-col>
                     @if(isShown('currentValue')) {
@@ -338,7 +338,7 @@ import { getUsageForYear, ResourceI18n, resourceValidations, getKeyNr, getLocker
                   }
                   <ion-row >
                     <ion-col size="12">
-                      <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                      <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                       <okr-error-note [errors]="nameErrors()" />
                     </ion-col>
 
@@ -393,6 +393,7 @@ import { getUsageForYear, ResourceI18n, resourceValidations, getKeyNr, getLocker
 export class ResourceForm {
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly shortNameLength = SHORT_NAME_LENGTH;
+  protected readonly longNameLength = LONG_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly descriptionLength = DESCRIPTION_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */

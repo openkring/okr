@@ -1,6 +1,6 @@
 import { enforce, omitWhen, staticSuite, test } from 'vest';
 
-import { BEXIO_ID_LENGTH, DESCRIPTION_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { BEXIO_ID_LENGTH, DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { PrivacyUsage } from '@okr/shared-models';
 import { baseValidations, categoryValidations, isStoreDateOrderValid, isValidExternalId, partialDateValidations, stringValidations } from '@okr/shared-util-core';
 
@@ -16,11 +16,11 @@ export const personValidations = staticSuite((model: PersonFormModel, tenants: s
   // this suite runs — a cap here can only reject a value the user cannot see or edit, so the
   // form would just never offer its save bar. Left uncapped on purpose; see vest.util.
   stringValidations('index', model.index);
-  stringValidations('firstName', model.firstName, SHORT_NAME_LENGTH);
-  stringValidations('lastName', model.lastName, SHORT_NAME_LENGTH);
-  stringValidations('nickname', model.nickname ?? '', SHORT_NAME_LENGTH);
-  stringValidations('title', model.title ?? '', SHORT_NAME_LENGTH);
-  stringValidations('maidenName', model.maidenName ?? '', SHORT_NAME_LENGTH);
+  stringValidations('firstName', model.firstName, LONG_NAME_LENGTH);
+  stringValidations('lastName', model.lastName, LONG_NAME_LENGTH);
+  stringValidations('nickname', model.nickname ?? '', LONG_NAME_LENGTH);
+  stringValidations('title', model.title ?? '', LONG_NAME_LENGTH);
+  stringValidations('maidenName', model.maidenName ?? '', LONG_NAME_LENGTH);
   stringValidations('gender', model.gender);
   ssnValidations('ssnId', model.ssnId ?? '');
   // dob/dod may be partial: year only ('19850000') or a birthday without a year ('00000415')

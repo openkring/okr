@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DESCRIPTION_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { PresentationItem, PresentationModel, PresentationStop } from '@okr/shared-models';
 
 import { presentationItemValidations } from './presentation-item.validations';
@@ -30,9 +30,9 @@ describe('presentationValidations', () => {
     expect(r.getErrors('name').length).toBeGreaterThan(0);
   });
 
-  it('caps the name at SHORT_NAME_LENGTH', () => {
-    expect(presentationValidations(presentation({ name: 'x'.repeat(SHORT_NAME_LENGTH) }), 't1', '').isValid()).toBe(true);
-    expect(presentationValidations(presentation({ name: 'x'.repeat(SHORT_NAME_LENGTH + 1) }), 't1', '').getErrors('name').length).toBeGreaterThan(0);
+  it('caps the name at LONG_NAME_LENGTH', () => {
+    expect(presentationValidations(presentation({ name: 'x'.repeat(LONG_NAME_LENGTH) }), 't1', '').isValid()).toBe(true);
+    expect(presentationValidations(presentation({ name: 'x'.repeat(LONG_NAME_LENGTH + 1) }), 't1', '').getErrors('name').length).toBeGreaterThan(0);
   });
 
   it('caps the description at DESCRIPTION_LENGTH', () => {

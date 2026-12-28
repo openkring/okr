@@ -1,14 +1,14 @@
 import { enforce, omitWhen, staticSuite, test } from 'vest';
 
-import { CITY_LENGTH, DESCRIPTION_LENGTH, EMAIL_LENGTH, NUMBER_LENGTH, PHONE_LENGTH, SHORT_NAME_LENGTH, ZIP_LENGTH } from '@okr/shared-constants';
+import { CITY_LENGTH, DESCRIPTION_LENGTH, EMAIL_LENGTH, LONG_NAME_LENGTH, NUMBER_LENGTH, PHONE_LENGTH, SHORT_NAME_LENGTH, ZIP_LENGTH } from '@okr/shared-constants';
 import { classifyStoreDate, dateValidations, getYear, isFutureDate, isStoreDateOrderValid, partialDateValidations, stringValidations } from '@okr/shared-util-core';
 
 import { PersonNewFormModel } from './person-new-form.model';
 import { ssnValidations } from './ssn.validations';
 
 export const personNewFormValidations = staticSuite((model: PersonNewFormModel) => {
-  stringValidations('firstName', model.firstName, SHORT_NAME_LENGTH);
-  stringValidations('lastName', model.lastName, SHORT_NAME_LENGTH, 2, true);
+  stringValidations('firstName', model.firstName, LONG_NAME_LENGTH);
+  stringValidations('lastName', model.lastName, LONG_NAME_LENGTH, 2, true);
   stringValidations('gender', model.gender);
   // dob/dod may be partial: year only ('19850000') or a birthday without a year ('00000415')
   partialDateValidations('dateOfBirth', model.dateOfBirth);
@@ -16,7 +16,7 @@ export const personNewFormValidations = staticSuite((model: PersonNewFormModel) 
   ssnValidations('ssn', model.ssnId);
   stringValidations('bexioId', model.bexioId, SHORT_NAME_LENGTH);
 
-  stringValidations('streetName', model.streetName, SHORT_NAME_LENGTH);
+  stringValidations('streetName', model.streetName, LONG_NAME_LENGTH);
   stringValidations('streetNumber', model.streetNumber, NUMBER_LENGTH);
   stringValidations('zipCode', model.zipCode, ZIP_LENGTH);
   stringValidations('city', model.city, CITY_LENGTH);
@@ -26,7 +26,7 @@ export const personNewFormValidations = staticSuite((model: PersonNewFormModel) 
   stringValidations('web', model.web, SHORT_NAME_LENGTH);
 
   stringValidations('orgKey', model.orgKey);
-  stringValidations('orgName', model.orgName, SHORT_NAME_LENGTH);
+  stringValidations('orgName', model.orgName, LONG_NAME_LENGTH);
   stringValidations('membershipCategory', model.membershipCategory);
   stringValidations('membershipCategoryAbbreviation', model.membershipCategoryAbbreviation, 2);
   dateValidations('dateOfEntry', model.dateOfEntry);

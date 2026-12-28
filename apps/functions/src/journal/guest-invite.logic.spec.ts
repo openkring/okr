@@ -73,7 +73,7 @@ describe('inviteName', () => {
   it('trims and bounds', () => {
     expect(inviteName('  Anna ')).toBe('Anna');
     expect(inviteName('   ')).toBeUndefined();
-    expect(inviteName('x'.repeat(31))).toBeUndefined();
+    expect(inviteName('x'.repeat(101))).toBeUndefined();
     expect(inviteName(3)).toBeUndefined();
   });
 });

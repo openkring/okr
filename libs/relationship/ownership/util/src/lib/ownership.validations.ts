@@ -1,6 +1,6 @@
 import { enforce, omitWhen, staticSuite, test } from 'vest';
 
-import { ABBREVIATION_LENGTH, SHORT_NAME_LENGTH, WORD_LENGTH } from '@okr/shared-constants';
+import { ABBREVIATION_LENGTH, LONG_NAME_LENGTH, WORD_LENGTH } from '@okr/shared-constants';
 import { OwnershipModel } from '@okr/shared-models';
 import { baseValidations, dateValidations, isAfterDate, numberValidations, stringValidations } from '@okr/shared-util-core';
 
@@ -10,8 +10,8 @@ export const ownershipValidations = staticSuite((model: OwnershipModel, tenants:
 
   // owner
   stringValidations('ownerKey', model.ownerKey);
-  stringValidations('ownerName1', model.ownerName1, SHORT_NAME_LENGTH);
-  stringValidations('ownerName2', model.ownerName2, SHORT_NAME_LENGTH);
+  stringValidations('ownerName1', model.ownerName1, LONG_NAME_LENGTH);
+  stringValidations('ownerName2', model.ownerName2, LONG_NAME_LENGTH);
   // tbd: test ownerModelType to be either Person or Org
   omitWhen(model.ownerModelType !== 'person', () => {
     stringValidations('ownerType', model.ownerType, WORD_LENGTH);   // gender
@@ -22,7 +22,7 @@ export const ownershipValidations = staticSuite((model: OwnershipModel, tenants:
 
   // resource
   stringValidations('resourceKey', model.resourceKey);
-  stringValidations('resourceName', model.resourceName, SHORT_NAME_LENGTH);
+  stringValidations('resourceName', model.resourceName, LONG_NAME_LENGTH);
 
   // tbd: test resourceModelType to be either Resource or Account
   omitWhen(model.resourceModelType !== 'account', () => {

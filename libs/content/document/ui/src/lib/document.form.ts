@@ -50,7 +50,7 @@ import { DocumentI18n, documentValidations } from '@okr/content-document-util';
                   <okr-error-note [errors]="fullPathErrors()" />
               </ion-col>
               <ion-col size="12">
-                <okr-text-input [i18n]="titleI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)" [autofocus]="true" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                <okr-text-input [i18n]="titleI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)" [autofocus]="true" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                 <okr-error-note [errors]="titleErrors()" />
               </ion-col>
 
@@ -92,7 +92,7 @@ import { DocumentI18n, documentValidations } from '@okr/content-document-util';
               </ion-col>
 
               <ion-col size="12" size-md="6">
-                <okr-text-input [i18n]="authorNameI18n()" [value]="authorName()" (valueChange)="onFieldChange('authorName', $event)" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                <okr-text-input [i18n]="authorNameI18n()" [value]="authorName()" (valueChange)="onFieldChange('authorName', $event)" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                 <okr-error-note [errors]="authorNameErrors()" />
               </ion-col>
             </ion-row>

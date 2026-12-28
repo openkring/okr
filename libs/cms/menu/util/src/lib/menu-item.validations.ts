@@ -24,7 +24,7 @@ export const menuItemValidations = staticSuite((
   childActions: Record<string, string> = {}, childMenus: Record<string, string[]> = {},
 ) => {
   stringValidations('okey', model.okey);
-  stringValidations('name', model.name, SHORT_NAME_LENGTH);
+  stringValidations('name', model.name, LONG_NAME_LENGTH);
 //  tenantValidations(model.tenants);
   stringValidations('action', model.action, undefined, 0, true);
   // url needs to be validated as string, because it can contain a function name

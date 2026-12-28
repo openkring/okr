@@ -2,7 +2,7 @@ import { Component, computed, effect, input, model, output } from '@angular/core
 import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent, IonCol, IonGrid, IonRow } from '@ionic/angular';
 
-import { EMAIL_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { EMAIL_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { EmailInput, EmailInputI18n, ErrorNote, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { JournalGuestNameFormModel, journalGuestNameSuite, JournalI18n } from '@okr/travel-journal-util';
@@ -36,12 +36,12 @@ import { JournalGuestNameFormModel, journalGuestNameSuite, JournalI18n } from '@
               <ion-row>
                 <ion-col size="12" size-md="6">
                   <okr-text-input [i18n]="firstNameI18n()" [value]="formData().firstName" (valueChange)="onFieldChange('firstName', $event)"
-                    [maxLength]="shortNameLength" [autofocus]="emailFixed()" [readOnly]="false" />
+                    [maxLength]="longNameLength" [autofocus]="emailFixed()" [readOnly]="false" />
                   <okr-error-note [errors]="firstNameErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="6">
                   <okr-text-input [i18n]="lastNameI18n()" [value]="formData().lastName" (valueChange)="onFieldChange('lastName', $event)"
-                    [maxLength]="shortNameLength" [readOnly]="false" />
+                    [maxLength]="longNameLength" [readOnly]="false" />
                   <okr-error-note [errors]="lastNameErrors()" />
                 </ion-col>
               </ion-row>
@@ -67,7 +67,7 @@ export class JournalGuestNameForm {
   private readonly validationResult = vestErrors(this.nameForm);
 
   /** kept in step with the cap the Vest suite (and the server) enforce on both names */
-  protected readonly shortNameLength = SHORT_NAME_LENGTH;
+  protected readonly longNameLength = LONG_NAME_LENGTH;
   protected readonly emailLength = EMAIL_LENGTH;
 
   public constructor() {

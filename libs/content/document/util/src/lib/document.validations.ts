@@ -10,10 +10,10 @@ export const documentValidations = staticSuite((model: DocumentModel, tenants: s
   stringValidations('fullPath', model.fullPath);
   stringValidations('mimeType', model.mimeType, SHORT_NAME_LENGTH);
   numberValidations('size', model.size, true, 0, 1000000000);
-  stringValidations('title', model.title, SHORT_NAME_LENGTH);
+  stringValidations('title', model.title, LONG_NAME_LENGTH);
   stringValidations('altText', model.altText, SHORT_NAME_LENGTH);
   stringValidations('authorKey', model.authorKey);
-  stringValidations('authorName', model.authorName, SHORT_NAME_LENGTH);
+  stringValidations('authorName', model.authorName, LONG_NAME_LENGTH);
   dateValidations('dateOfDocCreation', model.dateOfDocCreation);
   dateValidations('dateOfDocLastUpdate', model.dateOfDocLastUpdate);
   stringValidations('locationKey', model.locationKey);

@@ -6,7 +6,7 @@ import { FolderModel, RoleName, UserModel } from '@okr/shared-models';
 import { Checkbox, CheckboxI18n, Chips, ErrorNote, NumberInput, NumberInputI18n, TextareaInput, TextareaInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { coerceBoolean, hasRole } from '@okr/shared-util-core';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
-import { DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
 
 import { FolderI18n, FOLDER_SORT_ORDER_MAX, FOLDER_SORT_ORDER_MIN, folderValidations, hasPublicFolderTag, isPublicFolderKey, setFolderPublicTag } from '@okr/content-folder-util';
 
@@ -29,12 +29,12 @@ import { FolderI18n, FOLDER_SORT_ORDER_MAX, FOLDER_SORT_ORDER_MIN, folderValidat
               <ion-row>
                 <ion-col size="12" size-md="6">
                   <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)"
-                    [autofocus]="true" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                    [autofocus]="true" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="nameErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="6">
                   <okr-text-input [i18n]="titleI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)"
-                    [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                    [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="titleErrors()" />
                 </ion-col>
               </ion-row>
@@ -84,7 +84,7 @@ export class FolderForm {
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly descriptionLength = DESCRIPTION_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
-  protected readonly shortNameLength = SHORT_NAME_LENGTH;
+  protected readonly longNameLength = LONG_NAME_LENGTH;
   /** kept in step with the range the Vest suite enforces on sortOrder */
   protected readonly sortOrderMin = FOLDER_SORT_ORDER_MIN;
   protected readonly sortOrderMax = FOLDER_SORT_ORDER_MAX;

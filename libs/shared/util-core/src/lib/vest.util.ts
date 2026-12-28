@@ -8,7 +8,7 @@ import { isImageRef } from './image-ref.util';
 import { AddressableModel, AvatarInfo, DeliveryChannel, OkrModel, isAddressableModel, isBaseModel, isNamedModel, isPersistedModel, isSearchableModel, isTaggedModel, MoneyModel, NamedModel, PersistedModel, SearchableModel, TaggedModel } from '@okr/shared-models';
 
 /** @param nameLength the cap on `name` for a NamedModel; a suite whose form allows longer names passes its own */
-export function baseValidations(model: OkrModel, givenTenants: string, givenTags: string, nameLength = NAME_LENGTH) {
+export function baseValidations(model: OkrModel, givenTenants: string, givenTags: string, nameLength = LONG_NAME_LENGTH) {
 
   omitWhen(!isBaseModel(model), () => {
     // No length cap on `okey`: it is the document id, which no form shows or edits. Ids are random

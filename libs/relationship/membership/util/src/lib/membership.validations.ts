@@ -1,7 +1,7 @@
 
 import { enforce, omitWhen, staticSuite, test } from 'vest';
 
-import { ABBREVIATION_LENGTH, BEXIO_ID_LENGTH, SHORT_NAME_LENGTH, WORD_LENGTH, ZIP_LENGTH } from '@okr/shared-constants';
+import { ABBREVIATION_LENGTH, BEXIO_ID_LENGTH, LONG_NAME_LENGTH, SHORT_NAME_LENGTH, WORD_LENGTH, ZIP_LENGTH } from '@okr/shared-constants';
 import { MembershipModel } from '@okr/shared-models';
 import { baseValidations, booleanValidations, dateValidations, isAfterDate, numberValidations, stringValidations } from '@okr/shared-util-core';
 
@@ -10,8 +10,8 @@ export const membershipValidations = staticSuite((model: MembershipModel, tenant
 
   // subject
   stringValidations('memberKey', model.memberKey);
-  stringValidations('memberName1', model.memberName1, SHORT_NAME_LENGTH);
-  stringValidations('memberName2', model.memberName2, SHORT_NAME_LENGTH);
+  stringValidations('memberName1', model.memberName1, LONG_NAME_LENGTH);
+  stringValidations('memberName2', model.memberName2, LONG_NAME_LENGTH);
   stringValidations('memberModelType', model.memberModelType, WORD_LENGTH); // tbd: if Person: gender, else orgType
 
   omitWhen(model.memberModelType !== 'person', () => {
@@ -20,7 +20,7 @@ export const membershipValidations = staticSuite((model: MembershipModel, tenant
   omitWhen(model.memberModelType !== 'org', () => {
     stringValidations('memberType', model.memberType, WORD_LENGTH);
   });
-  stringValidations('memberNickName', model.memberNickName, SHORT_NAME_LENGTH);
+  stringValidations('memberNickName', model.memberNickName, LONG_NAME_LENGTH);
   stringValidations('memberAbbreviation', model.memberAbbreviation, ABBREVIATION_LENGTH);
   stringValidations('memberBirthYear', model.memberBirthYear, 4);
   // memberIsDeceased is a boolean replica of the vault dod address (spec 1.19) — nothing to validate
@@ -29,7 +29,7 @@ export const membershipValidations = staticSuite((model: MembershipModel, tenant
 
   // membership organization
   stringValidations('orgKey', model.orgKey);
-  stringValidations('orgName', model.orgName, SHORT_NAME_LENGTH);
+  stringValidations('orgName', model.orgName, LONG_NAME_LENGTH);
 
   // relationship
   stringValidations('memberId', model.memberId, SHORT_NAME_LENGTH);

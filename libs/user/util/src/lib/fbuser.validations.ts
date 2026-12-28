@@ -12,12 +12,12 @@ import { staticSuite } from 'vest';
 import { booleanValidations, stringValidations } from '@okr/shared-util-core';
 
 import { FirebaseUserModel } from '@okr/shared-models';
-import { DEFAULT_EMAIL, DEFAULT_ID, DEFAULT_NAME, DEFAULT_PHONE, DEFAULT_URL, EMAIL_LENGTH, NAME_LENGTH, PHONE_LENGTH, URL_LENGTH } from '@okr/shared-constants';
+import { DEFAULT_EMAIL, DEFAULT_ID, DEFAULT_NAME, DEFAULT_PHONE, DEFAULT_URL, EMAIL_LENGTH, LONG_NAME_LENGTH, PHONE_LENGTH, URL_LENGTH } from '@okr/shared-constants';
 
 export const firebaseUserFormValidations = staticSuite((model: FirebaseUserModel) => {
   stringValidations('uid', model.uid);
   stringValidations('email', model.email, EMAIL_LENGTH);
-  stringValidations('displayName', model.displayName, NAME_LENGTH);
+  stringValidations('displayName', model.displayName, LONG_NAME_LENGTH);
   booleanValidations('emailVerified', model.emailVerified);
   booleanValidations('disabled', model.disabled);
   stringValidations('phone', model.phone, PHONE_LENGTH);

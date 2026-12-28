@@ -8,7 +8,7 @@ import { coerceBoolean } from '@okr/shared-util-core';
 import { SvgIconPipe } from '@okr/shared-pipes';
 
 import { BexioInvoiceFormModel, BexioInvoicePosition, BexioTemplates, DefaultInvoicePositions, bexioInvoiceValidations, defaultInvoicePositionToBexio, InvoiceI18n } from '@okr/finance-invoice-util';
-import { SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 
 @Component({
   selector: 'okr-bexio-invoice-new-form',
@@ -32,7 +32,7 @@ import { SHORT_NAME_LENGTH } from '@okr/shared-constants';
                 <ion-col size="12" size-md="8">
                   <okr-text-input [i18n]="titleI18n()" [value]="title()"
                     (valueChange)="onFieldChange('title', $event)"
-                    [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                    [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="titleErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="4">
@@ -152,6 +152,7 @@ import { SHORT_NAME_LENGTH } from '@okr/shared-constants';
 export class BexioInvoiceNewForm {
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly shortNameLength = SHORT_NAME_LENGTH;
+  protected readonly longNameLength = LONG_NAME_LENGTH;
   /** a model (not input + output) so the signal form can wrap it; its formDataChange output is what the parent binds */
   public readonly formData = model.required<BexioInvoiceFormModel>();
   public readonly readOnly = input(false);

@@ -2,7 +2,7 @@ import { Component, computed, effect, input, model, output } from '@angular/core
 import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent, IonCol, IonGrid, IonRow } from '@ionic/angular';
 
-import { DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, NAME_LENGTH, WORD_LENGTH } from '@okr/shared-constants';
+import { DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, LONG_NAME_LENGTH, WORD_LENGTH } from '@okr/shared-constants';
 import { AliasModel, RoleName, UserModel } from '@okr/shared-models';
 import {
   CategorySelect, Checkbox, CheckboxI18n, Chips, DateInput, DateInputI18n, ErrorNote, TextareaInput,
@@ -44,7 +44,7 @@ import {
                 <ion-col size="12" size-md="6">
                   <okr-text-input [i18n]="spaceI18n()" [value]="space()"
                     (valueChange)="onFieldChange('space', $event)"
-                    [autofocus]="isNew()" [maxLength]="wordLength" [readOnly]="isLocked()" />
+                    [autofocus]="isNew()" [maxLength]="longNameLength" [readOnly]="isLocked()" />
                   <okr-error-note [errors]="spaceErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="6">
@@ -124,10 +124,10 @@ import {
 export class AliasForm {
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly wordLength = WORD_LENGTH;
+  protected readonly longNameLength = LONG_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly descriptionLength = DESCRIPTION_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
-  protected readonly nameLength = NAME_LENGTH;
   // inputs
   public readonly i18n = input.required<AliasI18n>();
   public formData = model.required<AliasModel>();

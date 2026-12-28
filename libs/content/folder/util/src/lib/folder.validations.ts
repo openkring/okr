@@ -1,6 +1,6 @@
 import { enforce, omitWhen, staticSuite, test } from 'vest';
 
-import { DESCRIPTION_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { FolderModel } from '@okr/shared-models';
 import { baseValidations, stringValidations } from '@okr/shared-util-core';
 
@@ -18,14 +18,14 @@ export const FOLDER_ALBUM_NAME_ERROR = '@content/folder/ui.name.albumName';
  */
 export const folderValidations = staticSuite((model: FolderModel, tenants: string, tags: string, inAlbum = false) => {
   baseValidations(model, tenants, tags);
-  stringValidations('name', model.name, SHORT_NAME_LENGTH);
+  stringValidations('name', model.name, LONG_NAME_LENGTH);
   omitWhen(!inAlbum || typeof model.name !== 'string' || model.name.length === 0, () => {
     test('name', FOLDER_ALBUM_NAME_ERROR, () => {
       enforce(isValidAlbumFolderName(model.name)).isTruthy();
     });
   });
   stringValidations('description', model.description, DESCRIPTION_LENGTH);
-  stringValidations('title', model.title, SHORT_NAME_LENGTH);
+  stringValidations('title', model.title, LONG_NAME_LENGTH);
   // optional: legacy folders have no sortOrder; undefined = alphabetical
   omitWhen(model.sortOrder === undefined || model.sortOrder === null, () => {
     test('sortOrder', 'notInteger', () => {

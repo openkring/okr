@@ -1,5 +1,5 @@
 import { enforce, omitWhen, staticSuite, test } from 'vest';
-import { EMAIL_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { EMAIL_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { stringValidations } from '@okr/shared-util-core';
 
 import { isEmailShape, isPlainName } from './journal-guest.util';
@@ -17,8 +17,8 @@ export const journalGuestNameSuite = staticSuite((model: JournalGuestNameFormMod
       enforce(isEmailShape(model.email)).isTruthy();
     });
   });
-  stringValidations('firstName', model.firstName, SHORT_NAME_LENGTH, 0, true);
-  stringValidations('lastName', model.lastName, SHORT_NAME_LENGTH, 0, true);
+  stringValidations('firstName', model.firstName, LONG_NAME_LENGTH, 0, true);
+  stringValidations('lastName', model.lastName, LONG_NAME_LENGTH, 0, true);
   for (const field of ['firstName', 'lastName'] as const) {
     const name = model[field];
     omitWhen(typeof name !== 'string' || name.trim() === '', () => {

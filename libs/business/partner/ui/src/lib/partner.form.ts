@@ -2,7 +2,7 @@ import { Component, computed, effect, input, model, output } from '@angular/core
 import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent, IonCol, IonGrid, IonRow } from '@ionic/angular';
 
-import { DEFAULT_NOTES, DEFAULT_TAGS, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DEFAULT_NOTES, DEFAULT_TAGS, LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { PartnerModel, RoleName, UserModel } from '@okr/shared-models';
 import { CategorySelect, Chips, DateInput, DateInputI18n, ErrorNote, TextareaInput, TextareaInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { coerceBoolean, hasRole } from '@okr/shared-util-core';
@@ -36,7 +36,7 @@ import { PartnerI18n, partnerStatusCategory, partnerValidations } from '@okr/bus
               <ion-row>
                 <ion-col size="12" size-md="6">
                   <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)"
-                    [autofocus]="true" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                    [autofocus]="true" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="nameErrors()" />
                 </ion-col>
                 <ion-col size="12" size-md="6">
@@ -88,6 +88,7 @@ import { PartnerI18n, partnerStatusCategory, partnerValidations } from '@okr/bus
 export class PartnerForm {
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly shortNameLength = SHORT_NAME_LENGTH;
+  protected readonly longNameLength = LONG_NAME_LENGTH;
   // inputs
   public readonly i18n = input.required<PartnerI18n>();
   public formData = model.required<PartnerModel>();

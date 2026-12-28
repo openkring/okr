@@ -1,13 +1,13 @@
 
 import { staticSuite } from 'vest';
 
-import { DESCRIPTION_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { booleanValidations, numberValidations, stringValidations } from '@okr/shared-util-core';
 import { MatrixRoom } from '@okr/shared-models';
 
 export const roomValidations = staticSuite((model: MatrixRoom) => {
   stringValidations('roomId', model.roomId);
-  stringValidations('name', model.name, SHORT_NAME_LENGTH, 4, true);
+  stringValidations('name', model.name, LONG_NAME_LENGTH, 4, true);
   stringValidations('avatar', model.avatar);
   stringValidations('topic', model.topic, DESCRIPTION_LENGTH);
   booleanValidations('isDirect', model.isDirect);

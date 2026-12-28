@@ -8,7 +8,7 @@ import { validateVestTree, vestErrors } from "@okr/shared-util-angular";
 import { coerceBoolean } from "@okr/shared-util-core";
 
 import { FIREBASE_USER_SHAPE, firebaseUserFormValidations, UserI18n } from "@okr/user-util";
-import { EMAIL_LENGTH, NAME_LENGTH, PHONE_LENGTH, URL_LENGTH } from '@okr/shared-constants';
+import { EMAIL_LENGTH, LONG_NAME_LENGTH, PHONE_LENGTH, URL_LENGTH } from '@okr/shared-constants';
 
 @Component({
   selector: 'okr-fbuser-form',
@@ -33,7 +33,7 @@ import { EMAIL_LENGTH, NAME_LENGTH, PHONE_LENGTH, URL_LENGTH } from '@okr/shared
                 <okr-error-note [errors]="uidErrors()" />
               </ion-col>
               <ion-col size="12" size-md="6">
-                <okr-text-input [i18n]="displayNameI18n()" [maxLength]="nameLength" [readOnly]="isReadOnly()" [value]="displayName()" (valueChange)="onFieldChange('displayName', $event)" [copyable]=true />
+                <okr-text-input [i18n]="displayNameI18n()" [maxLength]="longNameLength" [readOnly]="isReadOnly()" [value]="displayName()" (valueChange)="onFieldChange('displayName', $event)" [copyable]=true />
                 <okr-error-note [errors]="displayNameErrors()" />
               </ion-col>
               <ion-col size="12" size-md="6">
@@ -81,7 +81,7 @@ export class FbuserForm {
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly emailLength = EMAIL_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
-  protected readonly nameLength = NAME_LENGTH;
+  protected readonly longNameLength = LONG_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly urlLength = URL_LENGTH;
   // inputs

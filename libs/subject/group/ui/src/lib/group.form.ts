@@ -9,7 +9,7 @@ import { coerceBoolean, hasRole } from '@okr/shared-util-core';
 
 import { Avatars } from '@okr/avatar-ui';
 import { getGroupKeyFromName, GROUP_COLOR_LENGTH, groupValidations, GroupI18n } from '@okr/subject-group-util';
-import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
 
 @Component({
   selector: 'okr-group-form',
@@ -69,7 +69,7 @@ import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/sh
               <ion-col size="12" size-md="6">
                 <okr-text-input
                   [i18n]="nameI18n()"
-                  [value]="name()" (valueChange)="onFieldChange('name', $event)" [maxLength]="shortNameLength"
+                  [value]="name()" (valueChange)="onFieldChange('name', $event)" [maxLength]="longNameLength"
                   [readOnly]="isReadOnly()"
                   [showHelper]="true"
                 />
@@ -253,7 +253,6 @@ import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/sh
 })
 export class GroupForm {
   /** kept in step with the cap the Vest suite enforces on this field */
-  protected readonly shortNameLength = SHORT_NAME_LENGTH;
   protected readonly longNameLength = LONG_NAME_LENGTH;
   protected readonly colorLength = GROUP_COLOR_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */

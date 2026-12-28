@@ -77,7 +77,7 @@ import { ZefixLookup } from './zefix-lookup';
             --------------------------------------------------->
             <ion-row>
               <ion-col size="10">
-                <okr-text-input [i18n]="streetNameI18n()" [value]="streetName()" (valueChange)="onFieldChange('streetName', $event)" autocomplete="street-address" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                <okr-text-input [i18n]="streetNameI18n()" [value]="streetName()" (valueChange)="onFieldChange('streetName', $event)" autocomplete="street-address" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                 <okr-error-note [errors]="streetNameErrors()" />                                                                                                                     
               </ion-col>
               <ion-col size="2">
@@ -158,6 +158,7 @@ export class OrgNewForm {
   protected readonly phoneLength = PHONE_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly nameLength = LONG_NAME_LENGTH;
+  protected readonly longNameLength = LONG_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly shortNameLength = SHORT_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */

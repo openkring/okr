@@ -1,4 +1,4 @@
-import { JOURNAL_GUEST_TAG, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { JOURNAL_GUEST_TAG, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import type { JournalGuestLink } from '@okr/shared-models';
 import { guestLinkState } from '@okr/travel-journal-util';
 
@@ -51,10 +51,10 @@ export function isReleasedGuest(person: Record<string, unknown> | undefined, ten
   return tags.includes(JOURNAL_GUEST_TAG) && !isLivePerson(person, tenantId);
 }
 
-/** A name of the invite form: trimmed, 1 to `SHORT_NAME_LENGTH` characters, else undefined. */
+/** A name of the invite form: trimmed, 1 to `LONG_NAME_LENGTH` characters, else undefined. */
 export function inviteName(raw: unknown): string | undefined {
   const name = typeof raw === 'string' ? raw.trim() : '';
-  return name.length >= 1 && name.length <= SHORT_NAME_LENGTH ? name : undefined;
+  return name.length >= 1 && name.length <= LONG_NAME_LENGTH ? name : undefined;
 }
 
 /** The checked fields of an invitation, `typed` being the email as it was typed; undefined when one is missing or malformed. */

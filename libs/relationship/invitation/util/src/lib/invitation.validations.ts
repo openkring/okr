@@ -1,6 +1,6 @@
 import { staticSuite } from 'vest';
 
-import { DESCRIPTION_LENGTH, NAME_LENGTH, WORD_LENGTH } from '@okr/shared-constants';
+import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, NAME_LENGTH, WORD_LENGTH } from '@okr/shared-constants';
 import { InvitationModel } from '@okr/shared-models';
 import { booleanValidations, dateTimeValidations, dateValidations, stringValidations } from '@okr/shared-util-core';
 
@@ -16,13 +16,13 @@ export const invitationValidations = staticSuite((model: InvitationModel) => {
 
   // invitee
   stringValidations('inviteeKey', model.inviteeKey);
-  stringValidations('inviteeFirstName', model.inviteeFirstName, NAME_LENGTH);
-  stringValidations('inviteeLastName', model.inviteeLastName, NAME_LENGTH);
+  stringValidations('inviteeFirstName', model.inviteeFirstName, LONG_NAME_LENGTH);
+  stringValidations('inviteeLastName', model.inviteeLastName, LONG_NAME_LENGTH);
 
   // inviter
   stringValidations('inviterKey', model.inviterKey);
-  stringValidations('inviterFirstName', model.inviterFirstName, NAME_LENGTH);
-  stringValidations('inviterLastName', model.inviterLastName, NAME_LENGTH);
+  stringValidations('inviterFirstName', model.inviterFirstName, LONG_NAME_LENGTH);
+  stringValidations('inviterLastName', model.inviterLastName, LONG_NAME_LENGTH);
 
   // calevent
   stringValidations('caleventKey', model.caleventKey);

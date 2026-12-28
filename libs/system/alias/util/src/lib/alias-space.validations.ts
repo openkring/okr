@@ -1,6 +1,6 @@
 import { enforce, staticSuite, test } from 'vest';
 
-import { DESCRIPTION_LENGTH, NAME_LENGTH, WORD_LENGTH } from '@okr/shared-constants';
+import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, NAME_LENGTH } from '@okr/shared-constants';
 import { AliasSpaceModel } from '@okr/shared-models';
 import { baseValidations, numberValidations, stringValidations } from '@okr/shared-util-core';
 
@@ -20,7 +20,7 @@ export const aliasSpaceValidations = staticSuite(
 
     baseValidations(model, tenants, tags);
 
-    stringValidations('name', model.name, WORD_LENGTH);
+    stringValidations('name', model.name, LONG_NAME_LENGTH);
     stringValidations('label', model.label, NAME_LENGTH);
     stringValidations('notes', model.notes, DESCRIPTION_LENGTH);
     // 4 ist die untere Grenze, ab der ein 'base32-safe'-Code nicht trivial erratbar ist;

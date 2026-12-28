@@ -6,7 +6,7 @@ import { BexioIdMask, ChSsnMask } from '@okr/shared-config';
 import { CategoryListModel, City, RoleName, UserModel } from '@okr/shared-models';
 import { CategorySelect, Checkbox, CheckboxI18n, Chips, CountrySelect, CountrySelectI18n, DateInput, DateInputI18n, EmailInput, EmailInputI18n, ErrorNote, TextareaInput, TextareaInputI18n, PhoneInput, PhoneInputI18n, TextInput, TextInputI18n, ImgDirective } from '@okr/shared-ui';
 import { coerceBoolean, getTodayStr, hasRole, isFieldShown, NO_HIDDEN_FIELDS } from '@okr/shared-util-core';
-import { CITY_LENGTH, DEFAULT_DATE, DEFAULT_EMAIL, DEFAULT_GENDER, DEFAULT_ID, DEFAULT_KEY, DEFAULT_LOCALE, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_PHONE, DEFAULT_TAGS, DEFAULT_URL, DESCRIPTION_LENGTH, EMAIL_LENGTH, NUMBER_LENGTH, PHONE_LENGTH, SHORT_NAME_LENGTH, ZIP_LENGTH } from '@okr/shared-constants';
+import { CITY_LENGTH, DEFAULT_DATE, DEFAULT_EMAIL, DEFAULT_GENDER, DEFAULT_ID, DEFAULT_KEY, DEFAULT_LOCALE, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_PHONE, DEFAULT_TAGS, DEFAULT_URL, DESCRIPTION_LENGTH, EMAIL_LENGTH, LONG_NAME_LENGTH, NUMBER_LENGTH, PHONE_LENGTH, SHORT_NAME_LENGTH, ZIP_LENGTH } from '@okr/shared-constants';
 import { AhvFormat, formatAhv, validateVestTree, vestErrors } from '@okr/shared-util-angular';
 
 import { AvatarPipe } from '@okr/avatar-ui';
@@ -41,7 +41,7 @@ import { PersonLookup } from './person-lookup';
                   [i18n]="firstNameI18n()"
                   [value]="firstName()" (valueChange)="onFieldChange('firstName', $event)"
                   autocomplete="given-name"
-                  [maxLength]="shortNameLength" [readOnly]="isReadOnly()"
+                  [maxLength]="longNameLength" [readOnly]="isReadOnly()"
                   [autofocus]="true"
                   [clearInput]="false"
                   [maxLength]=30
@@ -56,7 +56,7 @@ import { PersonLookup } from './person-lookup';
                   autocomplete="family-name"
                   [readOnly]="isReadOnly()"
                   [clearInput]="false"
-                  [maxLength]="shortNameLength" />
+                  [maxLength]="longNameLength" />
                 <okr-error-note [errors]="lastNameErrors()" />
               </ion-col>
             </ion-row>
@@ -116,7 +116,7 @@ import { PersonLookup } from './person-lookup';
                     [value]="streetName()" (valueChange)="onFieldChange('streetName', $event)"
                     autocomplete="street-address"
                     [clearInput]="false"
-                    [maxLength]="shortNameLength" [readOnly]="isReadOnly()"
+                    [maxLength]="longNameLength" [readOnly]="isReadOnly()"
                   />
                   <okr-error-note [errors]="streetNameErrors()" />
                 </ion-col>
@@ -300,6 +300,7 @@ export class PersonNewForm {
   protected readonly phoneLength = PHONE_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly shortNameLength = SHORT_NAME_LENGTH;
+  protected readonly longNameLength = LONG_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly numberLength = NUMBER_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */

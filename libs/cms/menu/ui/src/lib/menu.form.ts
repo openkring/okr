@@ -2,7 +2,7 @@ import { Component, computed, effect, input, model, output } from '@angular/core
 import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent, IonCol, IonGrid, IonItem, IonLabel, IonRow } from '@ionic/angular';
 
-import { DEFAULT_MENU_ACTION, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_ROLE, DEFAULT_TAGS, DEFAULT_URL, DESCRIPTION_LENGTH, LONG_NAME_LENGTH, MAX_STATIC_BULLET_SIZE, MAX_SUBMENU_OFFSET, MIN_STATIC_BULLET_SIZE, NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DEFAULT_MENU_ACTION, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_ROLE, DEFAULT_TAGS, DEFAULT_URL, DESCRIPTION_LENGTH, LONG_NAME_LENGTH, MAX_STATIC_BULLET_SIZE, MAX_SUBMENU_OFFSET, MIN_STATIC_BULLET_SIZE, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { BaseProperty, CategoryListModel, MenuItemModel, RoleName, StaticMenuConfig, UserModel } from '@okr/shared-models';
 import { CategorySelect, Chips, ErrorNote, Color, TextareaInput, TextareaInputI18n, NumberInput, NumberInputI18n, StringList, StringSelect, StringSelectI18n, TextInput, TextInputI18n, UrlInput, UrlInputI18n, IconInput } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
@@ -41,7 +41,7 @@ import { RichTextInput } from '@okr/shared-ui-editor';
           <ion-grid>
             <ion-row>
               <ion-col size="12" size-md="6">
-                <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" [autofocus]="true" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" [showHelper]=true />
+                <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" [autofocus]="true" [maxLength]="longNameLength" [readOnly]="isReadOnly()" [showHelper]=true />
                 <okr-error-note [errors]="nameErrors()" />
               </ion-col>
 
@@ -395,7 +395,6 @@ export class MenuForm {
   // passing constants to template
   /** kept in step with the upper bound the Vest suite enforces on submenuOffset */
   protected readonly submenuOffsetMax = MAX_SUBMENU_OFFSET;
-  protected nameLength = NAME_LENGTH;
 
   /******************************* actions *************************************** */
   protected onFieldChange(fieldName: string, fieldValue: string | string[] | number | BaseProperty[] | StaticMenuConfig): void {

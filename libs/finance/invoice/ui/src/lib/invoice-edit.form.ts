@@ -2,7 +2,7 @@ import { Component, computed, effect, input, model, output, signal } from '@angu
 import { form } from '@angular/forms/signals';
 import { IonButton, IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonItem, IonLabel, IonNote, IonRow } from '@ionic/angular';
 
-import { DEFAULT_NOTES, DEFAULT_TAGS, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DEFAULT_NOTES, DEFAULT_TAGS, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { AccountModel, InvoiceModel, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { DateInput, DateInputI18n, ErrorNote, TextareaInput, TextareaInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
@@ -46,7 +46,7 @@ import { InvoicePositionsForm } from './invoice-positions.form';
                 </ion-col>
                 <ion-col size="12" size-md="8">
                   <okr-text-input [i18n]="titleI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)"
-                    [autofocus]="!isReadOnly()" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                    [autofocus]="!isReadOnly()" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="titleErrors()" />
                 </ion-col>
               </ion-row>
@@ -123,7 +123,7 @@ import { InvoicePositionsForm } from './invoice-positions.form';
 })
 export class InvoiceEditForm {
   /** kept in step with the cap the Vest suite enforces on this field */
-  protected readonly shortNameLength = SHORT_NAME_LENGTH;
+  protected readonly longNameLength = LONG_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on the notes */
   protected readonly notesLength = INVOICE_NOTES_LENGTH;
 

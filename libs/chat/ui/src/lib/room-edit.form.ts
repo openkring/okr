@@ -4,7 +4,7 @@ import { IonCard, IonCardContent, IonCol, IonGrid, IonRow } from '@ionic/angular
 
 import { MatrixRoom, UserModel } from '@okr/shared-models';
 import { Checkbox, CheckboxI18n, ErrorNote, TextareaInput, TextareaInputI18n, NumberInput, NumberInputI18n, TextInput, TextInputI18n, UrlInput, UrlInputI18n } from '@okr/shared-ui';
-import { DEFAULT_NAME, DEFAULT_URL, DESCRIPTION_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DEFAULT_NAME, DEFAULT_URL, DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 
 import { roomValidations } from '@okr/chat-util';
@@ -57,7 +57,7 @@ export interface RoomEditFormI18n {
                 <okr-error-note [errors]="roomIdErrors()" />
               </ion-col>
               <ion-col size="12" size-md="6">
-                <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" [readOnly]="false" [autofocus]="true" [maxLength]="shortNameLength" />
+                <okr-text-input [i18n]="nameI18n()" [value]="name()" (valueChange)="onFieldChange('name', $event)" [readOnly]="false" [autofocus]="true" [maxLength]="longNameLength" />
                 <okr-error-note [errors]="nameErrors()" />
               </ion-col>
               <ion-col size="12" size-md="6">
@@ -82,7 +82,7 @@ export interface RoomEditFormI18n {
 })
 export class RoomEditForm {
   /** kept in step with the cap the Vest suite enforces on this field */
-  protected readonly shortNameLength = SHORT_NAME_LENGTH;
+  protected readonly longNameLength = LONG_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly descriptionLength = DESCRIPTION_LENGTH;
   // inputs

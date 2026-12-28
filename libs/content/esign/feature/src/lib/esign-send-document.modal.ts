@@ -7,6 +7,7 @@ import {
   ModalController, ToastController,
 } from '@ionic/angular';
 
+import { LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { ChangeConfirmation, Header, TextareaInput, TextareaInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { I18nService } from '@okr/shared-i18n';
 import { dismissOverlay, validateVestTree } from '@okr/shared-util-angular';
@@ -91,7 +92,7 @@ type SendStatus = 'uploading' | 'scanning' | 'ready' | 'no-fields' | 'sending' |
                 <ion-col size="12" size-md="6">
                   <okr-text-input [i18n]="initiatorI18n()" [value]="formData().initiatorAliasName"
                     (valueChange)="onFieldChange('initiatorAliasName', $event)"
-                    [readOnly]="false" [autofocus]="true" [maxLength]="30" />
+                    [readOnly]="false" [autofocus]="true" [maxLength]="longNameLength" />
                 </ion-col>
                 <ion-col size="12" size-md="6">
                   <ion-item lines="none">
@@ -149,6 +150,9 @@ export class EsignSendDocumentModal implements OnInit {
   private readonly modalController = inject(ModalController);
   private readonly toastController = inject(ToastController);
   protected readonly esignService  = inject(EsignService);
+
+  /** kept in step with the cap the Vest suite enforces on the sender name */
+  protected readonly longNameLength = LONG_NAME_LENGTH;
 
   protected readonly status       = signal<SendStatus>('uploading');
   protected readonly errorMessage = signal('');

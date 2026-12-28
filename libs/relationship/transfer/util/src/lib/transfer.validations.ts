@@ -1,6 +1,6 @@
 import { staticSuite } from 'vest';
 
-import { DESCRIPTION_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { TransferModel } from '@okr/shared-models';
 import { booleanValidations, dateValidations, numberValidations, stringValidations } from '@okr/shared-util-core';
 
@@ -13,7 +13,7 @@ export const transferValidations = staticSuite((model: TransferModel, tenants: s
   stringValidations('index', model.index);
   //tagValidations('tags', model.tags);
   stringValidations('notes', model.notes, DESCRIPTION_LENGTH);
-  stringValidations('name', model.name, SHORT_NAME_LENGTH);
+  stringValidations('name', model.name, LONG_NAME_LENGTH);
 
   // transfer
   dateValidations('dateOfTransfer', model.dateOfTransfer);

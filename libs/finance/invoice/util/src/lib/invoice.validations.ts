@@ -1,6 +1,6 @@
 import { enforce, omitWhen, staticSuite, test } from 'vest';
 
-import { SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { InvoiceModel } from '@okr/shared-models';
 import { baseValidations, dateValidations, isAfterDate, stringValidations } from '@okr/shared-util-core';
 
@@ -9,7 +9,7 @@ export const INVOICE_NOTES_LENGTH = 2000;
 
 export const invoiceValidations = staticSuite((model: InvoiceModel, tenants: string, tags: string) => {
   baseValidations(model, tenants, tags);
-  stringValidations('title', model.title, SHORT_NAME_LENGTH);
+  stringValidations('title', model.title, LONG_NAME_LENGTH);
   stringValidations('invoiceId', model.invoiceId, SHORT_NAME_LENGTH);
   // the server's own cap (writeInvoice cuts longer notes), not DESCRIPTION_LENGTH: a longer note would
   // be saved shortened without a word. A plain test, since check-forms reserves stringValidations caps

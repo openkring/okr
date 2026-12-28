@@ -1,6 +1,6 @@
 import { enforce, omitWhen, staticSuite, test } from 'vest';
 
-import { SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { BillModel } from '@okr/shared-models';
 import { baseValidations, dateValidations, isAfterDate, stringValidations } from '@okr/shared-util-core';
 
@@ -12,7 +12,7 @@ import { BILL_IBAN_LENGTH, BILL_REFERENCE_LENGTH, BILL_TITLE_MAX_LENGTH } from '
  */
 export const billValidations = staticSuite((model: BillModel, tenants: string, tags: string) => {
   baseValidations(model, tenants, tags);
-  stringValidations('title', model.title, SHORT_NAME_LENGTH);
+  stringValidations('title', model.title, LONG_NAME_LENGTH);
   stringValidations('billId', model.billId, SHORT_NAME_LENGTH);
   dateValidations('billDate', model.billDate);
   dateValidations('dueDate', model.dueDate);

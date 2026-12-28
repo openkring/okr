@@ -1,6 +1,6 @@
 import { staticSuite } from 'vest';
 
-import { SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { stringValidations } from '@okr/shared-util-core';
 
 /** The editable fields collected by the send-document action modal. */
@@ -14,6 +14,6 @@ export interface EsignSendFormModel {
 
 export const esignSendValidations = staticSuite((model: EsignSendFormModel) => {
   // initiatorAliasName is required by the esignSendDocument Cloud Function.
-  stringValidations('initiatorAliasName', model.initiatorAliasName, SHORT_NAME_LENGTH, 1, true);
+  stringValidations('initiatorAliasName', model.initiatorAliasName, LONG_NAME_LENGTH, 1, true);
   stringValidations('comment', model.comment, 1000);
 });

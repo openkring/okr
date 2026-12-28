@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMMENT_LENGTH, JOURNAL_GUEST_TAG, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { COMMENT_LENGTH, JOURNAL_GUEST_TAG, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { AddressModel, InvitationModel, PersonModel, PrivacyUsage } from '@okr/shared-models';
 import { getPersonIndex } from '@okr/subject-person-util';
 import { getAddressIndex } from '@okr/subject-address-util';
@@ -52,9 +52,9 @@ describe('validateInviteGuestInput', () => {
     expect(validateInviteGuestInput({ ...ok, lastName: 42 })).toBeUndefined();
   });
   it('refuses names over the person-name length constant', () => {
-    expect(validateInviteGuestInput({ ...ok, firstName: 'a'.repeat(SHORT_NAME_LENGTH) })).toBeDefined();
-    expect(validateInviteGuestInput({ ...ok, firstName: 'a'.repeat(SHORT_NAME_LENGTH + 1) })).toBeUndefined();
-    expect(validateInviteGuestInput({ ...ok, lastName: 'a'.repeat(SHORT_NAME_LENGTH + 1) })).toBeUndefined();
+    expect(validateInviteGuestInput({ ...ok, firstName: 'a'.repeat(LONG_NAME_LENGTH) })).toBeDefined();
+    expect(validateInviteGuestInput({ ...ok, firstName: 'a'.repeat(LONG_NAME_LENGTH + 1) })).toBeUndefined();
+    expect(validateInviteGuestInput({ ...ok, lastName: 'a'.repeat(LONG_NAME_LENGTH + 1) })).toBeUndefined();
   });
   it('refuses a bad email', () => {
     expect(validateInviteGuestInput({ ...ok, email: '' })).toBeUndefined();

@@ -2,7 +2,7 @@ import { Component, computed, effect, input, model, output, signal } from '@angu
 import { form } from '@angular/forms/signals';
 import { IonButton, IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonItem, IonLabel, IonNote, IonRow } from '@ionic/angular';
 
-import { DEFAULT_NOTES, DEFAULT_TAGS, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { DEFAULT_NOTES, DEFAULT_TAGS, LONG_NAME_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
 import { AccountModel, BillLine, BillModel, CostCenterModel, ProjectModel, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { DateInput, DateInputI18n, ErrorNote, TextareaInput, TextareaInputI18n, TextInput, TextInputI18n } from '@okr/shared-ui';
@@ -107,8 +107,8 @@ import { BillLinesForm } from './bill-lines.form';
 export class BillEditForm {
   /** kept in step with the caps the Vest suite enforces on these fields */
   protected readonly shortNameLength = SHORT_NAME_LENGTH;
-  /** details mode enforces the server's title limit (suite and template share it); draft keeps the short name length */
-  protected readonly titleMaxLength = computed(() => (this.mode() === 'details' ? BILL_TITLE_MAX_LENGTH : SHORT_NAME_LENGTH));
+  /** details mode enforces the server's title limit (suite and template share it); draft keeps the long name length */
+  protected readonly titleMaxLength = computed(() => (this.mode() === 'details' ? BILL_TITLE_MAX_LENGTH : LONG_NAME_LENGTH));
   protected readonly referenceLength = BILL_REFERENCE_LENGTH;
   protected readonly ibanLength = BILL_IBAN_LENGTH;
 

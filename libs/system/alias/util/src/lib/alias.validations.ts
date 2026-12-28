@@ -1,6 +1,6 @@
 import { enforce, omitWhen, staticSuite, test } from 'vest';
 
-import { DESCRIPTION_LENGTH, NAME_LENGTH, WORD_LENGTH } from '@okr/shared-constants';
+import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, NAME_LENGTH, WORD_LENGTH } from '@okr/shared-constants';
 import { AliasModel } from '@okr/shared-models';
 import { baseValidations, numberValidations, stringValidations } from '@okr/shared-util-core';
 
@@ -18,7 +18,7 @@ export const aliasValidations = staticSuite(
 
     baseValidations(model, tenants, tags);
 
-    stringValidations('space', model.space, WORD_LENGTH);
+    stringValidations('space', model.space, LONG_NAME_LENGTH);
     stringValidations('alias', model.alias, WORD_LENGTH);
     stringValidations('original', model.original, NAME_LENGTH);
     stringValidations('notes', model.notes, DESCRIPTION_LENGTH);

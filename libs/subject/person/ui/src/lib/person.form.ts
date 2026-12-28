@@ -7,7 +7,7 @@ import { BaseProperty, CategoryListModel, PrivacyAccessor, PrivacySettings, Role
 import { CategorySelect, Chips, DateInput, DateInputI18n, TextareaInput, TextareaInputI18n, PropertyList, PropertyListI18n, TextInput, TextInputI18n , ErrorNote} from '@okr/shared-ui';
 import { areNotesVisible, areTagsVisible, coerceBoolean, hasRole, isFieldShown, isVaultFieldVisible, isVisibleToUser, NO_HIDDEN_FIELDS } from '@okr/shared-util-core';
 import { externalIdKeyOptions, fromProperties, PersonFormModel, personValidations, PersonI18n, toProperties } from '@okr/subject-person-util';
-import { BEXIO_ID_LENGTH, DEFAULT_DATE, DEFAULT_GENDER, DEFAULT_ID, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, SHORT_NAME_LENGTH } from '@okr/shared-constants';
+import { BEXIO_ID_LENGTH, DEFAULT_DATE, DEFAULT_GENDER, DEFAULT_ID, DEFAULT_NAME, DEFAULT_NOTES, DEFAULT_TAGS, DESCRIPTION_LENGTH, LONG_NAME_LENGTH } from '@okr/shared-constants';
 import { AhvFormat, formatAhv, validateVestTree, vestErrors } from '@okr/shared-util-angular';
 
 @Component({
@@ -36,7 +36,7 @@ import { AhvFormat, formatAhv, validateVestTree, vestErrors } from '@okr/shared-
             @if(isShown('title')) {
               <ion-row>
                 <ion-col size="12" size-md="6">
-                  <okr-text-input [i18n]="titleI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)" autocomplete="honorific-prefix" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                  <okr-text-input [i18n]="titleI18n()" [value]="title()" (valueChange)="onFieldChange('title', $event)" autocomplete="honorific-prefix" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="titleErrors()" />
                 </ion-col>
               </ion-row>
@@ -44,12 +44,12 @@ import { AhvFormat, formatAhv, validateVestTree, vestErrors } from '@okr/shared-
 
             <ion-row>
               <ion-col size="12" size-md="6">
-                <okr-text-input [i18n]="firstNameI18n()" [value]="firstName()" (valueChange)="onFieldChange('firstName', $event)" autocomplete="given-name" [autofocus]="true" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                <okr-text-input [i18n]="firstNameI18n()" [value]="firstName()" (valueChange)="onFieldChange('firstName', $event)" autocomplete="given-name" [autofocus]="true" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                 <okr-error-note [errors]="firstNameErrors()" />
               </ion-col>
 
               <ion-col size="12" size-md="6">
-                <okr-text-input [i18n]="lastNameI18n()" [value]="lastName()" (valueChange)="onFieldChange('lastName', $event)" autocomplete="family-name" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                <okr-text-input [i18n]="lastNameI18n()" [value]="lastName()" (valueChange)="onFieldChange('lastName', $event)" autocomplete="family-name" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                 <okr-error-note [errors]="lastNameErrors()" />
               </ion-col>
             </ion-row>
@@ -58,14 +58,14 @@ import { AhvFormat, formatAhv, validateVestTree, vestErrors } from '@okr/shared-
               <ion-row>
                 @if(isShown('nickname')) {
                   <ion-col size="12" size-md="6">
-                    <okr-text-input [i18n]="nicknameI18n()" [value]="nickname()" (valueChange)="onFieldChange('nickname', $event)" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                    <okr-text-input [i18n]="nicknameI18n()" [value]="nickname()" (valueChange)="onFieldChange('nickname', $event)" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                     <okr-error-note [errors]="nicknameErrors()" />
                   </ion-col>
                 }
 
                 @if(isShown('maidenName')) {
                   <ion-col size="12" size-md="6">
-                    <okr-text-input [i18n]="maidenNameI18n()" [value]="maidenName()" (valueChange)="onFieldChange('maidenName', $event)" [maxLength]="shortNameLength" [readOnly]="isReadOnly()" />
+                    <okr-text-input [i18n]="maidenNameI18n()" [value]="maidenName()" (valueChange)="onFieldChange('maidenName', $event)" [maxLength]="longNameLength" [readOnly]="isReadOnly()" />
                     <okr-error-note [errors]="maidenNameErrors()" />
                   </ion-col>
                 }
@@ -141,7 +141,7 @@ export class PersonForm {
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly bexioIdLength = BEXIO_ID_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
-  protected readonly shortNameLength = SHORT_NAME_LENGTH;
+  protected readonly longNameLength = LONG_NAME_LENGTH;
   /** kept in step with the cap the Vest suite enforces on this field */
   protected readonly descriptionLength = DESCRIPTION_LENGTH;
   public readonly i18n = input.required<PersonI18n>();
