@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { combineLatest, from, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
@@ -11,7 +11,7 @@ import { activeFirebaseApp } from '@okr/shared-config';
 import { AppConfigService, PortalDeviceService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { Header, ImgDirective, LegalLinks, openRulesModal } from '@okr/shared-ui';
+import { Header, ImgDirective, LegalLinks, openRulesModal, Spinner } from '@okr/shared-ui';
 import { resourceParams } from '@okr/shared-util-angular';
 import { getImgixUrlWithAutoParams } from '@okr/shared-util-core';
 import {
@@ -20,6 +20,9 @@ import {
 } from '@okr/aoc-util';
 
 import { switchToTenant } from './tenant-handoff';
+
+/** The longest wait for the login and listed tenants (slow network, offline) before the list shows without them. */
+const MAX_WAIT_MS = 5_000;
 
 /** Never throws: reading `localStorage` itself throws where site data is blocked. */
 function deviceStorage(): Storage | undefined {
@@ -40,7 +43,7 @@ function deviceStorage(): Storage | undefined {
   selector: 'okr-portal-chooser-page',
   standalone: true,
   imports: [
-    Header, ImgDirective, LegalLinks,
+    Header, ImgDirective, LegalLinks, Spinner,
     IonBadge, IonContent, IonItem, IonItemOption, IonItemOptions, IonItemSliding, IonLabel, IonList, IonListHeader, IonNote,
   ],
   styles: [`
@@ -51,34 +54,38 @@ function deviceStorage(): Storage | undefined {
     <okr-header [i18n]="{ title: i18n.portal_title() }" [showCloseButton]="false"
       [infoTitle]="i18n.portal_info_title()" (infoClicked)="showInfo()" />
     <ion-content>
-      @if (entries().length === 0) {
-        <ion-note class="empty ion-text-wrap" color="medium">{{ i18n.portal_empty() }}</ion-note>
+      @if (isReady()) {
+        @if (entries().length === 0) {
+          <ion-note class="empty ion-text-wrap" color="medium">{{ i18n.portal_empty() }}</ion-note>
+        }
+        @for (section of sections(); track section.source) {
+          <ion-list>
+            <ion-list-header>{{ section.title }}</ion-list-header>
+            @for (entry of section.entries; track entry.tenantId) {
+              <ion-item-sliding [disabled]="entry.source !== 'saved'">
+                <ion-item button (click)="open(entry)" [detail]="true">
+                  @if (logoSrc(entry); as src) {
+                    <img okrImg class="logo" slot="start" [src]="src" [alt]="entry.name" />
+                  }
+                  <ion-label>{{ entry.name }}</ion-label>
+                  @if (badgeFor(entry); as count) {
+                    <ion-badge slot="end" color="danger">{{ count }}</ion-badge>
+                  }
+                </ion-item>
+                <ion-item-options side="end">
+                  @if (signedIn().has(entry.tenantId)) {
+                    <ion-item-option color="medium" (click)="signOut(entry)">{{ i18n.portal_sign_out() }}</ion-item-option>
+                  }
+                  <ion-item-option color="danger" (click)="remove(entry)">{{ i18n.portal_remove() }}</ion-item-option>
+                </ion-item-options>
+              </ion-item-sliding>
+            }
+          </ion-list>
+        }
+        <okr-legal-links [i18n]="{ privacy: i18n.portal_privacy(), terms: i18n.portal_terms(), imprint: i18n.portal_imprint() }" />
+      } @else {
+        <okr-spinner />
       }
-      @for (section of sections(); track section.source) {
-        <ion-list>
-          <ion-list-header>{{ section.title }}</ion-list-header>
-          @for (entry of section.entries; track entry.tenantId) {
-            <ion-item-sliding [disabled]="entry.source !== 'saved'">
-              <ion-item button (click)="open(entry)" [detail]="true">
-                @if (logoSrc(entry); as src) {
-                  <img okrImg class="logo" slot="start" [src]="src" [alt]="entry.name" />
-                }
-                <ion-label>{{ entry.name }}</ion-label>
-                @if (badgeFor(entry); as count) {
-                  <ion-badge slot="end" color="danger">{{ count }}</ion-badge>
-                }
-              </ion-item>
-              <ion-item-options side="end">
-                @if (signedIn().has(entry.tenantId)) {
-                  <ion-item-option color="medium" (click)="signOut(entry)">{{ i18n.portal_sign_out() }}</ion-item-option>
-                }
-                <ion-item-option color="danger" (click)="remove(entry)">{{ i18n.portal_remove() }}</ion-item-option>
-              </ion-item-options>
-            </ion-item-sliding>
-          }
-        </ion-list>
-      }
-      <okr-legal-links [i18n]="{ privacy: i18n.portal_privacy(), terms: i18n.portal_terms(), imprint: i18n.portal_imprint() }" />
     </ion-content>
   `,
 })
@@ -94,7 +101,12 @@ export class PortalChooserPage {
   /** Saved tenants, other than the open one, with a session on this device («Abmelden» offered). */
   protected readonly signedIn = signal<ReadonlySet<string>>(new Set());
 
+  /** MAX_WAIT_MS are over: show what is there. */
+  private readonly gaveUp = signal(false);
+
   constructor() {
+    const timer = setTimeout(() => this.gaveUp.set(true), MAX_WAIT_MS);
+    inject(DestroyRef).onDestroy(() => clearTimeout(timer));
     void this.portalDevice.refresh(true);
     void this.loadSessions();
   }
@@ -115,13 +127,13 @@ export class PortalChooserPage {
   });
 
   private readonly listedResource = rxResource({
-    stream: () => this.appConfigService.readListedTenantIds().pipe(catchError(() => of([] as string[]))),
+    stream: () => this.appConfigService.readListedTenantIds().pipe(catchError(() => of({ ids: [] as string[], complete: true }))),
   });
 
   private readonly allIds = computed(() => [...new Set([
     ...this.saved().map((t) => t.tenantId),
     ...(this.loginTenantsResource.value()?.tenants ?? []),
-    ...(this.listedResource.value() ?? []),
+    ...(this.listedResource.value()?.ids ?? []),
   ])]);
 
   private readonly configsResource = rxResource({
@@ -140,11 +152,26 @@ export class PortalChooserPage {
     },
   });
 
+  /** The last loaded configs: the resource is empty while it reloads for a changed id list, which would blank the list. */
+  private readonly configs = linkedSignal<Map<string, TenantConfigMeta> | undefined, Map<string, TenantConfigMeta>>({
+    source: () => this.configsResource.value(),
+    computation: (loaded, previous) => loaded ?? previous?.value ?? new Map<string, TenantConfigMeta>(),
+  });
+
+  /** True once session, login tenants, listed tenants and configs are all there, so the list appears once; never goes back. */
+  protected readonly isReady = linkedSignal<boolean, boolean>({
+    source: () => this.gaveUp() || (this.appStore.isUserSessionReady()
+      && !this.loginTenantsResource.isLoading()
+      && this.listedResource.value()?.complete === true
+      && !this.configsResource.isLoading()),
+    computation: (ready, previous) => ready || (previous?.value ?? false),
+  });
+
   protected readonly entries = computed(() => buildChooserEntries(
     this.saved(),
     this.loginTenantsResource.value()?.tenants ?? [],
-    this.listedResource.value() ?? [],
-    this.configsResource.value() ?? new Map<string, TenantConfigMeta>(),
+    this.listedResource.value()?.ids ?? [],
+    this.configs(),
   ));
 
   protected readonly sections = computed(() => {

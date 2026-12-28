@@ -44,12 +44,16 @@ export class AppConfigService {
 
   /**
    * The tenants listed in the iOS portal's chooser (`listedInPortal`, spec 1.179 §6.2). `app-config`
-   * is world-readable, so this works before any login.
+   * is world-readable, so this works before any login. `complete` is false while the ids come from the
+   * local cache only: that snapshot can hold just the app-configs this device happened to read.
    */
-  public readListedTenantIds(): Observable<string[]> {
+  public readListedTenantIds(): Observable<{ ids: string[]; complete: boolean }> {
     return this.firestoreService
-      .searchData<AppConfig & { okey?: string }>(AppConfigCollection, [{ key: 'listedInPortal', operator: '==', value: true }], 'none')
-      .pipe(map((configs) => configs.map((c) => c.okey).filter((id): id is string => !!id)));
+      .searchDataWithMeta<AppConfig & { okey?: string }>(AppConfigCollection, [{ key: 'listedInPortal', operator: '==', value: true }], 'none')
+      .pipe(map(({ items, fromCache, failed }) => ({
+        ids: items.map((c) => c.okey).filter((id): id is string => !!id),
+        complete: !fromCache || failed,
+      })));
   }
 
   /**
