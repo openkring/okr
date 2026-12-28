@@ -81,6 +81,11 @@ describe('FEATURE_BLOCKS Wartung rows (1.101 phase 2)', () => {
     expect(children[row + 1].name).toBe('maint-divider');
   });
 
+  it('c-persons opens for a memberAdmin in every block that declares it', () => {
+    const roles = FEATURE_BLOCKS.flatMap((b) => b.menu ?? []).filter((m) => m.key === 'c-persons').map((m) => m.roleNeeded);
+    expect(roles).toEqual(['memberAdmin', 'memberAdmin']);
+  });
+
   it('c-persons ends with the divider, the favourite-address check and the Bexio contacts page, all admin', () => {
     const tail = (findContext('c-persons')?.children ?? []).slice(-3);
     expect(tail.map(c => c.name)).toEqual(['maint-divider', 'person-check-favaddress', 'person-bexio-contacts']);

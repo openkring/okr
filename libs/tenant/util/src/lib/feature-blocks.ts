@@ -1223,7 +1223,7 @@ const subject: FeatureBlock = {
       { key: 'maint-divider', name: 'maint-divider', url: '', action: 'divider', roleNeeded: 'admin', icon: 'help-circle', label: '@item.maint-divider' },
       { key: 'chat-maintenance', name: 'chat-maintenance', url: '/chat/maintenance', action: 'navigate', roleNeeded: 'admin', icon: 'settings', label: '@item.chat-maintenance' },
     ] },
-    { key: 'c-persons', name: 'c-persons', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
+    { key: 'c-persons', name: 'c-persons', url: '', action: 'context', roleNeeded: 'memberAdmin', icon: 'help-circle', label: '', children: [
       { key: 'person-add', name: 'person-add', url: 'add', action: 'call', roleNeeded: 'memberAdmin', icon: 'add-circle', label: '@item.person-add' },
       { key: 'person-export', name: 'person-export', url: 'export', action: 'call', roleNeeded: 'contentAdmin', icon: 'download', label: '@item.person-export' },
       { key: 'person-vcard-import', name: 'person-vcard-import', url: 'importVcards', action: 'call', roleNeeded: 'memberAdmin', icon: 'upload', label: '@item.person-vcard-import' },
@@ -1444,7 +1444,7 @@ const contactsDav: FeatureBlock = {
   dependsOn: ['subject', 'vcard'],
   collections: ['contactsDavBooks', 'carddavTokens'],
   menu: [
-    { key: 'c-persons', name: 'c-persons', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
+    { key: 'c-persons', name: 'c-persons', url: '', action: 'context', roleNeeded: 'memberAdmin', icon: 'help-circle', label: '', children: [
       { key: 'person-contacts-dav', name: 'person-contacts-dav', url: 'openContactsDav', action: 'call', roleNeeded: 'admin', icon: 'tel', label: '@item.person-contacts-dav' },
     ] },
   ],
