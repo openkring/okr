@@ -23,6 +23,10 @@ export interface InstrumentTopicMove {
  * i18n is store-driven (D6): the consumer resolves cell labels and passes them in via `labels`
  * (keyed by cell id); absent, the raw `labelKey` shows as a fallback.
  *
+ * Desktop: the rows share the full available height equally; a cell with more topics than fit scrolls
+ * internally instead of growing. The host must therefore sit in a container with a definite height
+ * (e.g. directly in `ion-content`). Below 160px per row the page scrolls.
+ *
  * Mobile (< SIZE_MD): the grid collapses to full-width stacked cells in definition (reading) order.
  * List-per-cell vertical drag still works on touch; a cross-cell move on a phone is better done by
  * tapping the card (→ `topicSelected`, the consumer's edit-then-save editor changes the cell).
@@ -35,7 +39,9 @@ export interface InstrumentTopicMove {
   standalone: true,
   imports: [CdkDropListGroup, CdkDropList, CdkDrag, SvgIconPipe, IonIcon, IonBadge, IonButton],
   styles: [`
-    .board { display: grid; gap: 10px; padding: 12px; height: 100%; align-content: start; }
+    :host { display: block; height: 100%; }
+    .board { display: grid; box-sizing: border-box; gap: 10px; padding: 12px; height: 100%; }
+    .board.stacked { height: auto; }
     .cell { display: flex; flex-direction: column; background: var(--ion-color-light); border-radius: 8px; border-top: 3px solid var(--cell-accent); min-height: 96px; }
     .cell-header { display: flex; align-items: center; gap: 6px; padding: 8px 10px; cursor: pointer; }
     .cell-header .title { flex: 1; font-weight: 600; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -48,15 +54,16 @@ export interface InstrumentTopicMove {
     .source { display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; color: var(--ion-color-medium); cursor: pointer; }
     .source ion-icon { font-size: 0.9rem; }
     .empty { padding: 8px; font-size: 0.8rem; color: var(--ion-color-medium); }
+    .cell.collapsed { align-self: start; min-height: 0; }
     .cell.collapsed .cards, .cell.collapsed .add { display: none; }
     .cdk-drag-preview { box-shadow: 0 5px 5px -3px rgba(0,0,0,.2), 0 8px 10px 1px rgba(0,0,0,.14); }
     .cdk-drag-placeholder { opacity: 0.4; }
     .cdk-drop-list-dragging .card:not(.cdk-drag-placeholder) { transition: transform 200ms cubic-bezier(0, 0, 0.2, 1); }
   `],
   template: `
-    <div class="board" cdkDropListGroup
-         [style.grid-template-columns]="stacked() ? '1fr' : 'repeat(' + definition().cols + ', 1fr)'"
-         [style.grid-template-rows]="stacked() ? 'none' : 'repeat(' + definition().rows + ', minmax(96px, auto))'">
+    <div class="board" [class.stacked]="stacked()" cdkDropListGroup
+         [style.grid-template-columns]="stacked() ? '1fr' : 'repeat(' + definition().cols + ', minmax(0, 1fr))'"
+         [style.grid-template-rows]="stacked() ? 'none' : 'repeat(' + definition().rows + ', minmax(160px, 1fr))'">
       @for (bc of board(); track bc.cell.id) {
         <div class="cell" [class.collapsed]="isCollapsed(bc.cell.id)"
              [style.grid-column]="stacked() ? 'auto' : bc.cell.colStart + ' / span ' + bc.cell.colSpan"
