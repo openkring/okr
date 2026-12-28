@@ -202,8 +202,10 @@ export class MatrixInitializationService {
    */
   private async showPushSettingsHint(): Promise<void> {
     try {
-      const platform = Capacitor.isNativePlatform() ? Capacitor.getPlatform()
-        : isIOS() ? 'ios' : isAndroid() ? 'android' : isMacOS() ? 'mac' : 'other';
+      // Mac first: the iOS app on an Apple Silicon Mac reports the platform `ios`
+      const platform = isMacOS() ? 'mac'
+        : Capacitor.isNativePlatform() ? Capacitor.getPlatform()
+        : isIOS() ? 'ios' : isAndroid() ? 'android' : 'other';
       const messageKey = platform === 'ios' ? PUSH_BLOCKED_HINT_I18N_KEYS.ios
         : platform === 'android' ? PUSH_BLOCKED_HINT_I18N_KEYS.android
         : platform === 'mac' ? PUSH_BLOCKED_HINT_I18N_KEYS.mac

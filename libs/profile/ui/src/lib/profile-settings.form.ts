@@ -6,7 +6,7 @@ import { AvatarUsages, CalendarSmallScreenViews, LanguageCategory, Languages, Na
 import { AvatarUsage, CalendarSmallScreenView, DefaultLanguage, StartPage, NameDisplay, PersonSortCriteria, RoleName, UserModel } from "@okr/shared-models";
 import { FcmService } from "@okr/shared-data-access";
 import { CategoryOld, CategoryOldI18n, Checkbox, CheckboxI18n, ErrorNote, TextInput, TextInputI18n } from "@okr/shared-ui";
-import { isAndroid, isIOS, isRunningInstalled, validateVestTree, vestErrors } from "@okr/shared-util-angular";
+import { isAndroid, isIOS, isMacOS, isNativePlatform, isRunningInstalled, validateVestTree, vestErrors } from "@okr/shared-util-angular";
 import { coerceBoolean, hasRole, installGuideUrl } from "@okr/shared-util-core";
 
 import { userValidations } from "@okr/user-util";
@@ -152,7 +152,9 @@ export class ProfileSettingsAccordion {
   protected readonly fcmService = inject(FcmService);
   // iOS can refuse without a dialog when the app's notifications are off in the iPhone settings
   // (SCS-JJ) — this button cannot get past that, so name the setting for this device.
+  // On a Mac, the native app and a web app in the Dock are switched in the System Settings, not the browser.
   protected readonly pushBlockedText = computed(() =>
+    isMacOS() && (isNativePlatform() || isRunningInstalled()) ? this.i18n().push_blocked_mac() :
     isIOS() ? this.i18n().push_blocked_ios() : isAndroid() ? this.i18n().push_blocked_android() : this.i18n().push_blocked());
   protected gravatarEmailI18n = computed(() => ({
     name: 'gravatarEmail',
