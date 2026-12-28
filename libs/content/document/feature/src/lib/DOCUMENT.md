@@ -111,7 +111,8 @@ and keeps them in sync. Videos and external links are not stored.
   server (not from the cache). A folder that vanished is reported once as `lostFolders`.
 - **Write lock:** while offline in an enabled app, `DocumentList.writeLocked` blocks add, upload, edit and delete and
   shows `offline_writeLocked`. The pin action is hidden while offline (the size estimate needs the server).
-- **Page:** `/document/offline` (`OfflineFoldersPage`), reached with «Offline Daten» in the list's context menu; it shows the pinned folders,
+- **Page:** `/document/offline` (`OfflineFoldersPage`), reached with «Offline Daten» in the list's context menu, or in a
+  «…» of its own when the list is embedded (`offlineMenuPlace`; the group view hoists it into the group toolbar); it shows the pinned folders,
   progress and the empty state. Offline the list falls back to the stored documents and the sub-folders of the folder
   (`offlineFolderDocuments`, `offlineChildFolders`), filtered by the store's `matchesViewFilters`.
 - **Viewer:** `OfflineDocumentViewerModal` for PDF and image; other types go through the share sheet.

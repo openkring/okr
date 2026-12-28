@@ -224,3 +224,16 @@ export function formatOfflineSyncedAt(iso: string, lang: string | undefined): st
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleString(`${lang || 'de'}-CH`, { dateStyle: 'short', timeStyle: 'short' });
 }
+
+/**
+ * Where a document list shows «Offline Daten», for every member of the native apps with the offline gate:
+ * `menu` in the list's own context menu, `own` in a «…» of its own (embedded without a context menu),
+ * `host` in the toolbar of the page around it (group view), `none` outside those apps.
+ */
+export type OfflineMenuPlace = 'none' | 'menu' | 'own' | 'host';
+
+export function offlineMenuPlace(enabled: boolean, contextMenuName: string, hoisted: boolean): OfflineMenuPlace {
+  if (!enabled) return 'none';
+  if (contextMenuName !== 'disable') return 'menu';
+  return hoisted ? 'host' : 'own';
+}

@@ -18,7 +18,7 @@ import { fileName, fileSizeUnit, fill, getItemLabel, hasRole, contextMenuId } fr
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { MultiAvatar } from '@okr/cms-menu-ui';
 import { FolderBreadcrumb, FolderTree, ROOT_CRUMB_KEY } from '@okr/content-folder-ui';
-import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, formatOfflineSyncedAt, hasRendering, isRootListId, offeredDocumentTypes, offlineChildFolders, offlineFolderDocuments, offlineTarget, OfflineDocumentModel, parseFilesConfig, resolveRendering, ROOT_LIST_ID, toGalleryImage, toVideoInfo, videoLink } from '@okr/content-document-util';
+import { canDeleteDocument, canEditDocument, canUploadToFolder, FilesConfig, filesConfigUrl, FilesSortField, formatOfflineSyncedAt, hasRendering, isRootListId, offeredDocumentTypes, offlineChildFolders, offlineFolderDocuments, offlineMenuPlace, offlineTarget, OfflineDocumentModel, parseFilesConfig, resolveRendering, ROOT_LIST_ID, toGalleryImage, toVideoInfo, videoLink } from '@okr/content-document-util';
 import { buildFolderTreeRows, canEditFolder, descendantFolderKeys, emptyFolderKeys, sortFoldersByName } from '@okr/content-folder-util';
 
 import { VideoUrlService } from '@okr/content-document-data-access';
@@ -166,6 +166,20 @@ const NO_KEYS: ReadonlySet<string> = new Set();
               </ng-template>
             </ion-popover>
           }
+        </ion-buttons>
+      } @else if(offlinePlace() === 'own') {
+        <!-- embedded without a context menu (files section, saved view): a «…» with «Offline Daten» alone -->
+        <ion-buttons slot="end">
+          <ion-button id="{{ popupId }}">
+            <ion-icon slot="icon-only" src="{{'ellipsis-vertical' | svgIcon }}" />
+          </ion-button>
+          <ion-popover trigger="{{ popupId }}" triggerAction="click" [showBackdrop]="true" [dismissOnSelect]="true">
+            <ng-template>
+              <ion-content>
+                <okr-multi-avatar icon="download" [label]="offlineMenuLabel()" (click)="openOfflinePage()" />
+              </ion-content>
+            </ng-template>
+          </ion-popover>
         </ion-buttons>
       }
     </ion-toolbar>
@@ -387,6 +401,8 @@ export class DocumentList {
    * firestore.rules cannot grant deletion on group admin-ship alone.
    */
   public groupKey = input('');
+  /** the host shows this list's menu in its own toolbar (group view), «Offline Daten» included */
+  public readonly hoistedMenu = input(false);
   /**
    * A view handed in by a host (phase 3: the `files` section of a saved view). When set it replaces
    * what the route's query params say; `listId` still names the folder on screen.
@@ -506,6 +522,10 @@ export class DocumentList {
   /** whether the device has a network; kept by the window online/offline events */
   private readonly online = signal(true);
   protected readonly offlineEnabled = computed(() => this.offlineFolders.enabled());
+  protected readonly offlinePlace = computed(() => offlineMenuPlace(this.offlineEnabled(), this.contextMenuName(), this.hoistedMenu()));
+  /** for the host of a hoisted menu: show «Offline Daten» there, with this label, and call openOfflinePage() */
+  public readonly showHoistedOfflineMenu = computed(() => this.offlinePlace() === 'host');
+  public readonly offlineMenuLabel = computed(() => this.store.i18n.offline_menu());
   /** the pinned folders, for the markers */
   protected readonly offlineKeys = computed<ReadonlySet<string>>(() => this.offlineEnabled() ? this.offlineFolders.pinnedKeys() : NO_KEYS);
   /** the pinned folders and everything below them */
@@ -1027,7 +1047,7 @@ export class DocumentList {
   }
 
   /** the «Offline gespeichert» page: seed the link history so its back button returns to this list */
-  protected async openOfflinePage(): Promise<void> {
+  public async openOfflinePage(): Promise<void> {
     const url = '/document/offline';
     this.appNavigationService.resetLinkHistory(this.router.url);
     this.appNavigationService.pushLink(url);

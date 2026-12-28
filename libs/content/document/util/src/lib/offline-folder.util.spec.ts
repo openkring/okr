@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { DocumentModel, DocumentRendering } from '@okr/shared-models';
 
-import {
+import { offlineMenuPlace,
   OfflineIndex, checkOfflineQuota, emptyOfflineIndex, estimateOfflineSize, formatOfflineSyncedAt, isOfflineFolderApp, offlineChildFolders, offlineFolderDocuments,
   offlineEntryFile, offlineEntryFiles, offlineExtraFileName, offlineTarget, parseOfflineIndex, serializeOfflineIndex, toOfflineModel, unstoredDocuments,
 } from './offline-folder.util';
@@ -217,5 +217,18 @@ describe('drawings (spec 1.239 §12)', () => {
       notArray: { ...entry(''), extraFiles: 'files/x.orig.json' },
     } };
     expect(Object.keys(parseOfflineIndex(JSON.stringify(raw)).documents)).toEqual(['ok']);
+  });
+});
+
+describe('offlineMenuPlace', () => {
+  it('shows nothing outside the native apps with the offline gate', () => {
+    expect(offlineMenuPlace(false, 'c-documents', false)).toBe('none');
+    expect(offlineMenuPlace(false, 'disable', false)).toBe('none');
+    expect(offlineMenuPlace(false, 'disable', true)).toBe('none');
+  });
+  it('uses the list\'s context menu, a menu of its own when embedded, or the host\'s toolbar', () => {
+    expect(offlineMenuPlace(true, 'c-documents', false)).toBe('menu');
+    expect(offlineMenuPlace(true, 'disable', false)).toBe('own');
+    expect(offlineMenuPlace(true, 'disable', true)).toBe('host');
   });
 });

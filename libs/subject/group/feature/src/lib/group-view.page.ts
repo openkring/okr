@@ -65,7 +65,7 @@ import { loadCalEventList } from '@okr/calendar-calevent-feature';
             </ion-button>
           }
           <!-- context menu: group actions first, then the actions of the selected segment (hoisted from its toolbar) -->
-          @if(showSegmentContextMenu() || canEditGroup()) {
+          @if(showSegmentContextMenu() || canEditGroup() || showOfflineMenu()) {
             <ion-button [id]="segmentPopupId">
               <ion-icon slot="icon-only" src="{{ 'ellipsis-vertical' | svgIcon }}" />
             </ion-button>
@@ -78,6 +78,10 @@ import { loadCalEventList } from '@okr/calendar-calevent-feature';
                   }
                   @if(showSegmentContextMenu()) {
                     <okr-menu [menuName]="segmentContextMenuName()!" [forceVisible]="isGroupAdmin()" [excludeNames]="segmentExcludedNames()" [toggleStates]="segmentToggleStates()" />
+                  }
+                  @if(showOfflineMenu()) {
+                    <!-- «Offline Daten» of the files segment, for every member (native apps only, spec 1.237) -->
+                    <okr-multi-avatar icon="download" [label]="offlineMenuLabel()" (click)="openOfflinePage()" />
                   }
                 </ion-content>
               </ng-template>
@@ -193,7 +197,7 @@ import { loadCalEventList } from '@okr/calendar-calevent-feature';
               </ion-item>
             } @else {
               @defer (on immediate) {
-                <okr-document-list [listId]="listId()" contextMenuName="disable" color="light" view="grid" [showMenuButton]="false" [groupAdmin]="isGroupAdmin()" [groupKey]="groupKey()" />
+                <okr-document-list [listId]="listId()" contextMenuName="disable" color="light" view="grid" [showMenuButton]="false" [hoistedMenu]="true" [groupAdmin]="isGroupAdmin()" [groupKey]="groupKey()" />
               } @placeholder {
                 <div class="placeholder-center"><ion-spinner /></div>
               } @error {
@@ -384,6 +388,11 @@ export class GroupViewPage implements ViewWillEnter {
     }
   });
 
+  // «Offline Daten» of the files segment: not bound to canChange(), every member of the native apps gets it.
+  protected readonly showOfflineMenu = computed(() =>
+    this.selectedSegment() === 'files' && (this.documentList()?.showHoistedOfflineMenu() ?? false));
+  protected readonly offlineMenuLabel = computed(() => this.documentList()?.offlineMenuLabel() ?? '');
+
   // Chat exposes an info (help) icon, hoisted left of the context menu.
   protected readonly showSegmentInfo = computed(() => this.pageDispatcher()?.showHoistInfo() ?? false);
 
@@ -452,6 +461,10 @@ export class GroupViewPage implements ViewWillEnter {
       case 'content':
       case 'chat': await this.pageDispatcher()?.onHoistMenuDismiss($event); break;
     }
+  }
+
+  protected async openOfflinePage(): Promise<void> {
+    await this.documentList()?.openOfflinePage();
   }
 
   /** Opens the group's configuration modal (same modal the group list offers as 'Gruppenkonfiguration ändern'). */
