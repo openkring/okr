@@ -131,6 +131,36 @@ export function sortActivitiesNewestFirst(activities: readonly SecurityActivityM
   return [...activities].sort((a, b) => b.at.localeCompare(a.at) || a.okey.localeCompare(b.okey));
 }
 
+/**
+ * How many activities the detail draws at once. An anonymous event lists everything its IP did; thousands of
+ * `ion-item`s block the main thread in WebKit's hit testing, so the app no longer reacts to clicks.
+ */
+export const SECURITY_ACTIVITY_PAGE_SIZE = 100;
+
+/** The infrastructure changes of deploys, reduced to what the summary line says. */
+export interface DeployActivitySummary {
+  count: number;
+  /** ISO time of the oldest one */
+  from: string;
+  /** ISO time of the newest one */
+  to: string;
+}
+
+/** An infrastructure change inside a deploy window: a deploy writes one per function. */
+export function isDeployActivity(activity: Pick<SecurityActivityModel, 'type' | 'details'>): boolean {
+  return activity.type === 'infraChange' && activity.details?.['window'] === 'deploy';
+}
+
+/** Splits activities (newest first) into the rows to list and the summary of the deploy rows (`undefined` without any). */
+export function collapseDeployActivities(
+  sorted: readonly SecurityActivityModel[]): { rows: SecurityActivityModel[]; deploys: DeployActivitySummary | undefined } {
+  const deploys = sorted.filter(isDeployActivity);
+  return {
+    rows: sorted.filter((a) => !isDeployActivity(a)),
+    deploys: deploys.length === 0 ? undefined : { count: deploys.length, from: deploys[deploys.length - 1].at, to: deploys[0].at },
+  };
+}
+
 /** A StoreDateTime `yyyyMMddHHmmss` as `dd.MM.yyyy HH:mm` (Zurich wall clock, as stored); else the input. */
 export function formatStoreDateTime(sdt: string): string {
   const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(sdt);

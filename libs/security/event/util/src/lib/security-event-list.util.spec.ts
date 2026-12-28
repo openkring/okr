@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SecurityActivityModel, SecurityEventModel } from '@okr/shared-models';
 
 import {
-  activityWindow, availableSecurityActions, createdAtBounds, needsSecurityConfirm, securityActionErrorKey, filterSecurityEvents, formatStoreDateTime, inputToStoreDate, newSecurityEventFilter,
+  activityWindow, availableSecurityActions, collapseDeployActivities, createdAtBounds, needsSecurityConfirm, securityActionErrorKey, filterSecurityEvents, formatStoreDateTime, inputToStoreDate, newSecurityEventFilter,
   openSeverityCounts, securityEventSubject, severityColor, sortActivitiesNewestFirst, sortEventsNewestFirst,
   sortHistoryNewestFirst, storeDateToInput,
 } from './security-event-list.util';
@@ -114,6 +114,28 @@ describe('sortHistoryNewestFirst / sortActivitiesNewestFirst', () => {
     const act = (okey: string, at: string) => Object.assign(new SecurityActivityModel('scs'), { okey, at });
     expect(sortActivitiesNewestFirst([act('1', '2026-12-01T00:00:00.000Z'), act('2', '2026-12-02T00:00:00.000Z')]).map((a) => a.okey))
       .toEqual(['2', '1']);
+  });
+});
+
+describe('collapseDeployActivities', () => {
+  const act = (okey: string, at: string, type: string, details: Record<string, string> = {}) =>
+    Object.assign(new SecurityActivityModel('scs'), { okey, at, type, details });
+
+  it('takes only infrastructure changes of a deploy window out of the rows', () => {
+    const result = collapseDeployActivities([
+      act('1', '2026-12-05T00:00:00.000Z', 'infraChange', { window: 'deploy' }),
+      act('2', '2026-12-04T00:00:00.000Z', 'infraChange'),
+      act('3', '2026-12-03T00:00:00.000Z', 'infraChange', { window: 'maintenance' }),
+      act('4', '2026-12-02T00:00:00.000Z', 'ransomware', { window: 'deploy' }),
+      act('5', '2026-12-01T00:00:00.000Z', 'infraChange', { window: 'deploy' }),
+    ]);
+    expect(result.rows.map((a) => a.okey)).toEqual(['2', '3', '4']);
+    expect(result.deploys).toEqual({ count: 2, from: '2026-12-01T00:00:00.000Z', to: '2026-12-05T00:00:00.000Z' });
+  });
+  it('has no summary without deploys and survives missing details', () => {
+    const legacy = Object.assign(act('1', '2026-12-05T00:00:00.000Z', 'infraChange'), { details: undefined });
+    expect(collapseDeployActivities([legacy])).toEqual({ rows: [legacy], deploys: undefined });
+    expect(collapseDeployActivities([])).toEqual({ rows: [], deploys: undefined });
   });
 });
 

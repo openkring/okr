@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, resource } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, resource, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import {
   ActionSheetController, ActionSheetOptions, AlertController, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle,
@@ -9,8 +9,8 @@ import { of } from 'rxjs';
 import { StepUpRunner } from '@okr/auth-feature';
 import { SecurityEventService } from '@okr/security-event-data-access';
 import {
-  activityWindow, availableSecurityActions, formatIsoDateTime, formatStoreDateTime, needsSecurityConfirm,
-  SECURITY_EVENT_I18N_KEYS, SECURITY_EVENT_PAGE_I18N_KEYS, securityActionErrorKey, SecurityEventI18n, SecurityEventPageI18n,
+  activityWindow, availableSecurityActions, collapseDeployActivities, formatIsoDateTime, formatStoreDateTime, needsSecurityConfirm,
+  SECURITY_ACTIVITY_PAGE_SIZE, SECURITY_EVENT_I18N_KEYS, SECURITY_EVENT_PAGE_I18N_KEYS, securityActionErrorKey, SecurityEventI18n, SecurityEventPageI18n,
   securityActorLabel, SecurityOperatorAction, securityEventSubject, securityReportView, securityRuleLabel, securityWhenWho, severityColor,
   sortActivitiesNewestFirst, sortHistoryNewestFirst,
 } from '@okr/security-event-util';
@@ -151,7 +151,15 @@ const ACTION_ICONS: Record<SecurityOperatorAction, string> = {
               <ion-note>{{ i18n.activity_empty() }}</ion-note>
             } @else {
               <ion-list lines="inset">
-                @for (a of activities(); track a.okey) {
+                @if (deploysText(); as text) {
+                  <ion-item>
+                    <ion-label class="ion-text-wrap">{{ text }}</ion-label>
+                    <ion-button slot="end" fill="clear" (click)="showDeploys.set(!showDeploys())">
+                      {{ showDeploys() ? i18n.activity_deploys_hide() : i18n.activity_deploys_show() }}
+                    </ion-button>
+                  </ion-item>
+                }
+                @for (a of visibleActivities(); track a.okey) {
                   <ion-item>
                     <ion-label class="ion-text-wrap">
                       <h3>{{ a.type }} @if (a.country) { · {{ a.country }} } @if (a.asnOrg) { · {{ a.asnOrg }} }</h3>
@@ -160,6 +168,9 @@ const ACTION_ICONS: Record<SecurityOperatorAction, string> = {
                   </ion-item>
                 }
               </ion-list>
+              @if (moreText(); as text) {
+                <ion-button fill="clear" expand="block" (click)="showMore()">{{ text }}</ion-button>
+              }
             }
           </ion-card-content>
         </ion-card>
@@ -223,6 +234,20 @@ export class SecurityEventDetailModal {
     },
   });
   protected readonly activities = computed(() => sortActivitiesNewestFirst(this.activityResource.value() ?? []));
+  private readonly collapsed = computed(() => collapseDeployActivities(this.activities()));
+  /** lists the deploy rows one by one instead of the summary only */
+  protected readonly showDeploys = signal(false);
+  private readonly activityLimit = signal(SECURITY_ACTIVITY_PAGE_SIZE);
+  private readonly listedActivities = computed(() => this.showDeploys() ? this.activities() : this.collapsed().rows);
+  protected readonly visibleActivities = computed(() => this.listedActivities().slice(0, this.activityLimit()));
+  protected readonly deploysText = computed(() => {
+    const d = this.collapsed().deploys;
+    return d ? fill(this.i18n.activity_deploys(), { count: d.count, from: formatIsoDateTime(d.from), to: formatIsoDateTime(d.to) }) : '';
+  });
+  protected readonly moreText = computed(() => {
+    const count = this.listedActivities().length - this.visibleActivities().length;
+    return count > 0 ? fill(this.i18n.activity_more(), { count }) : '';
+  });
 
   /** the hash-chain check; runs again whenever the history grows */
   private readonly verifyResource = resource({
@@ -273,6 +298,10 @@ export class SecurityEventDetailModal {
   /** the report of this event, also one made before the detail was opened again */
   protected readonly report = computed(() =>
     securityReportView({ running: this.reportStore.running(), results: this.reportStore.results() }, this.eventKey(), this.i18n));
+
+  protected showMore(): void {
+    this.activityLimit.update((limit) => limit + SECURITY_ACTIVITY_PAGE_SIZE);
+  }
 
   /** Makes the forensic report of this event and downloads it (spec 1.228 §6.3). */
   protected async downloadReport(): Promise<void> {

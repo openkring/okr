@@ -175,7 +175,11 @@
     },
     "activity": {
       "title": "Activités ±7 jours",
-      "empty": "Aucune activité pendant cette période."
+      "empty": "Aucune activité pendant cette période.",
+      "more": "Afficher plus ({count} restantes)",
+      "deploys": "Modifications par déploiements : {count} ({from} à {to})",
+      "deploysShow": "Afficher une par une",
+      "deploysHide": "Regrouper"
     },
     "yes": "oui",
     "no": "non",

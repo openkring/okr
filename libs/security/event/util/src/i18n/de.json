@@ -175,7 +175,11 @@
     },
     "activity": {
       "title": "Aktivitäten ±7 Tage",
-      "empty": "Keine Aktivitäten in diesem Zeitraum."
+      "empty": "Keine Aktivitäten in diesem Zeitraum.",
+      "more": "Mehr anzeigen ({count} weitere)",
+      "deploys": "Änderungen durch Deployments: {count} ({from} bis {to})",
+      "deploysShow": "Einzeln anzeigen",
+      "deploysHide": "Zusammenfassen"
     },
     "yes": "ja",
     "no": "nein",
