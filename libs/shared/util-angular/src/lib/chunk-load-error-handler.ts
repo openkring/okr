@@ -14,9 +14,12 @@ import { ErrorHandler } from '@angular/core';
  *   Safari/WebKit: "'text/html' is not a valid JavaScript MIME type."
  *   Chrome/V8: 'Expected a JavaScript module script but the server responded with
  *              a MIME type of "text/html". …'
+ *
+ * Angular reports the same failure as NG0750 when the chunk belongs to a `@defer` block without an
+ * `@error` block (SCS-RR, SCS-RQ). It swallows the browser's own rejection, so NG0750 is all there is.
  */
 const STALE_CHUNK_RE =
-  /error loading dynamically imported module|Failed to fetch dynamically imported module|Importing a module script failed|is not a valid JavaScript MIME type|Expected a JavaScript module script/i;
+  /\bNG0750\b|error loading dynamically imported module|Failed to fetch dynamically imported module|Importing a module script failed|is not a valid JavaScript MIME type|Expected a JavaScript module script/i;
 
 /** sessionStorage key recording when we last auto-reloaded to recover a stale chunk. */
 export const STALE_CHUNK_RELOAD_KEY = 'okr-stale-chunk-reload-at';
@@ -111,6 +114,9 @@ export function recoverFromStaleChunk(error: unknown, targetUrl?: string): boole
   // An import aborted by the page's own departure — nothing to recover, and a reload here would
   // cancel the navigation in progress. Report it as handled so the caller drops it.
   if (pageLeaving) return true;
+  // Without a network the chunk is missing for that reason, not because it is stale. A reload cannot
+  // fetch it, and the teardown would delete the very caches the app runs from offline.
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
   const now = Date.now();
   try {
     // Every storage access sits inside the try: Chrome throws a SecurityError on the mere

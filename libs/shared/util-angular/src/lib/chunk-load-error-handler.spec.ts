@@ -23,6 +23,12 @@ describe('isStaleChunkError', () => {
     ).toBe(true);
   });
 
+  it('matches the NG0750 of a @defer block without @error (SCS-RR)', () => {
+    expect(isStaleChunkError(new Error('NG0750'))).toBe(true);
+    expect(isStaleChunkError(new Error('NG0750: Loading dependencies for `@defer` block failed'))).toBe(true);
+    expect(isStaleChunkError(new Error('NG0751'))).toBe(false);
+  });
+
   it('ignores unrelated errors', () => {
     expect(isStaleChunkError(new Error('Cannot read properties of undefined'))).toBe(false);
     expect(isStaleChunkError(null)).toBe(false);
@@ -88,6 +94,16 @@ describe('ChunkLoadErrorHandler', () => {
     // Neither step helped → a genuinely broken deploy, which Sentry must see.
     expect(reload).not.toHaveBeenCalled();
     expect(delegate.handleError).toHaveBeenCalledTimes(1);
+    expect(delegate.handleError).toHaveBeenCalledWith(err);
+  });
+
+  it('neither reloads nor drops the caches while offline', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const handler = new ChunkLoadErrorHandler(delegate);
+    const err = new Error('NG0750');
+    handler.handleError(err);
+    expect(reload).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(STALE_CHUNK_RELOAD_KEY)).toBeNull();
     expect(delegate.handleError).toHaveBeenCalledWith(err);
   });
 
