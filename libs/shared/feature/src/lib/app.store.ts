@@ -46,6 +46,8 @@ const PERSONS_MAX_AGE_ON_RETURN_MS = 60_000;
 const PERSONS_MAX_AGE_ON_OPEN_MS = 5_000;
 /** After a wake the App Check token may have expired; wait this long for a new one before reading. */
 const ATTEST_TIMEOUT_MS = 5_000;
+/** How long a sign-in has to refuse a login of another tenant itself before the AppStore signs it out. */
+const OTHER_TENANT_GRACE_MS = 3_000;
 
 /**
  * Spec 1.228 §4.4: sends exports, prints, deletes and failed vault unlocks to `logActivity`, fire-and-forget —
@@ -942,6 +944,13 @@ export const AppStore = signalStore(
         if (!user || isUserOfTenant(user, store.env.tenantId) || refusedUid === user.okey) return;
         refusedUid = user.okey;
         untracked(() => void (async () => {
+          // A password sign-in checks the tenant itself (AuthService.refuseLoginOfOtherTenant), reading the same
+          // user at the same moment. Give it time to refuse and explain; this is only for what it did not catch (KRING-14).
+          await new Promise(resolve => setTimeout(resolve, OTHER_TENANT_GRACE_MS));
+          if (store.auth.currentUser?.uid !== user.okey) {
+            refusedUid = undefined;   // the next attempt is checked again
+            return;
+          }
           // no extra named "auth…": Sentry's scrubber nulls it
           captureMessage('AppStore: signed out a login of another tenant', {
             level: 'warning',

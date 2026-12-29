@@ -311,16 +311,22 @@ export class AuthService {
    * the verified address and the user just chose the password — so asking them to type both again
    * is a step that exists for no reason. Best-effort by design: if this fails the caller still
    * navigates to the login page, which is exactly where the old flow ended anyway.
+   *
+   * The reset link works in every app of the project, so the login can belong to another tenant: it is
+   * refused as in login(), and the user is told why (KRING-14).
    */
   public async signInAfterPasswordSet(loginEmail: string, password: string): Promise<boolean> {
     try {
       await setPersistence(this.auth, browserLocalPersistence);
       await signInWithEmailAndPassword(this.auth, loginEmail, password);
+      await this.refuseLoginOfOtherTenant();
       void this.activityService.logAuth('login', `${loginEmail}: SUCCESS (after password set)`);
       return true;
     } catch (ex) {
       void this.activityService.logAuth('login', `${loginEmail}: ERROR (after password set): ${ex}`);
       console.error('AuthService.signInAfterPasswordSet: error: ', ex);
+      const reason = toLoginFailure(ex);
+      if (reason === 'wrongTenant') await this.alertService.showToast(this.loginErrorMessage(reason));
       return false;
     }
   }

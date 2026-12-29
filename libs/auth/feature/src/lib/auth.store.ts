@@ -49,8 +49,9 @@ export const AuthStore = signalStore(
         const result = await store.authService.confirmPasswordReset(oobCode, loginPassword);
         if (!result.ok) return result.reason;
 
-        const signedIn = await store.authService.signInAfterPasswordSet(result.email, loginPassword);
+        // Before the sign-in: a refused one shows its own message, which must end up on top.
         await store.alertService.showToast(fill(store.i18n.password_changed(), { email: result.email }));
+        const signedIn = await store.authService.signInAfterPasswordSet(result.email, loginPassword);
         // '/' → rootUrlGuard: the user's own start page, else the tenant's rootUrl
         await navigateByUrl(store.router, signedIn ? '/' : continueUrl);
         return undefined;
