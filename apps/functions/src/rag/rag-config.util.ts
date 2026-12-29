@@ -122,8 +122,12 @@ export function defaultSystemPrompt(tenantName: string): string {
  */
 export const MAX_RAG_BYTES = 25 * 1024 * 1024;
 
-/** An unknown size counts as too large: the file would be downloaded unchecked. */
-export function fitsRagIndex(size: number | string | undefined): boolean {
-    const bytes = Number(size ?? NaN);
+/**
+ * An unknown size counts as too large: the file would be downloaded unchecked. So does a compressed object
+ * (Content-Encoding, set by the uploader): its size says nothing about the size once unpacked.
+ */
+export function fitsRagIndex(object: { size?: number | string; contentEncoding?: string }): boolean {
+    if (object.contentEncoding && object.contentEncoding !== 'identity') return false;
+    const bytes = Number(object.size ?? NaN);
     return Number.isFinite(bytes) && bytes <= MAX_RAG_BYTES;
 }

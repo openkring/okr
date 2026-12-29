@@ -43,7 +43,7 @@ export async function handleRagFileCreated(event: StorageEvent): Promise<void> {
     logger.info(`onRagFileCreated: "${objectName}" (${contentType})`);
 
     await makeHandleCreated({
-        fits: () => fitsRagIndex(event.data.size),
+        fits: () => fitsRagIndex(event.data),
         hasConsent: () => readAiConsent(uploaderOf(event.data.metadata)),
         removeCopies: () => removeFromFileStore(geminiClient(geminiApiKey.value()), objectName, tenantId),
         // Counted as "without AI" nowhere: a queued upload is not a member's question.

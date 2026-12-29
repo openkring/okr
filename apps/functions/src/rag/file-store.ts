@@ -8,7 +8,7 @@ import * as path from 'path';
 import { tmpdir } from 'os';
 import { randomUUID } from 'crypto';
 import { errorInfo, isCopyOf, makeReplaceIndexed } from './index-replace';
-import { ragStoreName, SCOPE_METADATA_KEY, scopeFromPath } from './rag-config.util';
+import { fitsRagIndex, ragStoreName, SCOPE_METADATA_KEY, scopeFromPath } from './rag-config.util';
 
 export const geminiApiKey = defineSecret('GEMINI_API_KEY');
 
@@ -78,11 +78,15 @@ export async function indexStorageFile(
     const storeResourceName = await getOrCreateFileStore(ai, storeName);
 
     const bucket = admin.storage().bucket(bucketName);
-    const file = bucket.file(objectName);
+    // The callers checked the size of the version they saw. Checked again here and pinned to that generation, so a file
+    // replaced meanwhile is never read unchecked; the replacement sends its own event.
+    const [metadata] = await bucket.file(objectName).getMetadata();
+    if (!fitsRagIndex(metadata)) throw new Error('file is too large to index');
+    const file = bucket.file(objectName, { generation: metadata.generation });
     const tempFilePath = path.join(tmpdir(), `${randomUUID()}-${path.basename(objectName)}`);
 
     try {
-        await file.download({ destination: tempFilePath });
+        await file.download({ destination: tempFilePath, decompress: false });
 
         // Index the folder path as `scope` metadata so a section can restrict retrieval via
         // RagConfig.documentScope. Files uploaded flat into rag/ carry no scope and are

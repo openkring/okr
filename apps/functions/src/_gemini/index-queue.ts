@@ -146,7 +146,7 @@ export const runGeminiIndexQueue = makeRunGeminiIndexQueue({
   async hasConsent(path) {
     const [metadata] = await getStorage().bucket().file(path).getMetadata();
     // Too large counts like no consent: not indexed, older copies and the entry go.
-    return fitsRagIndex(metadata.size) && readAiConsent(uploaderOf(metadata.metadata));
+    return fitsRagIndex(metadata) && readAiConsent(uploaderOf(metadata.metadata));
   },
   async index(entry) {
     await indexStorageFile(geminiClient(geminiApiKey.value()), getStorage().bucket().name, entry.storagePath, entry.contentType, entry.tenantId);

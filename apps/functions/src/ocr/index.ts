@@ -215,7 +215,9 @@ async function extractReceipt(opts: {
   const tempFilePath = path.join(tmpdir(), `${randomUUID()}-${path.basename(objectName)}`);
   try {
     if (size > MAX_OCR_BYTES) throw new Error(`file is larger than ${MAX_OCR_BYTES} bytes`);
-    await admin.storage().bucket(bucketName).file(objectName).download({ destination: tempFilePath });
+    // Exactly the version whose size was checked, never unpacked past it (a gzip Content-Encoding is set by the uploader).
+    await admin.storage().bucket(bucketName).file(objectName, generation ? { generation } : {})
+      .download({ destination: tempFilePath, decompress: false });
     const accountingTenantId = tenantId;
     const accountList = ocrUsage === 'paper' ? '' : await loadLeafAccountList(accountingTenantId);
     // The QR-bill decode runs beside Gemini; it never throws, so it cannot fail the extraction.

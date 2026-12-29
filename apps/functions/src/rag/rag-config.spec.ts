@@ -108,13 +108,18 @@ describe('normalizeScope', () => {
 
 describe('fitsRagIndex', () => {
   it('takes up to 25 MB; storage sends the size as a string', () => {
-    expect(fitsRagIndex(MAX_RAG_BYTES)).toBe(true);
-    expect(fitsRagIndex(String(MAX_RAG_BYTES))).toBe(true);
-    expect(fitsRagIndex(MAX_RAG_BYTES + 1)).toBe(false);
+    expect(fitsRagIndex({ size: MAX_RAG_BYTES })).toBe(true);
+    expect(fitsRagIndex({ size: String(MAX_RAG_BYTES) })).toBe(true);
+    expect(fitsRagIndex({ size: MAX_RAG_BYTES + 1 })).toBe(false);
   });
 
   it('an unknown size does not fit', () => {
-    expect(fitsRagIndex(undefined)).toBe(false);
-    expect(fitsRagIndex('x')).toBe(false);
+    expect(fitsRagIndex({})).toBe(false);
+    expect(fitsRagIndex({ size: 'x' })).toBe(false);
+  });
+
+  it('a compressed object does not fit, whatever its size', () => {
+    expect(fitsRagIndex({ size: 10, contentEncoding: 'gzip' })).toBe(false);
+    expect(fitsRagIndex({ size: 10, contentEncoding: '' })).toBe(true);
   });
 });
