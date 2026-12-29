@@ -203,12 +203,6 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
           <ion-button size="small" fill="solid" (click)="addItem('sticker')" [title]="i18n().addNote()">
             <ion-icon slot="icon-only" src="{{ 'add' | svgIcon }}" />
           </ion-button>
-          <ion-button size="small" fill="outline" (click)="addItem('label')" [title]="i18n().addLabel()">
-            <ion-icon slot="icon-only" src="{{ 'text' | svgIcon }}" />
-          </ion-button>
-          <ion-button size="small" fill="outline" (click)="addItem('drawing')" [title]="i18n().addDrawing()">
-            <ion-icon slot="icon-only" src="{{ 'color' | svgIcon }}" />
-          </ion-button>
         </div>
       }
 
@@ -407,8 +401,8 @@ export class WhiteboardCanvas {
     this.zoom.set(newZoom);
   }
 
-  /** Back to the initial view: original size, top left corner. Also called by the page's toolbar. */
-  public resetView(): void {
+  /** Back to the initial view: original size, top left corner. */
+  protected resetView(): void {
     this.zoom.set(1);
     this.panX.set(0);
     this.panY.set(0);
@@ -416,7 +410,8 @@ export class WhiteboardCanvas {
 
   /*-------------------------- add --------------------------------*/
 
-  protected addItem(kind: WhiteboardItemKind): void {
+  /** Asks for a new item in the middle of the visible area. Also called by the page's context menu (text, drawing). */
+  public addItem(kind: WhiteboardItemKind): void {
     const rect = this.surface().nativeElement.getBoundingClientRect();
     // canvas coords of the surface centre, offset so the new item is centred there
     const cx = (rect.width / 2 - this.panX()) / this.zoom();

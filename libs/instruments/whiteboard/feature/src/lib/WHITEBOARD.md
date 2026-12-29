@@ -63,6 +63,17 @@ live, and turns canvas intents into single-document writes:
 A note without a colour is yellow (`DEFAULT_NOTE_COLOR`). Saving a note in its dialog remembers its
 colour on the device (`localStorage`), and the next new notes start with it, so everybody can write in their own colour.
 
+## Context menu of the editor
+
+Fixed rows in `WhiteboardEditorPage` (not `menuItems`): settings, add text, add drawing (all three only with the edit
+right), print (not in the native app), share, export. The canvas itself only keeps the plus button for a note.
+
+- **Print and export** draw the board from its data on a 2D canvas (`whiteboardToPng`, ui lib), independent of zoom and
+  dark mode. Item sizes and colours there must stay in step with the styles of `WhiteboardCanvas`. A template shows
+  whole; the blank wall is cut to its items (`boardImageBounds`). The CSV list is `boardListRows`.
+- **Share** passes on the link by email, chat message (after a confirmation), QR code or clipboard. The link gives no
+  rights: who may see or change a board is set by role in its settings. There is no invitation of individual people.
+
 ## Library paths
 
 `@okr/instruments-whiteboard-{util,ui,data-access,feature}` under `libs/instruments/whiteboard/`.
@@ -71,5 +82,5 @@ colour on the device (`localStorage`), and the next new notes start with it, so 
 
 **In:** notes + free-text labels, pan/zoom, template background/zones, PNG-free CRUD, embedded
 persistence. **Deferred:** arrows/connectors, freehand, images (would push toward a canvas library —
-Konva); live presence/cursors (Realtime DB); PNG/PDF export; version snapshots; mobile zone-list
+Konva); live presence/cursors (Realtime DB); PDF export; inviting individual people; version snapshots; mobile zone-list
 fallback. See `planning/ideas/2026-07-20-whiteboard-spec.md`.

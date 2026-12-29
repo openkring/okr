@@ -1,9 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, Signal, viewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar } from '@ionic/angular';
+import { Capacitor } from '@capacitor/core';
+import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonPopover, IonTitle, IonToolbar } from '@ionic/angular';
 
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
+import { contextMenuId } from '@okr/shared-util-core';
 
 import { DRAWING_UI_I18N_KEYS, DrawingUiI18n } from '@okr/instruments-vectordraw-ui';
 import { WhiteboardCanvas, WhiteboardItemAdd, WhiteboardItemMove, WhiteboardItemResize } from '@okr/instruments-whiteboard-ui';
@@ -12,12 +14,18 @@ import type { WhiteboardItem } from '@okr/shared-models';
 
 import { WhiteboardStore } from './whiteboard.store';
 
+type MenuAction = 'settings' | 'addLabel' | 'addDrawing' | 'print' | 'share' | 'export';
+interface MenuRow { action: MenuAction; icon: string; label: Signal<string>; }
+
 /**
  * Full-page canvas editor for one whiteboard. Reads `:whiteboardKey` from the route, streams the
  * board live from the store and hosts the dumb `WhiteboardCanvas`, translating its intents into
  * store writes: a move → `moveItem` (single position write on pointerup), a drag on the corner handle → `resizeItem`, a tap → `editItem`
- * (per-item modal), the add buttons → `addItem` («Zeichnung einfügen» opens the drawing picker), a double-tap on a
+ * (per-item modal), the plus button → `addItem` (a note), a double-tap on a
  * drawing → `openDrawing` (drawing editor page). Store is component-provided (DI contract).
+ *
+ * The context menu holds everything else: settings, add text / drawing, print, share, export. Its rows are fixed in code, not
+ * `menuItems`: they act on the open board only, and every tenant with whiteboards gets them without provisioning.
  */
 @Component({
   selector: 'okr-whiteboard-editor-page',
@@ -27,6 +35,7 @@ import { WhiteboardStore } from './whiteboard.store';
   imports: [
     SvgIconPipe, WhiteboardCanvas,
     IonHeader, IonToolbar, IonButtons, IonBackButton, IonButton, IonIcon, IonTitle, IonContent,
+    IonPopover, IonList, IonItem, IonLabel,
   ],
   styles: [`
     .stage { position: absolute; inset: 0; }
@@ -38,21 +47,30 @@ import { WhiteboardStore } from './whiteboard.store';
           <ion-back-button defaultHref="/whiteboard/all/whiteboard-context" />
         </ion-buttons>
         <ion-title>{{ board()?.name || store.i18n.whiteboard() }}</ion-title>
-        @if (board(); as b) {
+        @if (board()) {
           <ion-buttons slot="end">
-            <ion-button (click)="canvas()?.resetView()" [title]="store.i18n.zoomReset()" [attr.aria-label]="store.i18n.zoomReset()">
-              <ion-icon slot="icon-only" src="{{ 'center' | svgIcon }}" />
-            </ion-button>
             @if (hasTemplateInfo()) {
               <ion-button (click)="store.showTemplateInfo()" [title]="store.i18n.templateInfo()" [attr.aria-label]="store.i18n.templateInfo()">
                 <ion-icon slot="icon-only" src="{{ 'info-circle' | svgIcon }}" />
               </ion-button>
             }
-            @if (!readOnly()) {
-              <ion-button (click)="store.editMeta(b, false)" [title]="store.i18n.edit_label()">
-                <ion-icon slot="icon-only" src="{{ 'edit' | svgIcon }}" />
-              </ion-button>
-            }
+            <ion-button id="{{ popupId }}" [title]="store.i18n.tools_menu()" [attr.aria-label]="store.i18n.tools_menu()">
+              <ion-icon slot="icon-only" src="{{ 'ellipsis-vertical' | svgIcon }}" />
+            </ion-button>
+            <ion-popover trigger="{{ popupId }}" triggerAction="click" [showBackdrop]="true" [dismissOnSelect]="true">
+              <ng-template>
+                <ion-content>
+                  <ion-list lines="none">
+                    @for (row of menuRows(); track row.action) {
+                      <ion-item button [detail]="false" (click)="onMenuAction(row.action)">
+                        <ion-icon slot="start" src="{{ row.icon | svgIcon }}" aria-hidden="true" />
+                        <ion-label>{{ row.label() }}</ion-label>
+                      </ion-item>
+                    }
+                  </ion-list>
+                </ion-content>
+              </ng-template>
+            </ion-popover>
           </ion-buttons>
         }
       </ion-toolbar>
@@ -92,6 +110,28 @@ export class WhiteboardEditorPage {
   /** the board rule decides (spec 1.239 §4.3): editRoleNeeded when set, else author or content manager */
   protected readonly readOnly = computed(() => !this.store.canEdit());
 
+  protected readonly popupId = contextMenuId('c_whiteboard_editor');
+
+  /** Who may not change the board still prints, shares and exports it. */
+  protected readonly menuRows = computed<MenuRow[]>(() => {
+    const i18n = this.store.i18n;
+    const rows: MenuRow[] = [];
+    if (!this.readOnly()) {
+      rows.push(
+        { action: 'settings', icon: 'cog', label: i18n.tools_settings },
+        { action: 'addLabel', icon: 'text', label: i18n.addLabel },
+        { action: 'addDrawing', icon: 'color', label: i18n.addDrawing },
+      );
+    }
+    // the native WebViews have no reliable window.print(); there the exported image goes to the share sheet
+    if (!Capacitor.isNativePlatform()) rows.push({ action: 'print', icon: 'print', label: i18n.tools_print });
+    rows.push(
+      { action: 'share', icon: 'send', label: i18n.tools_share },
+      { action: 'export', icon: 'download', label: i18n.tools_export },
+    );
+    return rows;
+  });
+
   /** the blank canvas has no fields to explain */
   protected readonly hasTemplateInfo = computed(() => this.store.template().zones.length > 0);
 
@@ -106,6 +146,19 @@ export class WhiteboardEditorPage {
       const key = this.route.snapshot.paramMap.get('whiteboardKey');
       if (key) this.store.setWhiteboardKey(key);
     });
+  }
+
+  protected async onMenuAction(action: MenuAction): Promise<void> {
+    const board = this.board();
+    if (!board) return;
+    switch (action) {
+      case 'settings': await this.store.editMeta(board, false); break;
+      case 'addLabel': this.canvas()?.addItem('label'); break;
+      case 'addDrawing': this.canvas()?.addItem('drawing'); break;
+      case 'print': await this.store.print(this.templateTexts()); break;
+      case 'share': await this.store.share(); break;
+      case 'export': await this.store.exportBoard(this.templateTexts()); break;
+    }
   }
 
   protected onItemMoved(move: WhiteboardItemMove): void {

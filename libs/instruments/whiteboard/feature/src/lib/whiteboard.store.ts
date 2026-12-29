@@ -1,21 +1,25 @@
-import { computed, inject } from '@angular/core';
+import { computed, inject, Injector } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { ModalController } from '@ionic/angular';
+import { ActionSheetController, ModalController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import { catchError, combineLatest, map, Observable, of } from 'rxjs';
 
-import { FirestoreService } from '@okr/shared-data-access';
-import { AppStore } from '@okr/shared-feature';
+import { ChatStatusService, FirestoreService } from '@okr/shared-data-access';
+import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { DrawingModel, WhiteboardCollection, WhiteboardItem, WhiteboardItemKind, WhiteboardModel } from '@okr/shared-models';
-import { AlertService, AppNavigationService, navigateByUrl } from '@okr/shared-util-angular';
-import { debugItemLoaded, debugListLoaded, getAvatarInfoForCurrentUser, nameMatches } from '@okr/shared-util-core';
+import {
+  AlertService, AppNavigationService, copyToClipboard, createActionSheetButton, createActionSheetOptions, downloadFile, exportCsv, navigateByUrl,
+} from '@okr/shared-util-angular';
+import { debugItemLoaded, debugListLoaded, fill, getAvatarInfoForCurrentUser, nameMatches, publicAppOrigin } from '@okr/shared-util-core';
 
+import { buildModelDeepLink } from '@okr/instruments-qr-code-util';
 import { DrawingService } from '@okr/instruments-vectordraw-data-access';
 import { WhiteboardService } from '@okr/instruments-whiteboard-data-access';
+import { printImage, whiteboardToPng } from '@okr/instruments-whiteboard-ui';
 import {
-  boardDrawingInherit, boardListQueries, boardRoleOptions, canEditBoard, createItem, createWhiteboard, getWhiteboardTemplate,
+  boardFileName, boardListRows, boardMailLink, boardDrawingInherit, boardListQueries, boardRoleOptions, canEditBoard, createItem, createWhiteboard, getWhiteboardTemplate,
   isBoardContentManager, mergeBoards, WHITEBOARD_I18N_KEYS, WhiteboardDrawingView, whiteboardDrawingView, WhiteboardTemplate,
 } from '@okr/instruments-whiteboard-util';
 
@@ -59,6 +63,10 @@ export const WhiteboardStore = signalStore(
     appStore: inject(AppStore),
     firestoreService: inject(FirestoreService),
     modalController: inject(ModalController),
+    actionSheetController: inject(ActionSheetController),
+    modelSelectService: inject(ModelSelectService),
+    chatStatus: inject(ChatStatusService),
+    injector: inject(Injector),
     alertService: inject(AlertService),
     whiteboardService: inject(WhiteboardService),
     drawingService: inject(DrawingService),
@@ -219,6 +227,136 @@ export const WhiteboardStore = signalStore(
         await store.whiteboardService.delete(whiteboard, store.currentUser());
         this.reload();
       }
+    },
+
+    /*-------------------------- print, export, share --------------------------------*/
+    /** The open board as a picture. `templateTexts` = the resolved texts of its template. */
+    async toImage(templateTexts: Record<string, string>): Promise<{ blob: Blob; isLandscape: boolean }> {
+      return whiteboardToPng({
+        items: store.whiteboard()?.items ?? [],
+        template: store.template(),
+        templateTexts,
+        drawingViews: store.drawingViews(),
+        drawingMissing: store.i18n.drawingMissing(),
+      });
+    },
+
+    async print(templateTexts: Record<string, string>): Promise<void> {
+      const board = store.whiteboard();
+      if (!board) return;
+      try {
+        const { blob, isLandscape } = await this.toImage(templateTexts);
+        await printImage(blob, board.name, isLandscape);
+      } catch (error) {
+        console.error('WhiteboardStore.print failed', error);
+        await store.alertService.showToast(store.i18n.tools_exportError());
+      }
+    },
+
+    /** Asks for the format: a picture (slides, documents) or the notes as a list (Excel). */
+    async exportBoard(templateTexts: Record<string, string>): Promise<void> {
+      const board = store.whiteboard();
+      if (!board) return;
+      const action = await this.chooseAction(store.i18n.tools_export(), [
+        ['image', store.i18n.tools_exportImage(), 'image'],
+        ['list', store.i18n.tools_exportList(), 'list'],
+      ]);
+      try {
+        if (action === 'image') {
+          const { blob } = await this.toImage(templateTexts);
+          const url = URL.createObjectURL(blob);
+          try {
+            await downloadFile(url, `${boardFileName(board.name)}.png`);
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+        } else if (action === 'list') {
+          const rows = boardListRows(board, store.template(), templateTexts, {
+            field: store.i18n.tools_exportField(),
+            name: store.i18n.itemName_label(),
+            description: store.i18n.description_label(),
+            url: store.i18n.itemUrl_label(),
+          });
+          await exportCsv(rows, boardFileName(board.name), undefined, { feature: 'whiteboard', pii: false });
+        }
+      } catch (error) {
+        console.error('WhiteboardStore.exportBoard failed', error);
+        await store.alertService.showToast(store.i18n.tools_exportError());
+      }
+    },
+
+    /** Offers the ways to pass on the link. The link gives no rights: who may open the board is set in its settings. */
+    async share(): Promise<void> {
+      const board = store.whiteboard();
+      if (!board) return;
+      const origin = publicAppOrigin(store.appStore.appConfig().appDomain, store.tenantId());
+      const link = buildModelDeepLink(origin, 'whiteboard', board.okey);
+      const text = fill(store.i18n.tools_shareText(), { name: board.name, link });
+      // undefined = a tenant from before the feature list: every feature is on
+      const hasChat = (store.appStore.appConfig().enabledFeatures?.includes('chat') ?? true)
+        && !store.chatStatus.isEffectivelyBlocked(store.currentUser()?.personKey);
+      const action = await this.chooseAction(store.i18n.tools_share(), [
+        ['email', store.i18n.tools_shareEmail(), 'email'],
+        ...(hasChat ? [['chat', store.i18n.tools_shareChat(), 'chatbubbles'] as [string, string, string]] : []),
+        ['qrCode', store.i18n.tools_shareQrCode(), 'qrcode'],
+        ['copy', store.i18n.tools_shareCopy(), 'copy'],
+      ]);
+      switch (action) {
+        case 'email':
+          window.location.href = boardMailLink(board.name, text); // the user's own mail program
+          break;
+        case 'chat': await this.sendByChat(text); break;
+        case 'qrCode': {
+          const { openQrCodeForModel } = await import('@okr/instruments-qr-code-feature');
+          await openQrCodeForModel(store.modalController, { origin, modelType: 'whiteboard', okey: board.okey, caption: board.name });
+          break;
+        }
+        case 'copy':
+          try {
+            await copyToClipboard(link);
+            await store.alertService.showToast(store.i18n.tools_shareCopied());
+          } catch (error) {
+            console.error('WhiteboardStore.share: copying the link failed', error);
+            await store.alertService.showToast(store.i18n.tools_shareCopyError());
+          }
+          break;
+      }
+    },
+
+    /** A direct message to one person, after a confirmation. matrix-js-sdk is large: the chat lib is loaded only now. */
+    async sendByChat(text: string): Promise<void> {
+      const ownKey = store.currentUser()?.personKey;
+      const person = await store.modelSelectService.selectPerson(undefined, {
+        accountsFirst: store.tenantId(), excludeKeys: ownKey ? [ownKey] : [],
+      });
+      if (!person) return;
+      const name = `${person.firstName} ${person.lastName}`.trim();
+      if (!await store.alertService.confirm(fill(store.i18n.tools_shareConfirm(), { name }), true)) return;
+      try {
+        const { MatrixChatService } = await import('@okr/chat-data-access');
+        const matrix = store.injector.get(MatrixChatService);
+        await matrix.ensureInitialized();
+        const room = await matrix.createDirectRoom(person.okey);
+        await matrix.sendMessage(room.roomId, text);
+        await store.alertService.showToast(store.i18n.tools_shareSent());
+      } catch (error) {
+        console.error('WhiteboardStore.sendByChat failed', error);
+        await store.alertService.showToast(store.i18n.tools_shareError());
+      }
+    },
+
+    /** An ActionSheet with the given rows (action, label, icon); the chosen action or undefined. */
+    async chooseAction(title: string, rows: [string, string, string][]): Promise<string | undefined> {
+      const imgixBaseUrl = store.appStore.env.services.imgixBaseUrl;
+      const options = createActionSheetOptions(title);
+      options.buttons.push(
+        ...rows.map(([action, label, icon]) => createActionSheetButton(action, label, imgixBaseUrl, icon)),
+        createActionSheetButton('cancel', store.i18n.cancel(), imgixBaseUrl, 'cancel'),
+      );
+      const sheet = await store.actionSheetController.create(options);
+      await sheet.present();
+      const { data } = await sheet.onDidDismiss();
+      return data?.action === 'cancel' ? undefined : data?.action;
     },
 
     /*-------------------------- item operations (embedded array) --------------------------------*/
