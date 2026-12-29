@@ -196,6 +196,12 @@ const C = [
   ['AC3m', 'the same query as member', 'deny', () => list('uMember', 'activities', 'scs', ['isArchived', 'EQUAL', false], ['timestamp', 'GREATER_THAN_OR_EQUAL', '20261201000000'])],
   ['AC3t', 'the same query as admin for another tenant', 'deny', () => list('uAdmin', 'activities', 'bka', ['isArchived', 'EQUAL', false])],
   ['AC4', 'the last-run query of the AOC hub, as admin', 'allow', () => list('uAdmin', 'activities', 'scs', ['scope', 'EQUAL', 'aoc'])],
+  ['AC7c', 'admin archives an activity (control)', 'allow', () => set('uAdmin', 'activities/scs', activity('scs', { isArchived: true }))],
+  ['AC7', 'member cannot archive an activity', 'deny', () => set('uMember', 'activities/scs', activity('scs', { isArchived: true }))],
+  ['AC7p', 'privileged user cannot archive an activity', 'deny', () => set('uPriv', 'activities/scs', activity('scs', { isArchived: true }))],
+  ['AC7t', 'admin cannot archive an activity of another tenant', 'deny', () => set('uAdmin', 'activities/bka', activity('bka', { isArchived: true }))],
+  ['AC8', 'member cannot change the payload', 'deny', () => set('uMember', 'activities/scs', activity('scs', { payload: 'x' }))],
+  ['AC9', 'member cannot delete an activity', 'deny', () => del('uMember', 'activities/scs')],
   ['AC5', 'member still logs an activity', 'allow', () => create('uMember', 'activities/n1', activity('scs'))],
   ['AC6', 'a sign-in without a user is still logged', 'allow', () => create('anon', 'activities/n1', activity('scs', { scope: 'auth', author: { key: '' } }))],
 ];

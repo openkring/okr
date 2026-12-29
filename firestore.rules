@@ -1109,6 +1109,7 @@ service cloud.firestore {
     // and racing logins still land in the audit trail — mirrors the sessions anonymous create.
     // Read: same-tenant admins only. The payload carries names and login e-mails, and the client-side
     // `roleNeeded` never protected it. The readers (/activity, the AOC hub, the activities section) are admin-only.
+    // Change, archive, delete: admins only as well, so no member can alter the audit trail.
     match /activities/{id} {
       allow read:   if isAdmin() && (resource == null || belongsToTenant(resource.data));
       allow create: if (tenantCreate()
@@ -1116,8 +1117,8 @@ service cloud.firestore {
                           && request.resource.data.author.key == ''
                           && request.resource.data.tenants.size() == 1
                           && !request.resource.data.tenants.hasAny(['uhu']))) && writesOpen();
-      allow update: if (tenantUpdate()) && writesOpen();
-      allow delete: if (tenantDelete()) && writesOpen();
+      allow update: if (isAdmin() && tenantUpdate()) && writesOpen();
+      allow delete: if (isAdmin() && tenantDelete()) && writesOpen();
     }
     // addresses = PII vault (spec 1.19 Phase 4 lock): raw read only for the owner,
     // privileged, or memberAdmin (D-P4-1 as amended); plain members read the
