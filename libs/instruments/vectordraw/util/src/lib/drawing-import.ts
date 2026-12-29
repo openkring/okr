@@ -19,7 +19,7 @@ export const FORBIDDEN_SVG_FEATURES = ['script', 'foreignObject', 'on*', 'extern
 const MB = 1024 * 1024;
 /**
  * Largest file per kind. SVG and drawings are parsed in the browser in one go — far beyond 10 MB the editor freezes
- * (and no hand-made drawing gets that big). Pictures are uploaded as they are; Storage takes up to 25 MB.
+ * (and no hand-made drawing gets that big). Pictures are uploaded as they are; Storage takes up to 100 MB.
  */
 export const MAX_IMPORT_BYTES: Record<Exclude<DrawingImportKind, 'unsupported'>, number> = {
   svg: 10 * MB,

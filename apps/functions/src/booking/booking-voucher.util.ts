@@ -1,8 +1,8 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 import { getMimeType, sanitizeFileName } from '@okr/shared-util-core';
 
-/** Same 25 MB as the default bucket's `sizeOk()` (storage.rules). */
-export const MAX_BOOKING_VOUCHER_BYTES = 25 * 1024 * 1024;
+/** Same 100 MB as the default bucket's `sizeOk()` (storage.rules). */
+export const MAX_BOOKING_VOUCHER_BYTES = 100 * 1024 * 1024;
 /** What a Beleg may be: a PDF or a photo/scan (spec 1.74 thumbnails cover all of them). */
 export const BOOKING_VOUCHER_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/heic', 'image/heif', 'image/webp'];
 const UPLOAD_ID = /^[a-f0-9]{12}$/;

@@ -913,7 +913,7 @@
     "image_failed": "L'image n'a pas pu être téléversée. Réessaie.",
     "mail_domains": "Seule une adresse du domaine e-mail apparaît comme expéditeur, toute autre sert de destinataire et de contact. Les adresses autorisées se terminent par :",
     "mail_domains_none": "L'exploitant doit d'abord définir le domaine pour les e-mails. Ensuite seulement, tu pourras saisir une adresse ici.",
-    "image_too_big": "L'image est trop grande. Elle doit faire moins de 25 Mo.",
+    "image_too_big": "L'image est trop grande. Elle peut faire au maximum 100 Mo.",
     "location_pick": "Choisir l'emplacement",
     "location_change": "Choisir un autre emplacement",
     "location_remove": "Supprimer l'emplacement",

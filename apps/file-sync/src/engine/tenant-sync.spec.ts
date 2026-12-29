@@ -988,10 +988,10 @@ describe('final fix wave 2', () => {
     expect(notes.some((n) => n[1].includes('anderen Ordner'))).toBe(true);
   });
 
-  it('I3: a file of 25 MB or more is refused before it is read or uploaded, and not retried', async () => {
+  it('I3: a file of more than 100 MB is refused before it is read or uploaded, and not retried', async () => {
     const sync = await started();
     write('Vorstand/Gross.bin', '');
-    truncateSync(path.join(root, 'Vorstand/Gross.bin'), 25 * 1024 * 1024);
+    truncateSync(path.join(root, 'Vorstand/Gross.bin'), 100 * 1024 * 1024 + 1);
     const old = new Date(Date.now() - 60_000);
     utimesSync(path.join(root, 'Vorstand/Gross.bin'), old, old);
     const reads = vi.spyOn(remote, 'readDocument');
@@ -999,7 +999,7 @@ describe('final fix wave 2', () => {
     expect(remote.writes).toEqual([]);
     expect(reads).not.toHaveBeenCalled();
     expect(notes).toHaveLength(1);
-    expect(notes[0][1]).toContain('25 MB');
+    expect(notes[0][1]).toContain('100 MB');
     expect(has('Vorstand/Gross (nicht hochgeladen).bin')).toBe(true);
     await sync.reconcileNow();
     expect(remote.writes).toEqual([]);

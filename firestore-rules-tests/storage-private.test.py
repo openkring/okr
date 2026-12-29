@@ -17,7 +17,7 @@ its own emulator pass with storage-private.rules. Directly:
         "python3 firestore-rules-tests/storage-private.test.py"
 
 Not covered:
-- the 200 MB size cap (would need a 200 MB upload);
+- the 100 MB cap of album videos (the prospect cases below test the same number);
 - an overwrite as Production sees it. The documentation does not say whether that is an
   update (which the rules deny) or a create; the emulator takes every upload as a create
   (firebase-tools lib/emulator/storage/files.js uploadObject). For folder album videos the
@@ -176,18 +176,18 @@ thumb_cases = [
     ("owner uidT1 deletes thumbnail -> ALLOW",        204, lambda: delete_obj("tenant/t1/tracks/trTrack/1.jpg", T1)),
 ]
 
-# Private prospect files (spec 1.209 §4.6): tenant/<t>/prospect/<p>/files/<f>, admins of <t> only, < 25 MB.
+# Private prospect files (spec 1.209 §4.6): tenant/<t>/prospect/<p>/files/<f>, admins of <t> only, at most 100 MB.
 seed_doc("users", "uidD", {"tenants": ["t1"], "roles": {"admin": True}})
 D = jwt("uidD")
 PF = "tenant/t1/prospect/pr1/files/f1-offerte.pdf"
 if put_obj(PF, "owner", "application/pdf") != 200:
     raise SystemExit("could not seed the existing prospect file")
-MB25 = 25 * 1024 * 1024
+MB100 = 100 * 1024 * 1024
 prospect_cases = [
     ("uidD(admin t1) reads prospect file -> ALLOW",          200, lambda: get_obj(PF, D)),
     ("uidD(admin t1) uploads prospect file -> ALLOW",        200, lambda: put_jpeg("tenant/t1/prospect/pr1/files/f2-a.pdf", D, "application/pdf")),
-    ("uidD(admin t1) uploads 25 MB - 1 byte -> ALLOW",       200, lambda: put_jpeg("tenant/t1/prospect/pr1/files/f3-big.pdf", D, "application/pdf", b"x" * (MB25 - 1))),
-    ("uidD(admin t1) uploads exactly 25 MB -> DENY",         403, lambda: put_jpeg("tenant/t1/prospect/pr1/files/f4-big.pdf", D, "application/pdf", b"x" * MB25)),
+    ("uidD(admin t1) uploads exactly 100 MB -> ALLOW",       200, lambda: put_jpeg("tenant/t1/prospect/pr1/files/f3-big.pdf", D, "application/pdf", b"x" * MB100)),
+    ("uidD(admin t1) uploads 100 MB + 1 byte -> DENY",       403, lambda: put_jpeg("tenant/t1/prospect/pr1/files/f4-big.pdf", D, "application/pdf", b"x" * (MB100 + 1))),
     ("uidB(admin t2) reads t1 prospect file -> DENY",        403, lambda: get_obj(PF, B)),
     ("uidB(admin t2) uploads into t1 -> DENY",               403, lambda: put_jpeg("tenant/t1/prospect/pr1/files/f5-b.pdf", B, "application/pdf")),
     ("uidB(admin t2) deletes t1 prospect file -> DENY",      403, lambda: delete_obj(PF, B)),

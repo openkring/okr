@@ -13,7 +13,7 @@ export const DRAWING_IMAGE_PREFIX = 'drawing-image-';
 
 /**
  * Most picture bytes one SVG rendition may carry inline (15 MB; as base64 about 20 MB, so the SVG stays below the
- * 25 MB storage upload cap). A drawing with more fails visibly instead of producing a huge file.
+ * 25 MB the print function reads, see drawing-pdf.ts). A drawing with more fails visibly instead of producing a huge file.
  */
 export const DRAWING_INLINE_IMAGES_MAX_BYTES = 15 * 1024 * 1024;
 /**

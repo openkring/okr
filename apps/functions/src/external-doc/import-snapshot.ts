@@ -130,7 +130,7 @@ async function assertFolderAllowed(ref: ExternalDocModel, deps: ImportDeps): Pro
   if (!allowed) throw new FolderNotAllowedError();
 }
 
-/** The app's document cap (storage.rules). */
+/** A download is held in memory (512 MiB function), so this stays below the 100 MB upload cap of storage.rules. */
 const MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024;
 
 async function importSteps(ref: ExternalDocModel, token: string, deps: ImportDeps): Promise<ImportResult> {
@@ -143,7 +143,7 @@ async function importSteps(ref: ExternalDocModel, token: string, deps: ImportDep
     return 'unchanged';
   }
   const plan = exportPlan(meta.mimeType);
-  // a download is held in memory: refuse above the app's document cap before fetching anything
+  // a download is held in memory: refuse above the cap before fetching anything
   if (plan.kind === 'download' && (meta.size ?? 0) > MAX_DOWNLOAD_BYTES) throw new ExportTooLargeError('drive file larger than the document cap');
   const bytes = await deps.drive.fetchBytes(token, ref.fileId, plan);
   const sha = createHash('sha256').update(bytes).digest('hex');

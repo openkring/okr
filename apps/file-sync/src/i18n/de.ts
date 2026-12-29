@@ -146,7 +146,7 @@ export const DE = {
     downloadFailed: (file: string) => `«${file}» konnte nicht vollständig heruntergeladen werden. Der Abgleich versucht es später noch einmal.`,
     downloadRefused: (file: string) => `«${file}» darfst du nicht herunterladen. Der Abgleich lässt die Datei aus und macht mit den anderen weiter.`,
     tooLarge: (file: string) =>
-      `«${file}» ist zu gross, höchstens 25 MB gehen nach Kring. Die Datei liegt daneben als «(nicht hochgeladen)» und bleibt nur auf deinem Mac.`,
+      `«${file}» ist zu gross, höchstens 100 MB gehen nach Kring. Die Datei liegt daneben als «(nicht hochgeladen)» und bleibt nur auf deinem Mac.`,
     localWriteFailed: (file: string) =>
       `«${file}» konnte auf deinem Mac nicht angelegt werden (der Name ist zu lang, oder der Ordner lässt es nicht zu). Der Abgleich versucht es später noch einmal.`,
     packageSkipped: (file: string) =>

@@ -56,9 +56,9 @@ export function settingsImagePreviewUrl(value: string, imgixBaseUrl: string): st
   return imgixBaseUrl === '' ? '' : `${imgixBaseUrl.replace(/\/+$/, '')}/${url.replace(/^\/+/, '')}`;
 }
 
-/** The upload cap of `storage.rules` (`sizeOk()`: below 25 MB). A bigger file is refused there with a bare `storage/unauthorized`, so it is checked before. */
-export const SETTINGS_IMAGE_MAX_BYTES = 25 * 1024 * 1024;
+/** The upload cap of `storage.rules` (`sizeOk()`: at most 100 MB). A bigger file is refused there with a bare `storage/unauthorized`, so it is checked before. */
+export const SETTINGS_IMAGE_MAX_BYTES = 100 * 1024 * 1024;
 
 export function settingsImageTooBig(bytes: number): boolean {
-  return bytes >= SETTINGS_IMAGE_MAX_BYTES;
+  return bytes > SETTINGS_IMAGE_MAX_BYTES;
 }

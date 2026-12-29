@@ -149,7 +149,7 @@
     "reviewNoteTooLong": "Le motif ne peut pas dépasser 500 caractères.",
     "reviewNoteRequired": "Écris brièvement ce que la personne doit changer.",
     "videoType": "Choisis une vidéo au format MP4, MOV ou WebM.",
-    "videoSize": "La vidéo dépasse 200 Mo.",
+    "videoSize": "La vidéo dépasse 100 Mo.",
     "videoMissing": "Saisis un lien YouTube ou Vimeo, ou téléverse une vidéo.",
     "videoBoth": "Une contribution a soit un lien, soit une vidéo téléversée."
   },
@@ -269,7 +269,7 @@
     "in_review_hint": "Dès qu'une personne de la modération approuve ta contribution, elle apparaît dans la bibliothèque.",
     "rejected_hint": "La modération t'a renvoyé ta contribution. Adapte-la et envoie-la à nouveau.",
     "video_upload": "Téléverser une vidéo",
-    "video_upload_hint": "MP4, MOV ou WebM, 200 Mo au maximum.",
+    "video_upload_hint": "MP4, MOV ou WebM, 100 Mo au maximum.",
     "video_save_first": "Enregistre d'abord la contribution comme brouillon, puis tu pourras téléverser une vidéo.",
     "video_uploading": "Téléversement de la vidéo …",
     "video_uploaded": "Vidéo téléversée",

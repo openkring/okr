@@ -61,12 +61,12 @@ describe('UHU entry videos', () => {
     it('issues a signed PUT for the author', async () => {
       const r = await prepare('author');
       expect(r.contentType).toBe('video/quicktime');
-      expect(r.maxBytes).toBe(209715200);
+      expect(r.maxBytes).toBe(104857600);
       expect(r.uploadUrl).toBe(`https://put.example/${r.path}`);
       expect(bucket.signed).toHaveLength(1);
       expect(bucket.signed[0].opts).toMatchObject({
         version: 'v4', action: 'write', contentType: 'video/quicktime',
-        extensionHeaders: { 'x-goog-content-length-range': '0,209715200', 'x-goog-if-generation-match': '0' },
+        extensionHeaders: { 'x-goog-content-length-range': '0,104857600', 'x-goog-if-generation-match': '0' },
       });
       expect(Number(bucket.signed[0].opts['expires']) - Date.now()).toBeLessThanOrEqual(15 * 60 * 1000);
       expect(store['uhu-library/e1']['videoDocumentKey']).toBe(''); // no Firestore write
@@ -104,7 +104,7 @@ describe('UHU entry videos', () => {
     it('refuses .avi and 209715201 bytes', async () => {
       expect(await refusal(prepare('author', { key: 'e1', fileName: 'clip.avi', size: 10 }))).toMatchObject({ code: 'invalid-argument', message: 'videoType' });
       expect(await refusal(prepare('author', { key: 'e1', fileName: 'clip.mp4', size: 209715201 }))).toMatchObject({ code: 'invalid-argument', message: 'videoSize' });
-      expect(await prepare('author', { key: 'e1', fileName: 'clip.mp4', size: 209715200 })).toMatchObject({ contentType: 'video/mp4' });
+      expect(await prepare('author', { key: 'e1', fileName: 'clip.mp4', size: 104857600 })).toMatchObject({ contentType: 'video/mp4' });
     });
 
     it('not-found for a missing entry', async () => {

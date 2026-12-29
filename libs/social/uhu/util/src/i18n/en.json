@@ -149,7 +149,7 @@
     "reviewNoteTooLong": "The reason may have at most 500 characters.",
     "reviewNoteRequired": "Briefly write what the person should change.",
     "videoType": "Choose a video in MP4, MOV or WebM format.",
-    "videoSize": "The video is larger than 200 MB.",
+    "videoSize": "The video is larger than 100 MB.",
     "videoMissing": "Enter a YouTube or Vimeo link or upload a video.",
     "videoBoth": "A post has either a link or an uploaded video."
   },
@@ -269,7 +269,7 @@
     "in_review_hint": "As soon as someone from moderation approves your post, it appears in the library.",
     "rejected_hint": "Moderation returned your post. Adjust it and submit it again.",
     "video_upload": "Upload video",
-    "video_upload_hint": "MP4, MOV or WebM, up to 200 MB.",
+    "video_upload_hint": "MP4, MOV or WebM, up to 100 MB.",
     "video_save_first": "Save the post as a draft first, then you can upload a video.",
     "video_uploading": "Uploading video …",
     "video_uploaded": "Video uploaded",

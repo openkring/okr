@@ -142,7 +142,7 @@ describe('parseUploadRequest / decideUpload', () => {
     expect(codeOf(() => decideUpload(config, curator, up({ size: MAX_VIDEO_BYTES + 1 })))).toBe('invalid-argument');
     expect(decideUpload(config, curator, up({ size: MAX_VIDEO_BYTES })).maxBytes).toBe(MAX_VIDEO_BYTES);
   });
-  it('images and files go to the default bucket, capped at 25 MB', () => {
+  it('images and files go to the default bucket, capped at 100 MB', () => {
     expect(decideUpload(config, curator, up({ fileName: 'a.JPG', contentType: 'image/jpeg' }))).toEqual({ tab: 'images', bucket: 'default', contentType: 'image/jpeg', maxBytes: 1000 });
     expect(decideUpload(config, curator, up({ fileName: 'plan.pdf' })).tab).toBe('files');
     expect(codeOf(() => decideUpload(config, curator, up({ fileName: 'plan.pdf', size: LEARNING_FILE_MAX_BYTES + 1 })))).toBe('invalid-argument');

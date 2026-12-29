@@ -75,10 +75,10 @@ describe('settingsImagePreviewUrl', () => {
 });
 
 describe('settingsImageTooBig', () => {
-  it('follows the cap of storage.rules: below 25 MB passes, 25 MB and more does not', () => {
-    expect(SETTINGS_IMAGE_MAX_BYTES).toBe(25 * 1024 * 1024);
-    expect(settingsImageTooBig(SETTINGS_IMAGE_MAX_BYTES - 1)).toBe(false);
-    expect(settingsImageTooBig(SETTINGS_IMAGE_MAX_BYTES)).toBe(true);
+  it('follows the cap of storage.rules: 100 MB passes, more does not', () => {
+    expect(SETTINGS_IMAGE_MAX_BYTES).toBe(100 * 1024 * 1024);
+    expect(settingsImageTooBig(SETTINGS_IMAGE_MAX_BYTES)).toBe(false);
+    expect(settingsImageTooBig(SETTINGS_IMAGE_MAX_BYTES + 1)).toBe(true);
     expect(settingsImageTooBig(0)).toBe(false);
   });
 });

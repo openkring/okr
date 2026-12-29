@@ -94,7 +94,7 @@ Eine Entwicklerin kann den Dienst auch mit `launchctl bootout gui/$(id -u)/ch.kr
 
 ## Was nicht abgeglichen wird
 
-- Dateien ab 25 MB: Kring nimmt sie nicht an. Sie bleiben als «(nicht hochgeladen)» nur auf dem Mac, mit einer Mitteilung.
+- Dateien über 100 MB: Kring nimmt sie nicht an. Sie bleiben als «(nicht hochgeladen)» nur auf dem Mac, mit einer Mitteilung.
 - Pakete wie `.rtfd`, `.pages`, `.key`, `.numbers`, `.app`, `.bundle`, `.photoslibrary`, `.fcpbundle`, `.logicx`:
   Der Finder zeigt sie als ein Dokument, darin liegen aber viele Dateien. Sie bleiben, wie sie sind (nie gelöscht,
   nie hochgeladen), mit einer Mitteilung. Wer so etwas teilen will, packt es in ein ZIP-Archiv.

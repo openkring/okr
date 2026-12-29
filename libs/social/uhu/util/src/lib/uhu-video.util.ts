@@ -1,7 +1,7 @@
 import type { UhuLibraryEntryModel } from '@okr/shared-models';
 
-/** The largest video an author can upload to a library entry: 200 MB. */
-export const UHU_VIDEO_MAX_BYTES = 209715200;
+/** The largest video an author can upload to a library entry: 100 MB. */
+export const UHU_VIDEO_MAX_BYTES = 104857600;
 export const UHU_VIDEO_EXTENSIONS = ['mp4', 'mov', 'webm'] as const;
 export type UhuVideoExtension = (typeof UHU_VIDEO_EXTENSIONS)[number];
 

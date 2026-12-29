@@ -65,11 +65,11 @@ def get_obj(path, token=None):
     try: return urllib.request.urlopen(r).status
     except urllib.error.HTTPError as e: return e.code
 
-def put_obj(path, token=None, ctype="image/png"):
+def put_obj(path, token=None, ctype="image/png", data=b"x"):
     enc = urllib.parse.quote(path, safe="")
     hdr = {"Content-Type": ctype}
     if token: hdr["Authorization"] = f"Bearer {token}"
-    r = urllib.request.Request(f"http://{ST}/v0/b/{BUCKET}/o?name={enc}", data=b"x", headers=hdr, method="POST")
+    r = urllib.request.Request(f"http://{ST}/v0/b/{BUCKET}/o?name={enc}", data=data, headers=hdr, method="POST")
     try: return urllib.request.urlopen(r).status
     except urllib.error.HTTPError as e: return e.code
 
@@ -202,6 +202,14 @@ for label, expect, path, tok in delete_cases:
     c = del_obj(path, tok); ok = (c in (200, 204)) == expect
     passed += ok; failed += not ok
     print(f"{'PASS' if ok else 'FAIL'} [{c}] {label}")
+
+# One cap for every file, album videos included: 100 MB (spec 1.32 §7.1b).
+MB100 = 100 * 1024 * 1024
+for path, ctype in (("tenant/t1/document/big.pdf", "application/pdf"), ("tenant/t1/section/s1/album/a/big.mp4", "video/mp4")):
+    for size, want in ((MB100, 200), (MB100 + 1, 403)):
+        c = put_obj(path, A, ctype, b"x" * size); ok = c == want
+        passed += ok; failed += not ok
+        print(f"{'PASS' if ok else 'FAIL'} [{c}] uidA PUT {path} with {size} bytes -> {'ALLOW' if want == 200 else 'DENY'}")
 
 # `uploadedBy` decides whose consent sends the content to Google AI (1.179): it is the caller's own uid or absent, also
 # when a file is overwritten. uidA uploaded each file; uidC is another member of the same tenant.

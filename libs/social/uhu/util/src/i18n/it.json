@@ -149,7 +149,7 @@
     "reviewNoteTooLong": "Il motivo può avere al massimo 500 caratteri.",
     "reviewNoteRequired": "Scrivi in breve che cosa deve cambiare la persona.",
     "videoType": "Scegli un video in formato MP4, MOV o WebM.",
-    "videoSize": "Il video supera i 200 MB.",
+    "videoSize": "Il video supera i 100 MB.",
     "videoMissing": "Inserisci un link YouTube o Vimeo, oppure carica un video.",
     "videoBoth": "Un contributo ha un link oppure un video caricato, non entrambi."
   },
@@ -269,7 +269,7 @@
     "in_review_hint": "Non appena qualcuno della moderazione approva il tuo contributo, appare nella biblioteca.",
     "rejected_hint": "La moderazione ti ha restituito il contributo. Modificalo e invialo di nuovo.",
     "video_upload": "Carica video",
-    "video_upload_hint": "MP4, MOV o WebM, al massimo 200 MB.",
+    "video_upload_hint": "MP4, MOV o WebM, al massimo 100 MB.",
     "video_save_first": "Salva prima il contributo come bozza, poi potrai caricare un video.",
     "video_uploading": "Caricamento del video …",
     "video_uploaded": "Video caricato",

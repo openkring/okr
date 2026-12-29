@@ -8,7 +8,7 @@ import { isAlbumVideoObjectPath } from './video-sign.util';
 /** Mirrors MAX_CHAT_VIDEO_BYTES in @okr/shared-util-core (see the comment there): the chat cap,
  *  lowered from 200 to 100 MB with the quick file transfer (spec 1.115). Bound into the signed
  *  upload URL as `x-goog-content-length-range`, so GCS itself refuses a larger body. Album uploads
- *  keep MAX_VIDEO_BYTES (200 MB) in the storage rules and the transcoder. */
+ *  have the same cap (MAX_VIDEO_BYTES) in the storage rules and the transcoder. */
 export const MAX_CHAT_VIDEO_BYTES = 100 * 1024 * 1024; // 100 MB
 
 const VIDEO_EXTENSIONS = ['mp4', 'mov', 'avi'];

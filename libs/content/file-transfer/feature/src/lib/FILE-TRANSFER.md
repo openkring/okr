@@ -74,7 +74,7 @@ navigates to the URL (the response says `attachment`, so the page stays). The he
   `FileTransferCard`.
 - **Starting a transfer:** «Als Transfer senden» is offered in the room's MAIN composer only (not
   the thread pane, not the pending ask room). A video over the chat cap (`MAX_CHAT_VIDEO_BYTES`,
-  100 MB — album uploads keep `MAX_VIDEO_BYTES`, 200 MB) gets ONE offer per pick, after a read
+  100 MB, the same as `MAX_VIDEO_BYTES` for album uploads) gets ONE offer per pick, after a read
   probe right after the pick (stale iOS handles get the «zu gross» toast). Both open `openNew`
   through a dynamic import of this lib: a group room presets its group and gets the card; a DM or
   ad-hoc chat presets its members except the sender, and no card is posted.

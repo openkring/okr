@@ -29,7 +29,7 @@ describe('isUhuEntryVideoPath', () => {
 
 describe('checkUhuVideoFile', () => {
   it('checks type and size', () => {
-    expect(checkUhuVideoFile({ name: 'a.webm', size: 209715200 })).toBe('ok');
+    expect(checkUhuVideoFile({ name: 'a.webm', size: 104857600 })).toBe('ok');
     expect(checkUhuVideoFile({ name: 'a.webm', size: 209715201 })).toBe('size');
     expect(checkUhuVideoFile({ name: 'a.avi', size: 10 })).toBe('type');
   });

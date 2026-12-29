@@ -30,10 +30,10 @@ const REGION = 'europe-west6';
 const DOCS_COLLECTION = 'docs';
 const POSTER_SECOND = 2;
 const TIMEOUT_SECONDS = 540;
-/** Mirrors MAX_VIDEO_BYTES in @okr/shared-util-core (album uploads, 200 MB). The client already
+/** Mirrors MAX_VIDEO_BYTES in @okr/shared-util-core (album uploads, 100 MB). The client already
  *  refuses larger files; this is the backstop for an upload that bypassed the picker. Chat videos
- *  are smaller still (MAX_CHAT_VIDEO_BYTES, 100 MB) and pass this check too. */
-const MAX_INPUT_BYTES = 200 * 1024 * 1024;
+ *  have the same cap (MAX_CHAT_VIDEO_BYTES). */
+const MAX_INPUT_BYTES = 100 * 1024 * 1024;
 
 /**
  * Transcode an uploaded album video into a playable mp4 plus a poster frame, both attached to the

@@ -193,6 +193,9 @@ async function createVoucher(
   return ref.id;
 }
 
+/** The file and its base64 copy are held in memory (1 GiB), so OCR reads less than the 100 MB upload cap of storage.rules. */
+const MAX_OCR_BYTES = 25 * 1024 * 1024;
+
 /**
  * Extract ONE receipt file: download → Gemini → write the ocr-results doc (status 'extracted'),
  * or on failure write status 'failed' + open a treasurer task (and, for expense usage, latch its
@@ -211,6 +214,7 @@ async function extractReceipt(opts: {
   const resultRef = db.collection(OCR_RESULT_COLLECTION).doc(ocrResultId(objectName, generation));
   const tempFilePath = path.join(tmpdir(), `${randomUUID()}-${path.basename(objectName)}`);
   try {
+    if (size > MAX_OCR_BYTES) throw new Error(`file is larger than ${MAX_OCR_BYTES} bytes`);
     await admin.storage().bucket(bucketName).file(objectName).download({ destination: tempFilePath });
     const accountingTenantId = tenantId;
     const accountList = ocrUsage === 'paper' ? '' : await loadLeafAccountList(accountingTenantId);

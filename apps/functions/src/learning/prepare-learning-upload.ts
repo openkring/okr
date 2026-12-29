@@ -43,7 +43,7 @@ function stripKey<T extends { okey: string }>(model: T): Omit<T, 'okey'> {
  * curator right for the topic, creates the document in the room folder (tagged with the topic,
  * authored by the caller) and returns a signed v4 PUT URL bound to the content type and the declared
  * size. Videos go to the private bucket in the folder album layout (played through signVideoUrls,
- * capped at MAX_VIDEO_BYTES); images and files to the default bucket (25 MB). The client uploads
+ * capped at MAX_VIDEO_BYTES); images and files to the default bucket (100 MB). The client uploads
  * with exactly `Content-Type: <contentType>` and `x-goog-content-length-range: 0,<maxBytes>`, then
  * calls completeLearningUpload, which verifies the object and sets the download token and `doc.url`.
  */

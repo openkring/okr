@@ -24,11 +24,12 @@ service firebase.storage {
     function writesOpen() {
       return !firestore.exists(/databases/(default)/documents/security/lock) || isOperator();
     }
-    // Same 200 MB as MAX_VIDEO_BYTES (libs/shared/util-core/src/lib/video.util.ts), album uploads only:
+    // Same 100 MB as MAX_VIDEO_BYTES (libs/shared/util-core/src/lib/video.util.ts), album uploads only:
     // chat videos come through prepareChatVideoUpload's signed URL (MAX_CHAT_VIDEO_BYTES, 100 MB),
     // which bypasses these rules. `<=` like the client check (size > max is refused).
-    function videoSizeOk() { return request.resource.size <= 200 * 1024 * 1024; }
-    // By extension, never by contentType — see storage.rules isVideoUpload().
+    function videoSizeOk() { return request.resource.size <= 100 * 1024 * 1024; }
+    // By extension, never by contentType: the SDK sends the browser-inferred File.type, which for .mov is regularly
+    // empty in Chrome/Firefox.
     function isVideoUpload() { return request.resource.name.lower().matches('.*[.](mp4|mov|avi)'); }
     // A folder that carries a room audience (chat room album) takes no client write: those videos
     // arrive only via the signed URL from prepareChatVideoUpload, which bypasses rules. Only the
@@ -68,7 +69,7 @@ service firebase.storage {
     }
     // Private prospect files (spec 1.209 §4.6): bytes of `prospects/{okey}/files/{id}`. Admins of <tenantId>
     // only — the role is read from `users/{uid}.roles`, since role claims are never minted. No imgix URL;
-    // the client downloads with getBlob (no download URL). 25 MB, like sizeOk() in storage.rules; contentType is not
+    // the client downloads with getBlob (no download URL). 100 MB, like sizeOk() in storage.rules; contentType is not
     // gated because only admins write here. The size cap is checked on create/update only (no
     // `request.resource` on delete or read).
     function isTenantAdmin(tenantId) {
@@ -79,7 +80,7 @@ service firebase.storage {
     match /tenant/{tenantId}/prospect/{prospectKey}/files/{file} {
       allow read: if isTenantAdmin(tenantId);
       allow delete: if (isTenantAdmin(tenantId)) && writesOpen();
-      allow create, update: if (isTenantAdmin(tenantId) && request.resource.size < 25 * 1024 * 1024) && writesOpen();
+      allow create, update: if (isTenantAdmin(tenantId) && request.resource.size <= 100 * 1024 * 1024) && writesOpen();
     }
     // UHU library videos (spec 1.188 B4, uhu/library/<entryKey>/<uuid>.<ext>): no match on purpose. The only
     // writer is prepareUhuEntryVideoUpload's signed URL (Admin SDK, bypasses rules); readers get a signed URL

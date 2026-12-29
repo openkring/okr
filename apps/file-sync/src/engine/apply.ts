@@ -85,8 +85,8 @@ type Outcome = 'done' | 'skipped' | 'deferred' | { refused: 'right' | 'exists' |
 /** Longest version chain walked back when a file is deleted. */
 const MAX_CHAIN = 50;
 
-/** Storage takes files below 25 MB (storage.rules `sizeOk()`); keep in sync with storage.rules. */
-export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+/** Storage takes files up to 100 MB (storage.rules `sizeOk()`); keep in sync with storage.rules. */
+export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 /** `link` is not possible on this volume (no hard links, e.g. exFAT or some network shares). */
 const NO_HARD_LINK = new Set(['EPERM', 'ENOTSUP', 'EXDEV', 'EOPNOTSUPP']);
@@ -473,7 +473,7 @@ export class Applier {
     if (!scanned || scanned.isDir) return 'skipped';
     if (!this.isStable(relPath)) return 'deferred';
     // refused before a single byte is read: Storage would refuse it after the whole upload
-    if (scanned.size >= MAX_UPLOAD_BYTES) return { refused: 'tooLarge' };
+    if (scanned.size > MAX_UPLOAD_BYTES) return { refused: 'tooLarge' };
     const folder = this.folder(folderKey);
     const temp = await this.tempFile();
     try {

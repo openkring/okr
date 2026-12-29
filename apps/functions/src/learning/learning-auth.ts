@@ -24,7 +24,7 @@ import { isAlbumVideoObjectPath, isSafeDocId } from '../video/video-sign.util';
 const LEARNING_PAGE_TYPE = 'learning';
 const LEARNING_ROOM_SUFFIX = '_learning';
 /** The general Storage cap (`sizeOk()` in storage.rules). A signed URL bypasses the rules, so it is bound here. */
-export const LEARNING_FILE_MAX_BYTES = 25 * 1024 * 1024;
+export const LEARNING_FILE_MAX_BYTES = 100 * 1024 * 1024;
 export const LEARNING_ATTACHMENTS_MAX = 20;
 const TAGS_MAX = 1000;
 const FILE_NAME_MAX = 255;
