@@ -25,6 +25,10 @@
       "label": "Responsabile"
     }
   },
+  "rotated": {
+    "label": "Ruota di 90 gradi",
+    "helper": "Ruota la lavagna solo su questo dispositivo. Comodo quando tieni il dispositivo in orizzontale e lo schermo non ruota."
+  },
   "useRoles": {
     "label": "Diritti propri per questa lavagna",
     "helper": "Senza diritti propri, solo la persona che l'ha creata e i responsabili dei contenuti possono vederla e modificarla. L'impostazione di visibilità può mostrarla anche ad altre persone."

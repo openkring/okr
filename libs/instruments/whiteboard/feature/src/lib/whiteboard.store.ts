@@ -1,7 +1,7 @@
 import { computed, inject, Injector } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { ActionSheetController, ModalController } from '@ionic/angular';
+import { ActionSheetController, isPlatform, ModalController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import { catchError, combineLatest, map, Observable, of } from 'rxjs';
 
@@ -12,7 +12,7 @@ import { DrawingModel, WhiteboardCollection, WhiteboardItem, WhiteboardItemKind,
 import {
   AlertService, AppNavigationService, copyToClipboard, createActionSheetButton, createActionSheetOptions, downloadFile, exportCsv, navigateByUrl,
 } from '@okr/shared-util-angular';
-import { debugItemLoaded, debugListLoaded, fill, getAvatarInfoForCurrentUser, nameMatches, publicAppOrigin } from '@okr/shared-util-core';
+import { debugItemLoaded, deepEqual, debugListLoaded, fill, getAvatarInfoForCurrentUser, nameMatches, publicAppOrigin } from '@okr/shared-util-core';
 
 import { buildModelDeepLink } from '@okr/instruments-qr-code-util';
 import { DrawingService } from '@okr/instruments-vectordraw-data-access';
@@ -23,7 +23,7 @@ import {
   isBoardContentManager, mergeBoards, WHITEBOARD_I18N_KEYS, WhiteboardDrawingView, whiteboardDrawingView, WhiteboardTemplate,
 } from '@okr/instruments-whiteboard-util';
 
-import { WhiteboardEditModal } from './whiteboard-edit.modal';
+import { WhiteboardEditModal, WhiteboardEditResult } from './whiteboard-edit.modal';
 import { WhiteboardItemEditModal } from './whiteboard-item-edit.modal';
 import { WhiteboardTemplateInfoModal } from './whiteboard-template-info.modal';
 
@@ -47,13 +47,35 @@ function rememberNoteColor(color: string): void {
   }
 }
 
+/** Per device and board: turning the board on a phone must not turn it for everybody else. */
+const rotatedKey = (whiteboardKey: string): string => `okr.whiteboard.rotated.${whiteboardKey}`;
+
+function readRotated(whiteboardKey: string): boolean {
+  try {
+    return localStorage.getItem(rotatedKey(whiteboardKey)) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function rememberRotated(whiteboardKey: string, rotated: boolean): void {
+  try {
+    if (rotated) localStorage.setItem(rotatedKey(whiteboardKey), 'true');
+    else localStorage.removeItem(rotatedKey(whiteboardKey));
+  } catch {
+    /* not remembered: the board is upright again the next time */
+  }
+}
+
 export type WhiteboardState = {
   whiteboardKey: string;
+  isRotated: boolean; // the open board is turned by 90° on this device
   searchTerm: string;
 };
 
 const initialState: WhiteboardState = {
   whiteboardKey: '',
+  isRotated: false,
   searchTerm: '',
 };
 
@@ -169,7 +191,7 @@ export const WhiteboardStore = signalStore(
   })),
 
   withMethods((store) => ({
-    setWhiteboardKey(whiteboardKey: string) { patchState(store, { whiteboardKey }); },
+    setWhiteboardKey(whiteboardKey: string) { patchState(store, { whiteboardKey, isRotated: readRotated(whiteboardKey) }); },
     setSearchTerm(searchTerm: string) { patchState(store, { searchTerm }); },
 
     reload() {
@@ -203,18 +225,26 @@ export const WhiteboardStore = signalStore(
         component: WhiteboardEditModal,
         componentProps: {
           whiteboard, currentUser, readOnly,
+          rotated: readRotated(whiteboard.okey),
+          canRotate: !!whiteboard.okey && isPlatform('mobile'), // phones and tablets, an iPad included
           // R5: only roles the user holds, a public view role only for content managers; the board keeps showing its own
           viewRoles: boardRoleOptions(roles, 'view', currentUser, whiteboard.roleNeeded),
           editRoles: boardRoleOptions(roles, 'edit', currentUser, whiteboard.editRoleNeeded),
         },
       });
       modal.present();
-      const { data, role } = await modal.onDidDismiss();
+      const { data, role } = await modal.onDidDismiss<WhiteboardEditResult>();
       if (role === 'confirm' && data && !readOnly) {
-        if (data.okey?.length === 0) {
-          await store.whiteboardService.create(data, store.currentUser());
+        const edited = data.whiteboard;
+        if (edited.okey) {
+          rememberRotated(edited.okey, data.rotated);
+          if (edited.okey === store.whiteboardKey()) patchState(store, { isRotated: data.rotated });
+          if (deepEqual(edited, whiteboard)) return; // only turned: nothing to save for the others
+        }
+        if (edited.okey?.length === 0) {
+          await store.whiteboardService.create(edited, store.currentUser());
         } else {
-          await store.whiteboardService.update(data, store.currentUser());
+          await store.whiteboardService.update(edited, store.currentUser());
         }
         this.reload();
       }

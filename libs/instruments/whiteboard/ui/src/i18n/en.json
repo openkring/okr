@@ -25,6 +25,10 @@
       "label": "Responsible"
     }
   },
+  "rotated": {
+    "label": "Turn by 90 degrees",
+    "helper": "Turns the whiteboard on this device only. Handy when you hold the device sideways and the screen does not turn with it."
+  },
   "useRoles": {
     "label": "Own rights for this whiteboard",
     "helper": "Without own rights, only the person who created it and the content managers can see and change it. The visibility setting can additionally show it to more people."

@@ -1,10 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, ElementRef, input, output, signal, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { IonButton, IonIcon } from '@ionic/angular';
 
 import { WhiteboardItem, WhiteboardItemKind } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { DrawingUiI18n, DrawingViewer } from '@okr/instruments-vectordraw-ui';
-import { clampItemSize, clampToCanvas, DEFAULT_NOTE_COLOR, getItemLink, isAutoSized, itemFootprint, WhiteboardDrawingView, WhiteboardI18n, WhiteboardTemplate, WhiteboardZone } from '@okr/instruments-whiteboard-util';
+import {
+  BoardPoint, BoardSize, clampItemSize, clampToCanvas, DEFAULT_NOTE_COLOR, getItemLink, isAutoSized, itemFootprint, stretchTemplate, toTurnedPoint, WhiteboardDrawingView, WhiteboardI18n, WhiteboardTemplate, WhiteboardZone,
+} from '@okr/instruments-whiteboard-util';
 
 /** A single item's new position after a drag (spec: written on pointerup, last-write-wins). */
 export interface WhiteboardItemMove {
@@ -27,8 +29,8 @@ export interface WhiteboardItemAdd {
   y: number;
 }
 
-interface DragState { key: string; mode: 'move' | 'resize'; startClientX: number; startClientY: number; item: WhiteboardItem; w: number; h: number; moved: boolean; }
-interface PanState { startClientX: number; startClientY: number; origPanX: number; origPanY: number; }
+interface DragState { key: string; mode: 'move' | 'resize'; start: BoardPoint; item: WhiteboardItem; w: number; h: number; moved: boolean; }
+interface PanState { start: BoardPoint; origPanX: number; origPanY: number; }
 
 const MIN_ZOOM = 0.2;
 const MAX_ZOOM = 3;
@@ -42,6 +44,9 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
  * wrapper holds absolutely-positioned note/label/drawing `div`s (a drawing shows its SVG through the Fabric-free
  * `DrawingViewer`, an `<img>`); native pointer events drive drag & pan.
  * This buys native text rendering, a11y, CSS theming and `@for` rendering from a signal store for free.
+ *
+ * The fields of a template are stretched to the window (`stretchTemplate`), and `rotated` turns the whole board by 90°.
+ * Items come in and go out with their stored position in template units; everything in between works with the shown one.
  *
  * It owns only view state (pan / zoom / in-flight drag). During a drag ONLY local state changes; on
  * `pointerup` it emits one `itemMoved` (or `itemResized` for the corner handle) — the parent writes it and the live stream feeds it back
@@ -60,6 +65,7 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
       background: var(--ion-color-step-50, #f7f7f7); touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
     }
     .surface.panning { cursor: grabbing; }
+    .stage { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
     .viewport { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
     .bg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; }
     .zone { position: absolute; box-sizing: border-box; border: 1px dashed var(--ion-color-step-300, #c4c4c4); }
@@ -108,15 +114,16 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
          (pointerup)="onPointerUp($event)"
          (pointercancel)="onPointerUp($event)"
          (wheel)="onWheel($event)">
+     <div class="stage" [style.width.px]="stageSize().w" [style.height.px]="stageSize().h" [style.transform]="stageTransform()">
 
       <div class="viewport" [style.transform]="transform()"
-           [style.width.px]="template().width" [style.height.px]="template().height">
+           [style.width.px]="shown().template.width" [style.height.px]="shown().template.height">
 
         @if (template().backgroundUrl) {
           <img class="bg" [src]="template().backgroundUrl" alt="" draggable="false" />
         }
 
-        @for (zone of template().zones; track zone.id) {
+        @for (zone of shown().template.zones; track zone.id) {
           <div class="zone"
                [style.left.px]="zone.x" [style.top.px]="zone.y"
                [style.width.px]="zone.w" [style.height.px]="zone.h"
@@ -126,7 +133,7 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
           </div>
         }
 
-        @for (caption of template().captions ?? []; track caption.id) {
+        @for (caption of shown().template.captions ?? []; track caption.id) {
           <div class="caption" [class.axis]="caption.isAxis" [class.vertical]="caption.isVertical"
                [style.left.px]="caption.x" [style.top.px]="caption.y"
                [style.width.px]="caption.w" [style.height.px]="caption.h">
@@ -146,7 +153,7 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
                [class.selected]="item.key === selectedKey()"
                [class.dragging]="item.key === drag.dragging?.key"
                [class.read-only]="readOnly()"
-               [style.left.px]="item.x" [style.top.px]="item.y"
+               [style.left.px]="item.x" [style.top.px]="item.y" [style.translate]="keepInside(item)"
                [style.width.px]="autoSized(item) ? null : item.w" [style.height.px]="autoSized(item) ? null : item.h"
                [style.--note]="item.color || defaultTint(item.kind)"
                (pointerdown)="onItemPointerDown($event, item)"
@@ -217,6 +224,7 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
           <ion-icon slot="icon-only" src="{{ 'scan' | svgIcon }}" />
         </ion-button>
       </div>
+     </div>
     </div>
   `,
 })
@@ -227,6 +235,8 @@ export class WhiteboardCanvas {
   /** The template's resolved texts, by the ids of `getTemplateTextKeys` (store-driven i18n); a missing zone name falls back to labelKey. */
   public readonly templateTexts = input<Record<string, string>>({});
   public readonly readOnly = input(false);
+  /** the board is turned by 90° clockwise, for a phone or tablet held sideways */
+  public readonly rotated = input(false);
   /** what each drawing item shows, by drawingKey (the parent derives it: `whiteboardDrawingView`) */
   public readonly drawingViews = input<Record<string, WhiteboardDrawingView>>({});
   public readonly drawingI18n = input.required<DrawingUiI18n>();
@@ -239,6 +249,17 @@ export class WhiteboardCanvas {
   public readonly drawingOpened = output<WhiteboardItem>();
 
   private readonly surface = viewChild.required<ElementRef<HTMLElement>>('surface');
+
+  /** the window, in screen pixels; 0 until it is measured */
+  private readonly surfaceSize = signal<BoardSize>({ w: 0, h: 0 });
+  /** the same seen from the board: width and height swap when it is turned */
+  protected readonly stageSize = computed<BoardSize>(() => {
+    const { w, h } = this.surfaceSize();
+    return this.rotated() ? { w: h, h: w } : { w, h };
+  });
+  protected readonly stageTransform = computed(() => this.rotated() ? `translateX(${this.surfaceSize().w}px) rotate(90deg)` : 'none');
+  /** the template with its fields stretched to the window */
+  protected readonly shown = computed(() => stretchTemplate(this.template(), this.stageSize()));
 
   protected readonly selectedKey = signal<string>('');
 
@@ -253,16 +274,54 @@ export class WhiteboardCanvas {
   protected pan: { dragging: PanState | null } = { dragging: null };
   private readonly dragOverlay = signal<WhiteboardItem | null>(null);
 
-  /** Items with the in-flight position / size overlaid on the dragged item. */
+  constructor() {
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      if (typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(([entry]) => {
+        const { width, height } = entry.contentRect;
+        // a page in the background measures 0: keep the last size
+        if (width > 0 && height > 0) this.surfaceSize.set({ w: width, h: height });
+      });
+      observer.observe(this.surface().nativeElement);
+      destroyRef.onDestroy(() => observer.disconnect());
+    });
+    effect(() => {
+      this.rotated();
+      untracked(() => this.resetView());
+    });
+  }
+
+  /** Items at their shown position, with the in-flight position / size overlaid on the dragged item. */
   protected readonly renderItems = computed<WhiteboardItem[]>(() => {
+    const { toShown } = this.shown();
     const overlay = this.dragOverlay();
-    if (!overlay) return this.items();
-    return this.items().map(item => item.key === overlay.key
+    const items = this.items().map(item => ({ ...item, ...toShown(item) }));
+    if (!overlay) return items;
+    return items.map(item => item.key === overlay.key
       ? { ...item, x: overlay.x, y: overlay.y, w: overlay.w, h: overlay.h } : item);
   });
 
   protected zoneLabel(zone: WhiteboardZone): string {
     return this.templateTexts()[zone.id] ?? zone.labelKey;
+  }
+
+  /** An item does not shrink with the fields: near the right or bottom edge it moves back onto the board (percent = its own size). */
+  protected keepInside(item: WhiteboardItem): string {
+    const { width, height } = this.shown().template;
+    return `min(0px, calc(${width - item.x}px - 100%)) min(0px, calc(${height - item.y}px - 100%))`;
+  }
+
+  /** The item as it is stored; `renderItems` carry the shown position, which must never be saved. */
+  private storedItem(item: WhiteboardItem): WhiteboardItem {
+    return this.items().find(it => it.key === item.key) ?? { ...item, ...this.shown().toStored(item) };
+  }
+
+  /** Where the pointer is, seen from the board (before pan and zoom). */
+  private stagePoint(event: MouseEvent): BoardPoint {
+    const rect = this.surface().nativeElement.getBoundingClientRect();
+    const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    return this.rotated() ? toTurnedPoint(point, rect.width) : point;
   }
 
   protected drawingView(item: WhiteboardItem): WhiteboardDrawingView {
@@ -296,11 +355,14 @@ export class WhiteboardCanvas {
     this.suppressNextClick = false; // a new press: an earlier drag whose click never came is over
     event.stopPropagation(); // don't also start a surface pan
     (event.target as HTMLElement).setPointerCapture?.(event.pointerId);
-    // the size on screen: an item sized to its content has none of its own
-    const rect = (event.target as HTMLElement).closest('.item')?.getBoundingClientRect();
-    const w = isAutoSized(item) && rect ? rect.width / this.zoom() : item.w;
-    const h = isAutoSized(item) && rect ? rect.height / this.zoom() : item.h;
-    this.drag.dragging = { key: item.key, mode, startClientX: event.clientX, startClientY: event.clientY, item, w, h, moved: false };
+    // the size on the board: an item sized to its content has none of its own
+    const element = (event.target as HTMLElement).closest<HTMLElement>('.item');
+    const w = isAutoSized(item) && element ? element.offsetWidth : item.w;
+    const h = isAutoSized(item) && element ? element.offsetHeight : item.h;
+    // start where the item is seen, see keepInside
+    const { width, height } = this.shown().template;
+    const seen = { ...item, x: Math.min(item.x, width - w), y: Math.min(item.y, height - h) };
+    this.drag.dragging = { key: item.key, mode, start: this.stagePoint(event), item: seen, w, h, moved: false };
   }
 
   protected onItemClick(event: MouseEvent, item: WhiteboardItem): void {
@@ -312,20 +374,20 @@ export class WhiteboardCanvas {
       const now = Date.now();
       const isDoubleTap = this.lastTap.key === item.key && now - this.lastTap.at <= DOUBLE_TAP_MS;
       this.lastTap = isDoubleTap ? { key: '', at: 0 } : { key: item.key, at: now };
-      if (isDoubleTap && this.drawingView(item).canEdit) this.drawingOpened.emit(item);
+      if (isDoubleTap && this.drawingView(item).canEdit) this.drawingOpened.emit(this.storedItem(item));
       return;
     }
-    this.itemSelected.emit(item); // also read-only: description and link only show in the dialog
+    this.itemSelected.emit(this.storedItem(item)); // also read-only: description and link only show in the dialog
   }
 
   protected onOpenDrawing(event: MouseEvent, item: WhiteboardItem): void {
     event.stopPropagation();
-    if (this.drawingView(item).canEdit) this.drawingOpened.emit(item);
+    if (this.drawingView(item).canEdit) this.drawingOpened.emit(this.storedItem(item));
   }
 
   protected onItemOptions(event: MouseEvent, item: WhiteboardItem): void {
     event.stopPropagation();
-    if (!this.readOnly()) this.itemSelected.emit(item);
+    if (!this.readOnly()) this.itemSelected.emit(this.storedItem(item));
   }
 
   private suppressNextClick = false;
@@ -334,27 +396,29 @@ export class WhiteboardCanvas {
   /*-------------------------- surface pan --------------------------------*/
 
   protected onSurfacePointerDown(event: PointerEvent): void {
-    this.pan.dragging = { startClientX: event.clientX, startClientY: event.clientY, origPanX: this.panX(), origPanY: this.panY() };
+    this.pan.dragging = { start: this.stagePoint(event), origPanX: this.panX(), origPanY: this.panY() };
     (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
   }
 
   protected onPointerMove(event: PointerEvent): void {
     const d = this.drag.dragging;
     if (d) {
-      const dx = (event.clientX - d.startClientX) / this.zoom();
-      const dy = (event.clientY - d.startClientY) / this.zoom();
-      if (!d.moved && Math.hypot(event.clientX - d.startClientX, event.clientY - d.startClientY) > DRAG_THRESHOLD) d.moved = true;
+      const point = this.stagePoint(event);
+      const dx = (point.x - d.start.x) / this.zoom();
+      const dy = (point.y - d.start.y) / this.zoom();
+      if (!d.moved && Math.hypot(point.x - d.start.x, point.y - d.start.y) > DRAG_THRESHOLD) d.moved = true;
       if (d.moved) {
         this.dragOverlay.set(d.mode === 'resize'
-          ? { ...d.item, ...clampItemSize(this.template(), d.item, d.w + dx, d.h + dy) }
+          ? { ...d.item, ...clampItemSize(this.shown().template, d.item, d.w + dx, d.h + dy) }
           : { ...d.item, x: d.item.x + dx, y: d.item.y + dy });
       }
       return;
     }
     const p = this.pan.dragging;
     if (p) {
-      this.panX.set(p.origPanX + (event.clientX - p.startClientX));
-      this.panY.set(p.origPanY + (event.clientY - p.startClientY));
+      const point = this.stagePoint(event);
+      this.panX.set(p.origPanX + (point.x - p.start.x));
+      this.panY.set(p.origPanY + (point.y - p.start.y));
     }
   }
 
@@ -366,7 +430,8 @@ export class WhiteboardCanvas {
         if (d.mode === 'resize') {
           this.itemResized.emit({ key: d.key, w: overlay.w, h: overlay.h });
         } else {
-          this.itemMoved.emit({ key: d.key, ...clampToCanvas(this.template(), { ...overlay, w: d.w, h: d.h }) });
+          const { template, toStored } = this.shown();
+          this.itemMoved.emit({ key: d.key, ...toStored(clampToCanvas(template, { ...overlay, w: d.w, h: d.h })) });
         }
         this.suppressNextClick = true; // the trailing click is the end of a drag, not a tap
       }
@@ -380,16 +445,16 @@ export class WhiteboardCanvas {
 
   protected onWheel(event: WheelEvent): void {
     event.preventDefault();
-    const rect = this.surface().nativeElement.getBoundingClientRect();
-    this.zoomAround(event.deltaY < 0 ? 1.1 : 1 / 1.1, event.clientX - rect.left, event.clientY - rect.top);
+    const point = this.stagePoint(event);
+    this.zoomAround(event.deltaY < 0 ? 1.1 : 1 / 1.1, point.x, point.y);
   }
 
   protected zoomByStep(factor: number): void {
-    const rect = this.surface().nativeElement.getBoundingClientRect();
-    this.zoomAround(factor, rect.width / 2, rect.height / 2);
+    const { w, h } = this.stageSize();
+    this.zoomAround(factor, w / 2, h / 2);
   }
 
-  /** Zoom by `factor` keeping the surface point (sx, sy) visually fixed. */
+  /** Zoom by `factor` keeping the stage point (sx, sy) visually fixed. */
   private zoomAround(factor: number, sx: number, sy: number): void {
     const oldZoom = this.zoom();
     const newZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, oldZoom * factor));
@@ -401,7 +466,7 @@ export class WhiteboardCanvas {
     this.zoom.set(newZoom);
   }
 
-  /** Back to the initial view: original size, top left corner. */
+  /** Back to the initial view: the fields fill the window (the blank wall: original size, top left corner). */
   protected resetView(): void {
     this.zoom.set(1);
     this.panX.set(0);
@@ -412,12 +477,13 @@ export class WhiteboardCanvas {
 
   /** Asks for a new item in the middle of the visible area. Also called by the page's context menu (text, drawing). */
   public addItem(kind: WhiteboardItemKind): void {
-    const rect = this.surface().nativeElement.getBoundingClientRect();
-    // canvas coords of the surface centre, offset so the new item is centred there
-    const cx = (rect.width / 2 - this.panX()) / this.zoom();
-    const cy = (rect.height / 2 - this.panY()) / this.zoom();
+    const stage = this.stageSize();
+    const { template, toStored } = this.shown();
+    // canvas coords of the window's centre, offset so the new item is centred there
+    const cx = (stage.w / 2 - this.panX()) / this.zoom();
+    const cy = (stage.h / 2 - this.panY()) / this.zoom();
     const { w, h } = itemFootprint(kind);
-    const spot = clampToCanvas(this.template(), { x: cx - w / 2, y: cy - h / 2, w, h } as WhiteboardItem);
+    const spot = toStored(clampToCanvas(template, { x: cx - w / 2, y: cy - h / 2, w, h } as WhiteboardItem));
     this.itemAdded.emit({ kind, x: spot.x, y: spot.y });
   }
 }

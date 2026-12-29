@@ -77,6 +77,8 @@ export const WHITEBOARD_I18N_KEYS = {
   name_helper:               U + 'name.helper',
   description_label:         U + 'description.label',
   description_placeholder:   U + 'description.placeholder',
+  rotated_label:             U + 'rotated.label',
+  rotated_helper:            U + 'rotated.helper',
   useRoles_label:            U + 'useRoles.label',
   useRoles_helper:           U + 'useRoles.helper',
   roleNeeded_label:          U + 'roleNeeded.label',

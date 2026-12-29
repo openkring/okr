@@ -1,4 +1,5 @@
 export * from './lib/whiteboard-template.model';
+export * from './lib/whiteboard-stretch.util';
 export * from './lib/whiteboard-templates';
 export * from './lib/whiteboard.util';
 export * from './lib/whiteboard.validations';

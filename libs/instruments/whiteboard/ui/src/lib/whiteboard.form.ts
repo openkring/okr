@@ -51,6 +51,14 @@ export interface WhiteboardTemplateOption { key: string; label: string; }
                   </ion-item>
                 </ion-col>
               </ion-row>
+              @if (canRotate()) {
+                <ion-row>
+                  <ion-col size="12">
+                    <okr-checkbox [i18n]="rotatedI18n()" [checked]="rotated()" [toggle]="true" (checkedChange)="onRotatedChange($event)"
+                      [showHelper]="true" [readOnly]="isReadOnly()" />
+                  </ion-col>
+                </ion-row>
+              }
               <ion-row>
                 <ion-col size="12">
                   <okr-checkbox [i18n]="rolesI18n()" [checked]="useRoles()" [toggle]="true" (checkedChange)="onUseRolesChange($event)"
@@ -97,6 +105,10 @@ export class WhiteboardForm {
   public readonly viewRoles = input<CategoryListModel | undefined>();
   /** the roles the user may give as `editRoleNeeded` (`boardRoleOptions(roles, 'edit', …)`) */
   public readonly editRoles = input<CategoryListModel | undefined>();
+  /** the board is turned by 90° on this device; not part of the board, the parent keeps it */
+  public readonly rotated = model(false);
+  /** offer to turn the board: only on a touch device and for a board that exists */
+  public readonly canRotate = input(false);
   public readonly readOnly = input(true);
   public readonly showForm = input(true);
 
@@ -131,6 +143,12 @@ export class WhiteboardForm {
   protected readonly roleNeeded = computed(() => this.formData()?.roleNeeded ?? '');
   protected readonly editRoleNeeded = computed(() => this.formData()?.editRoleNeeded ?? '');
 
+  protected rotatedI18n = computed(() => ({
+    name: 'rotated',
+    label: this.i18n().rotated_label(),
+    helper: this.i18n().rotated_helper(),
+  } as CheckboxI18n));
+
   protected rolesI18n = computed(() => ({
     name: 'useRoles',
     label: this.i18n().useRoles_label(),
@@ -153,6 +171,12 @@ export class WhiteboardForm {
   protected onFieldChange(fieldName: string, fieldValue: string | string[]): void {
     this.dirty.emit(true);
     this.formData.update((vm) => ({ ...vm, [fieldName]: fieldValue } as WhiteboardModel));
+  }
+
+  protected onRotatedChange(rotated: boolean): void {
+    if (rotated === this.rotated()) return;
+    this.dirty.emit(true);
+    this.rotated.set(rotated);
   }
 
   /** On: both roles get a value the user may give (view 'registered' if offered; edit 'contentAdmin' if offered, else ''); off: both '' (absent). */

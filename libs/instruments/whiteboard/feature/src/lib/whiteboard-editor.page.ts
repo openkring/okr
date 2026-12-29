@@ -85,6 +85,7 @@ interface MenuRow { action: MenuAction; icon: string; label: Signal<string>; }
             [i18n]="store.i18n"
             [templateTexts]="templateTexts()"
             [readOnly]="readOnly()"
+            [rotated]="store.isRotated()"
             [drawingViews]="store.drawingViews()"
             [drawingI18n]="drawingI18n"
             (itemMoved)="onItemMoved($event)"

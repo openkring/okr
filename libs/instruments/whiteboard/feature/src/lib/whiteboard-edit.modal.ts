@@ -11,10 +11,13 @@ import { WhiteboardForm, WhiteboardTemplateOption } from '@okr/instruments-white
 import { WHITEBOARD_I18N_KEYS, WhiteboardI18n, WHITEBOARD_TEMPLATES } from '@okr/instruments-whiteboard-util';
 import { dismissOverlay } from '@okr/shared-util-angular';
 
+/** What the dialog returns: the edited board, and whether it is turned on this device (not stored with the board). */
+export interface WhiteboardEditResult { whiteboard: WhiteboardModel; rotated: boolean; }
+
 /**
  * Create / rename modal for a whiteboard's metadata (name, description, template, rights, tags). The canvas
  * itself is edited on the editor page. Clones the input into a `linkedSignal` and returns it via
- * `dismiss(formData, 'confirm')`; the parent store persists (change-confirmation drives saving).
+ * `dismiss({ whiteboard, rotated }, 'confirm')`; the parent store persists (change-confirmation drives saving).
  */
 @Component({
   selector: 'okr-whiteboard-edit-modal',
@@ -35,6 +38,8 @@ import { dismissOverlay } from '@okr/shared-util-angular';
           [templateOptions]="templateOptions()"
           [viewRoles]="viewRoles()"
           [editRoles]="editRoles()"
+          [canRotate]="canRotate()"
+          [(rotated)]="isRotated"
           [showForm]="showForm()"
           [readOnly]="isReadOnly()"
           [i18n]="i18n"
@@ -56,6 +61,8 @@ export class WhiteboardEditModal {
   public readonly whiteboard = input.required<WhiteboardModel>();
   public readonly currentUser = input<UserModel | undefined>();
   public readonly readOnly = input(true);
+  public readonly rotated = input(false);
+  public readonly canRotate = input(false);
   /** the roles the user may give as `roleNeeded` / `editRoleNeeded` (`boardRoleOptions`, spec 1.239 R5) */
   public readonly viewRoles = input<CategoryListModel | undefined>();
   public readonly editRoles = input<CategoryListModel | undefined>();
@@ -64,6 +71,7 @@ export class WhiteboardEditModal {
   protected formDirty = signal(false);
   protected formValid = signal(false);
   public formData = linkedSignal(() => safeStructuredClone(this.whiteboard()));
+  protected readonly isRotated = linkedSignal(() => this.rotated());
   protected showForm = signal(true);
 
   protected readonly allTags = computed(() => this.appStore.getTags('whiteboard'));
@@ -82,12 +90,16 @@ export class WhiteboardEditModal {
   } as ChangeConfirmationI18n));
 
   public async save(): Promise<void> {
-    await dismissOverlay(this.modalController, this.formData(), 'confirm');
+    const whiteboard = this.formData();
+    if (!whiteboard) return;
+    const result: WhiteboardEditResult = { whiteboard, rotated: this.isRotated() };
+    await dismissOverlay(this.modalController, result, 'confirm');
   }
 
   public cancel(): void {
     this.formDirty.set(false);
     this.formData.set(safeStructuredClone(this.whiteboard()));
+    this.isRotated.set(this.rotated());
     this.showForm.set(false);
     setTimeout(() => this.showForm.set(true), 0);
   }

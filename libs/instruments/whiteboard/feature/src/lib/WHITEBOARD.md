@@ -63,6 +63,16 @@ live, and turns canvas intents into single-document writes:
 A note without a colour is yellow (`DEFAULT_NOTE_COLOR`). Saving a note in its dialog remembers its
 colour on the device (`localStorage`), and the next new notes start with it, so everybody can write in their own colour.
 
+## Stretched and turned view
+
+- `stretchTemplate` (util) stretches the fields of a template to the window; the room for axes and margins keeps its
+  size. **Stored positions stay in template units**: `WhiteboardCanvas` converts with `toShown` / `toStored`, and must
+  emit stored positions only (`storedItem`). Items keep their size; near the right or bottom edge they are shown moved
+  back onto the board (`keepInside`). Fields never shrink below `MIN_FIELD_SCALE`; then the board is panned. The blank
+  wall, print and export are not stretched.
+- «Um 90 Grad drehen» in the settings (touch devices, existing boards) turns the board by 90° clockwise. It is kept per
+  device and board in `localStorage`, never in the model; turning alone does not save the board.
+
 ## Context menu of the editor
 
 Fixed rows in `WhiteboardEditorPage` (not `menuItems`): settings, add text, add drawing (all three only with the edit

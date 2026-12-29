@@ -25,6 +25,10 @@
       "label": "Responsable"
     }
   },
+  "rotated": {
+    "label": "Tourner de 90 degrés",
+    "helper": "Tourne le tableau blanc sur cet appareil uniquement. Pratique quand tu tiens l'appareil à l'horizontale et que l'écran ne tourne pas."
+  },
   "useRoles": {
     "label": "Droits propres pour ce tableau blanc",
     "helper": "Sans droits propres, seuls la personne qui l'a créé et les responsables du contenu peuvent le voir et le modifier. Le réglage de visibilité peut en plus le montrer à d'autres personnes."

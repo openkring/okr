@@ -25,6 +25,10 @@
       "label": "Zuständig"
     }
   },
+  "rotated": {
+    "label": "Um 90 Grad drehen",
+    "helper": "Dreht das Whiteboard nur auf diesem Gerät. Praktisch, wenn du das Gerät quer hältst und der Bildschirm sich nicht mitdreht."
+  },
   "useRoles": {
     "label": "Eigene Rechte für dieses Whiteboard",
     "helper": "Ohne eigene Rechte sehen und ändern es nur die Person, die es erstellt hat, und die Verantwortlichen für Inhalte. Die Einstellung zur Sichtbarkeit kann es zusätzlich weiteren Personen zeigen."
