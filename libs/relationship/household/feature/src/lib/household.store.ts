@@ -7,7 +7,7 @@ import { HouseholdService } from '@okr/relationship-household-data-access';
 import { HOUSEHOLD_I18N_KEYS, HouseholdEditMode, HouseholdI18n, householdErrorKey } from '@okr/relationship-household-util';
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { HouseholdModel, HouseholdTypeCategoryName } from '@okr/shared-models';
+import { CategoryListModel, HouseholdModel, HouseholdTypeCategoryName } from '@okr/shared-models';
 import { showToast } from '@okr/shared-util-angular';
 
 type HouseholdState = { isSaving: boolean };
@@ -48,7 +48,8 @@ export const HouseholdStore = signalStore(
       household.payerKey = personKey;
       household.contactKey = personKey;
       household.name = store.appStore.getPerson(personKey)?.lastName ?? '';
-      household.type = store.appStore.getCategory(HouseholdTypeCategoryName).items[0]?.name ?? '';
+      // tryGetCategory: the list is optional, a tenant without one has households without a type (KRING-1K)
+      household.type = store.appStore.tryGetCategory(HouseholdTypeCategoryName)?.items[0]?.name ?? '';
       return household;
     },
 
@@ -91,7 +92,7 @@ export const HouseholdStore = signalStore(
         componentProps: {
           household,
           mode,
-          typeList: store.appStore.getCategory(HouseholdTypeCategoryName),
+          typeList: store.appStore.tryGetCategory(HouseholdTypeCategoryName) ?? new CategoryListModel(store.appStore.tenantId()),
         },
       });
       await modal.present();

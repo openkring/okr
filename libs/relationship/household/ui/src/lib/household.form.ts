@@ -35,11 +35,13 @@ import { HouseholdEditMode, HouseholdI18n, householdValidations, memberOptions }
                     [autofocus]="true" [maxLength]="nameLength" [readOnly]="isReadOnly()" />
                   <okr-error-note [errors]="nameErrors()" />
                 </ion-col>
+                @if (hasTypes()) {
                 <ion-col size="12" size-md="6">
                   <okr-cat-select [category]="typeList()" [selectedItemName]="type()" (selectedItemNameChange)="onFieldChange('type', $event)"
                     [withAll]="false" [fieldStyle]="true" [label]="i18n().type_label()" [readOnly]="isReadOnly() || !isAdmin()" />
                   <okr-error-note [errors]="typeErrors()" />
                 </ion-col>
+                }
               </ion-row>
             </ion-grid>
           </ion-card-content>
@@ -119,6 +121,7 @@ export class HouseholdForm {
   public readonly i18n = input.required<HouseholdI18n>();
   public formData = model.required<HouseholdModel>();
   public readonly mode = input<HouseholdEditMode>('member');
+  /** without items the tenant keeps no household types; the select is then left out */
   public readonly typeList = input.required<CategoryListModel>();
   /** display names of the persons, by personKey */
   public readonly personNames = input<Record<string, string>>({});
@@ -156,6 +159,7 @@ export class HouseholdForm {
   // fields (raw docs may lack later fields)
   protected readonly name = computed(() => this.formData()?.name ?? '');
   protected readonly type = computed(() => this.formData()?.type ?? '');
+  protected readonly hasTypes = computed(() => this.typeList().items.length > 0);
   protected readonly memberKeys = computed(() => this.formData()?.memberKeys ?? []);
   protected readonly payerKey = computed(() => this.formData()?.payerKey ?? '');
   protected readonly contactKey = computed(() => this.formData()?.contactKey ?? '');
