@@ -42,6 +42,17 @@ export function createPersonAvatar(key: string, name1: string, name2: string): A
   } as AvatarInfo;
 }
 
+/**
+ * Sets the inviter or invitee of an invitation.
+ * Returns a NEW invitation: changing the given one keeps its reference, so the signals of the form
+ * see no change and the selected person is not shown.
+ */
+export function withInvitationPerson(invitation: InvitationModel, role: 'inviter' | 'invitee', person: AvatarInfo): InvitationModel {
+  return role === 'inviter'
+    ? { ...invitation, inviterKey: person.key, inviterFirstName: person.name1, inviterLastName: person.name2 }
+    : { ...invitation, inviteeKey: person.key, inviteeFirstName: person.name1, inviteeLastName: person.name2 };
+}
+
   /*-------------------------- search index --------------------------------*/
   /**
    * Create an index entry for a given organization based on its values.

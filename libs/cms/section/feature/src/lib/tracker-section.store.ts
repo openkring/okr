@@ -112,9 +112,8 @@ export const TrackerSectionStore = signalStore(
               if (store.state() === 'paused') return;
               patchState(store, { currentPosition: position });
               // we currently save the positions in memory
-              const positions = store.positions();
-              positions.push(position);
-              patchState(store, { positions: positions });
+              // a new array: pushing would also fill the shared initialState, so the next tracker starts with old positions
+              patchState(store, { positions: [...store.positions(), position] });
               // tbd: write the position to the database (per user)
                 // only keep the data for one day (with the exception of admin)
                 // make the data downloadable and show it on a map

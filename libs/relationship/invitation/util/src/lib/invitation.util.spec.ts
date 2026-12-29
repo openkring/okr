@@ -1,7 +1,8 @@
 import { AvatarInfo, CalEventModel } from '@okr/shared-models';
 import {
   createPersonAvatar, getInvitationIndex, getInvitationIndexInfo, getLockCommentKey, getResponseComment,
-  hasResponded, isInvitation, isInvitationAnswerable, isOwnInvitation, normaliseInvitation, sortInvitees, toStoreDateTime
+  hasResponded, isInvitation, isInvitationAnswerable, isOwnInvitation, normaliseInvitation, sortInvitees, toStoreDateTime,
+  withInvitationPerson
 } from './invitation.util';
 import { InvitationModel } from '@okr/shared-models';
 import { describe, expect, it } from 'vitest';
@@ -31,6 +32,22 @@ describe('invitation.util', () => {
     respondedAt: '',
     isLocked: false,
   };
+
+  describe('withInvitationPerson', () => {
+    const person = createPersonAvatar('user-9', 'Max', 'Muster');
+
+    it('returns a new invitation with the inviter and leaves the input untouched', () => {
+      const result = withInvitationPerson(mockInvitation, 'inviter', person);
+      expect(result).not.toBe(mockInvitation);
+      expect(result).toEqual({ ...mockInvitation, inviterKey: 'user-9', inviterFirstName: 'Max', inviterLastName: 'Muster' });
+      expect(mockInvitation.inviterKey).toBe('user-1');
+    });
+
+    it('returns a new invitation with the invitee', () => {
+      expect(withInvitationPerson(mockInvitation, 'invitee', person))
+        .toEqual({ ...mockInvitation, inviteeKey: 'user-9', inviteeFirstName: 'Max', inviteeLastName: 'Muster' });
+    });
+  });
 
   describe('isInvitation', () => {
     it('should return true for valid InvitationModel', () => {

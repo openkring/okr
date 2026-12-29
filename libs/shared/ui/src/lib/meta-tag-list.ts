@@ -7,7 +7,6 @@ import { MaskitoElementPredicate } from '@maskito/core';
 import { LowercaseWordMask } from '@okr/shared-config';
 import { MetaTag } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
-import { getIndexOfMetaTag } from '@okr/shared-util-core';
 
 export interface MetaTagListI18n {
   title: string;
@@ -105,14 +104,15 @@ export class MetaTagList {
 
   protected add(): void {
     if (this.newMetaTag.name.length > 0 && this.metaTagList()) {
-      this.metaTagList().push(this.newMetaTag);
+      const metaTag = this.newMetaTag;
+      this.metaTagList.update(list => [...list, metaTag]);
       this.newMetaTag = { name: '', content: '' };
       this.changed.emit();
     }
   }
 
   protected remove(metaTagName: string): void {
-    this.metaTagList().splice(getIndexOfMetaTag(this.metaTagList(), metaTagName), 1);
+    this.metaTagList.update(list => list.filter(metaTag => metaTag.name !== metaTagName));
     this.changed.emit();
   }
 

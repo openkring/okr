@@ -9,7 +9,7 @@ import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean, DateFormat, getTodayStr, hasRole } from '@okr/shared-util-core';
 import { PrettyDatePipe, PrettyDateTimePipe } from '@okr/shared-pipes';
 import { AvatarDisplay, AvatarInput } from '@okr/avatar-ui';
-import { invitationValidations, createPersonAvatar, InvitationI18n, isOwnInvitation } from '@okr/relationship-invitation-util';
+import { invitationValidations, createPersonAvatar, InvitationI18n, isOwnInvitation, withInvitationPerson } from '@okr/relationship-invitation-util';
 
 @Component({
   selector: 'okr-invitation-form',
@@ -183,21 +183,8 @@ export class InvitationForm {
   }
 
   protected add(role: 'inviter' | 'invitee', avatar: AvatarInfo): void {
-    if (role === 'inviter') {
-      this.formData.update(vm => ({
-        ...vm,
-        inviterKey: avatar.key,
-        inviterFirstName: avatar.name1,
-        inviterLastName: avatar.name2,
-      }));
-    } else if (role === 'invitee') {
-      this.formData.update(vm => ({
-        ...vm,
-        inviteeKey: avatar.key,
-        inviteeFirstName: avatar.name1,
-        inviteeLastName: avatar.name2,
-      }));
-    }
+    this.dirty.emit(true);
+    this.formData.update(vm => withInvitationPerson(vm, role, avatar));
   }
 
   protected hasRole(role: RoleName): boolean {

@@ -9,7 +9,7 @@ import { ModelSelectService, AppStore } from '@okr/shared-feature';
 import { CommentsAccordion } from '@okr/comment-feature';
 
 import { InvitationAnswer, InvitationAnswerState, InvitationForm } from '@okr/relationship-invitation-ui';
-import { isOwnInvitation, normaliseInvitation } from '@okr/relationship-invitation-util';
+import { isOwnInvitation, normaliseInvitation, withInvitationPerson } from '@okr/relationship-invitation-util';
 import { MandateStore } from '@okr/relationship-mandate-feature';
 import { MANDATE_I18N_KEYS } from '@okr/relationship-mandate-util';
 import { I18nService } from '@okr/shared-i18n';
@@ -153,21 +153,10 @@ export class InvitationEditModal {
     return hasRole(role, this.currentUser());
   }
 
-  protected async select(object: string): Promise<void> {
+  protected async select(role: 'inviter' | 'invitee'): Promise<void> {
     const avatar = await this.store.selectPerson();
     if (!avatar) return;
-    const invitation = this.formData();
-    if (!invitation) return;
-    if (object === 'inviter') {
-      invitation.inviterKey = avatar.key;
-      invitation.inviterFirstName = avatar.name1;
-      invitation.inviterLastName = avatar.name2;
-    }
-    else { // invitee
-      invitation.inviteeKey = avatar.key;
-      invitation.inviteeFirstName = avatar.name1;
-      invitation.inviteeLastName = avatar.name2;
-    }
-    this.formData.set(invitation);
+    this.formData.update((vm) => vm ? withInvitationPerson(vm, role, avatar) : vm);
+    this.formDirty.set(true);
   }
 }
