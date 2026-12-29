@@ -14,7 +14,7 @@ import type { WhiteboardItem } from '@okr/shared-models';
 
 import { WhiteboardStore } from './whiteboard.store';
 
-type MenuAction = 'settings' | 'addLabel' | 'addDrawing' | 'print' | 'share' | 'export';
+type MenuAction = 'settings' | 'addLabel' | 'addDrawing' | 'addIcon' | 'print' | 'share' | 'export';
 interface MenuRow { action: MenuAction; icon: string; label: Signal<string>; }
 
 /**
@@ -24,7 +24,7 @@ interface MenuRow { action: MenuAction; icon: string; label: Signal<string>; }
  * (per-item modal), the plus button → `addItem` (a note), a double-tap on a
  * drawing → `openDrawing` (drawing editor page). Store is component-provided (DI contract).
  *
- * The context menu holds everything else: settings, add text / drawing, print, share, export. Its rows are fixed in code, not
+ * The context menu holds everything else: settings, add text / drawing / icon, print, share, export. Its rows are fixed in code, not
  * `menuItems`: they act on the open board only, and every tenant with whiteboards gets them without provisioning.
  */
 @Component({
@@ -122,6 +122,7 @@ export class WhiteboardEditorPage {
         { action: 'settings', icon: 'cog', label: i18n.tools_settings },
         { action: 'addLabel', icon: 'text', label: i18n.addLabel },
         { action: 'addDrawing', icon: 'color', label: i18n.addDrawing },
+        { action: 'addIcon', icon: 'icons', label: i18n.addIcon },
       );
     }
     // the native WebViews have no reliable window.print(); there the exported image goes to the share sheet
@@ -156,6 +157,7 @@ export class WhiteboardEditorPage {
       case 'settings': await this.store.editMeta(board, false); break;
       case 'addLabel': this.canvas()?.addItem('label'); break;
       case 'addDrawing': this.canvas()?.addItem('drawing'); break;
+      case 'addIcon': this.canvas()?.addItem('icon'); break;
       case 'print': await this.store.print(this.templateTexts()); break;
       case 'share': await this.store.share(); break;
       case 'export': await this.store.exportBoard(this.templateTexts()); break;

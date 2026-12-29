@@ -16,6 +16,7 @@
     "@okr/shared-util-angular": "*",
     "@okr/shared-util-core": "*",
     "@okr/chat-data-access": "*",
+    "@okr/cms-icon-feature": "*",
     "@okr/cms-menu-feature": "*",
     "@okr/instruments-whiteboard-data-access": "*",
     "@okr/instruments-whiteboard-ui": "*",

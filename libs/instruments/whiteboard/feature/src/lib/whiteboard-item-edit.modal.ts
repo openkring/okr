@@ -11,7 +11,7 @@ import { WHITEBOARD_I18N_KEYS, WhiteboardI18n } from '@okr/instruments-whiteboar
 import { dismissOverlay } from '@okr/shared-util-angular';
 
 /**
- * Per-item editor modal: edits a clone of one note/label (name, description, link, colour) and can delete it. Edits
+ * Per-item editor modal: edits a clone of one note/label/icon (name, description, link, colour) and can delete it. Edits
  * never touch the live board array, so the live Firestore stream keeps the board fresh underneath
  * (the grid instruments' D4 anti-pattern). Returns the edited item via `dismiss(item, 'confirm')`,
  * a deletion via `dismiss(null, 'delete')`; the store merges the result into the latest board.
@@ -57,6 +57,7 @@ export class WhiteboardItemEditModal {
     switch (this.item().kind) {
       case 'drawing': return this.i18n.drawing();
       case 'label': return isReadOnly ? this.i18n.label_view() : this.i18n.label_edit();
+      case 'icon': return isReadOnly ? this.i18n.icon_view() : this.i18n.icon_edit();
       default: return isReadOnly ? this.i18n.note_view() : this.i18n.note_edit();
     }
   });

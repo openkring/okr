@@ -10,11 +10,12 @@ import { NamedModel, OkrModel, PersistedModel, SearchableModel, TaggedModel } fr
  *   everywhere; the stored value stays `sticker`.
  * - `label`   — standalone free text without card chrome (v1 scope: "stickers + labels").
  * - `drawing` — a vector drawing (`drawingKey`, FK -> drawings), placed like the other items.
+ * - `icon`    — an icon of the icon collection (`icon`), scaled to its size.
  *
  * Arrows / connectors / freehand / images are deliberately NOT part of v1 — they would push the
  * renderer towards a canvas library (Konva). See the whiteboard spec, "Bibliotheken-Evaluation".
  */
-export type WhiteboardItemKind = 'sticker' | 'label' | 'drawing';
+export type WhiteboardItemKind = 'sticker' | 'label' | 'drawing' | 'icon';
 
 /**
  * One object on the canvas. Embedded in `WhiteboardModel.items` (D: embedded array, not a
@@ -38,9 +39,10 @@ export interface WhiteboardItem {
   y: number;                // canvas y of the item's top-left (unscaled)
   w: number;                // width in canvas units; 0 = sized to its content (until it is resized)
   h: number;                // height in canvas units; 0 = sized to its content
-  color: string;            // note fill tint / label text colour; '' = theme default
+  color: string;            // note fill tint / label text colour / colour of a one-colour icon; '' = theme default
   ownerKey: string;         // optional person okey the item is assigned to; '' = unassigned
   drawingKey?: string;      // FK -> drawings; only for kind 'drawing'
+  icon?: string;            // icon name, with its set unless it is a default icon (`filetypes:pdf`); only for kind 'icon'
 }
 
 /**

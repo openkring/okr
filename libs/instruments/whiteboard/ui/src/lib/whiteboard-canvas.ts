@@ -41,7 +41,7 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
 /**
  * The free-canvas whiteboard renderer — a **dumb** component (spec's hand-rolled DOM + CSS-transform
  * approach, deliberately no canvas library). A `transform: translate(pan) scale(zoom)` on a viewport
- * wrapper holds absolutely-positioned note/label/drawing `div`s (a drawing shows its SVG through the Fabric-free
+ * wrapper holds absolutely-positioned note/label/drawing/icon `div`s (a drawing shows its SVG through the Fabric-free
  * `DrawingViewer`, an `<img>`); native pointer events drive drag & pan.
  * This buys native text rendering, a11y, CSS theming and `@for` rendering from a signal store for free.
  *
@@ -92,6 +92,11 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
     .item.drawing { padding: 0; background: var(--ion-background-color, #fff); border: 1px solid var(--ion-color-step-200, #ccc); white-space: normal; }
     .item.drawing okr-drawing-viewer { width: 100%; height: 100%; pointer-events: none; user-select: none; }
     .drawing-note { padding: 8px; color: var(--ion-color-medium); font-style: italic; }
+    .item.icon { padding: 0; overflow: visible; color: var(--note, var(--ion-text-color)); }
+    .item.icon.linked { min-width: 0; min-height: 0; padding: 0; }
+    .item.icon > ion-icon { display: block; width: 100%; height: 100%; pointer-events: none; }
+    /* an icon can be small: its link sits outside the corner, not on the picture */
+    .item.icon > .item-link { top: -14px; right: -14px; color: var(--ion-text-color); }
     .item-actions { position: absolute; top: 4px; right: 4px; display: flex; gap: 4px; }
     .item-actions button { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; border: 0;
       border-radius: 18px; cursor: pointer; background: var(--ion-color-primary); color: var(--ion-color-primary-contrast); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
@@ -149,6 +154,7 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
                [class.label]="item.kind === 'label'"
                [class.auto]="autoSized(item)"
                [class.drawing]="item.kind === 'drawing'"
+               [class.icon]="item.kind === 'icon'"
                [class.linked]="!!itemLink(item)"
                [class.selected]="item.key === selectedKey()"
                [class.dragging]="item.key === drag.dragging?.key"
@@ -156,6 +162,7 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
                [style.left.px]="item.x" [style.top.px]="item.y" [style.translate]="keepInside(item)"
                [style.width.px]="autoSized(item) ? null : item.w" [style.height.px]="autoSized(item) ? null : item.h"
                [style.--note]="item.color || defaultTint(item.kind)"
+               [title]="item.kind === 'icon' ? item.text : ''"
                (pointerdown)="onItemPointerDown($event, item)"
                (click)="onItemClick($event, item)">
             @if (item.kind === 'drawing') {
@@ -183,7 +190,9 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
                 </div>
               }
             } @else {
-              @if (item.text) { {{ item.text }} } @else { <span class="placeholder">…</span> }
+              @if (item.kind === 'icon') {
+                <ion-icon src="{{ item.icon ?? '' | svgIcon }}" aria-hidden="true" />
+              } @else if (item.text) { {{ item.text }} } @else { <span class="placeholder">…</span> }
               @if (itemLink(item); as link) {
                 <!-- stops the press: it must neither drag the note nor pan; the click must not open the dialog -->
                 <a class="item-link" [href]="link" target="_blank" rel="noopener noreferrer" [title]="i18n().itemUrl_open()" [attr.aria-label]="i18n().itemUrl_open()"
@@ -475,7 +484,7 @@ export class WhiteboardCanvas {
 
   /*-------------------------- add --------------------------------*/
 
-  /** Asks for a new item in the middle of the visible area. Also called by the page's context menu (text, drawing). */
+  /** Asks for a new item in the middle of the visible area. Also called by the page's context menu (text, drawing, icon). */
   public addItem(kind: WhiteboardItemKind): void {
     const stage = this.stageSize();
     const { template, toStored } = this.shown();

@@ -165,6 +165,13 @@ describe('clampItemSize', () => {
     expect(clampItemSize(t, { ...drawing, y: 820 }, 1600, 900)).toEqual({ w: 320, h: 180 });
     expect(clampItemSize(t, drawing, 0, 0)).toEqual({ w: 60, h: 34 });
   });
+
+  it('keeps an icon square, inside the canvas and big enough to grab', () => {
+    const icon = createItem('icon', 100, 100, '', '', '', 'star');
+    expect(clampItemSize(t, icon, 200, 90)).toEqual({ w: 200, h: 200 });
+    expect(clampItemSize(t, { ...icon, y: 900 }, 300, 300)).toEqual({ w: 100, h: 100 });
+    expect(clampItemSize(t, icon, 0, 0)).toEqual({ w: 40, h: 40 });
+  });
 });
 
 describe('templates', () => {
@@ -501,6 +508,15 @@ describe('defaultBoardEditRole', () => {
   it("else '' (author and content managers) — never the first offered role", () => {
     expect(defaultBoardEditRole(cat('registered'))).toBe('');
     expect(defaultBoardEditRole(undefined)).toBe('');
+  });
+});
+
+describe('createItem icon', () => {
+  it('keeps the icon name with its set, a size of its own and no note colour', () => {
+    const icon = createItem('icon', 5, 6, '', '', '#ff0000', 'filetypes:pdf');
+    expect(icon).toMatchObject({ kind: 'icon', icon: 'filetypes:pdf', x: 5, y: 6, w: 64, h: 64, color: '' });
+    expect(isAutoSized(icon)).toBe(false);
+    expect(createItem('sticker', 0, 0, '', '', '', 'star')).not.toHaveProperty('icon');
   });
 });
 

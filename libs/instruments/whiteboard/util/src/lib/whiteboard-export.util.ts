@@ -56,7 +56,7 @@ export interface BoardListLabels { field: string; name: string; description: str
 
 /**
  * The notes and texts of a board as a table (header first), in the order of the template's fields and from top to
- * bottom within a field. The field column only exists when the template has fields; drawings have no text and are left out.
+ * bottom within a field. The field column only exists when the template has fields; drawings have no text and are left out, icons only when nothing was written on them.
  * @param templateTexts the resolved texts by zone id (`getTemplateTextKeys`)
  */
 export function boardListRows(
@@ -70,7 +70,7 @@ export function boardListRows(
   // items outside every field come last
   const rank = (zoneId: string): number => (zoneId ? zoneIds.indexOf(zoneId) : zoneIds.length);
   const rows = board.items
-    .filter(item => item.kind !== 'drawing')
+    .filter(item => item.kind !== 'drawing' && (item.kind !== 'icon' || !!(item.text || item.description || item.url)))
     .map(item => ({ item, zoneId: zoneOf(item) }))
     .sort((a, b) => rank(a.zoneId) - rank(b.zoneId) || a.item.y - b.item.y || a.item.x - b.item.x)
     .map(({ item, zoneId }) => [

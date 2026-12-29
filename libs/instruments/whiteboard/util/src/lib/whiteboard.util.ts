@@ -20,16 +20,20 @@ export const DEFAULT_LABEL_HEIGHT = 44;
 /** Default drawing footprint — 16:9 like a new drawing (1600 × 900). */
 export const DEFAULT_DRAWING_WIDTH = 320;
 export const DEFAULT_DRAWING_HEIGHT = 180;
+/** An icon is square, new and after every resize. */
+export const DEFAULT_ICON_SIZE = 64;
+export const MIN_ICON_SIZE = 40;
 
 /** The smallest size an item can be resized to: still readable, and its handle can still be grabbed. */
 export const MIN_ITEM_WIDTH = 60;
 export const MIN_ITEM_HEIGHT = 32;
 
-/** The size a new item of this kind is placed with (only a drawing also keeps it as its size). */
+/** The size a new item of this kind is placed with (a drawing and an icon also keep it as their size). */
 export function itemFootprint(kind: WhiteboardItemKind): { w: number; h: number } {
   switch (kind) {
     case 'label': return { w: DEFAULT_LABEL_WIDTH, h: DEFAULT_LABEL_HEIGHT };
     case 'drawing': return { w: DEFAULT_DRAWING_WIDTH, h: DEFAULT_DRAWING_HEIGHT };
+    case 'icon': return { w: DEFAULT_ICON_SIZE, h: DEFAULT_ICON_SIZE };
     default: return { w: DEFAULT_NOTE_WIDTH, h: DEFAULT_NOTE_HEIGHT };
   }
 }
@@ -39,7 +43,7 @@ export function itemFootprint(kind: WhiteboardItemKind): { w: number; h: number 
  * 2026-12-29 were stored with the fixed default size and could not be resized, so that size counts as none too.
  */
 export function isAutoSized(item: WhiteboardItem): boolean {
-  if (item.kind === 'drawing') return false;
+  if (item.kind === 'drawing' || item.kind === 'icon') return false;
   const { w, h } = itemFootprint(item.kind);
   return !item.w || !item.h || (item.w === w && item.h === h);
 }
@@ -72,14 +76,16 @@ export function createWhiteboard(tenantId: string, name = '', templateKey = ''):
 }
 
 /**
- * A new canvas item of the given kind at (x, y). A drawing gets its default size, a note or label is sized to its content.
+ * A new canvas item of the given kind at (x, y). A drawing or icon gets its default size, a note or label is sized to its content.
  * @param drawingKey the drawing a `drawing` item shows; ignored for the other kinds
  * @param noteColor the fill of a new note, '' = `DEFAULT_NOTE_COLOR`; ignored for the other kinds
+ * @param icon the name of the icon an `icon` item shows (`filetypes:pdf`); ignored for the other kinds
  */
-export function createItem(kind: WhiteboardItemKind, x: number, y: number, text = '', drawingKey = '', noteColor = ''): WhiteboardItem {
-  const { w, h } = kind === 'drawing' ? itemFootprint(kind) : { w: 0, h: 0 };
+export function createItem(kind: WhiteboardItemKind, x: number, y: number, text = '', drawingKey = '', noteColor = '', icon = ''): WhiteboardItem {
+  const { w, h } = kind === 'drawing' || kind === 'icon' ? itemFootprint(kind) : { w: 0, h: 0 };
   const item: WhiteboardItem = { key: crypto.randomUUID(), kind, text, description: '', url: '', x, y, w, h, color: kind === 'sticker' ? noteColor : '', ownerKey: '' };
   if (kind === 'drawing') item.drawingKey = drawingKey;
+  if (kind === 'icon') item.icon = icon;
   return item;
 }
 
@@ -132,11 +138,15 @@ export function clampToCanvas(template: WhiteboardTemplate, item: WhiteboardItem
 /**
  * The size of an item resized to (w, h) from its bottom-right corner: whole canvas units, never below
  * the minimum and never past the canvas edge. The top-left corner stays where it is.
- * A drawing keeps its proportions (its image fills the width), so its height follows from `w`.
+ * A drawing keeps its proportions (its image fills the width), so its height follows from `w`; an icon stays square.
  */
 export function clampItemSize(template: WhiteboardTemplate, item: WhiteboardItem, w: number, h: number): { w: number; h: number } {
   const maxW = template.width - item.x;
   const maxH = template.height - item.y;
+  if (item.kind === 'icon') {
+    const size = Math.max(MIN_ICON_SIZE, Math.round(Math.min(Math.max(w, h), maxW, maxH)));
+    return { w: size, h: size };
+  }
   if (item.kind === 'drawing' && item.w > 0 && item.h > 0) {
     const ratio = item.h / item.w;
     const width = Math.max(MIN_ITEM_WIDTH, MIN_ITEM_HEIGHT / ratio, Math.min(w, maxW, maxH / ratio));

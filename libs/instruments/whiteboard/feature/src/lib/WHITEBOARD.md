@@ -20,7 +20,7 @@ live cursors in v1 (last-write-wins per item on `pointerup`).
 | Field | Meaning |
 |-------|---------|
 | `templateKey` | references a **code-constant** `WhiteboardTemplate` (`@okr/instruments-whiteboard-util`); `''` = blank canvas; also `four-quadrant`, `swot`, `eisenhower`, `bcg` (with axis `captions` and zone `symbol`s), `effort-benefit`, `stakeholder`, `risk` (built by `matrixTemplate`), `retrospective`, `kanban` (built by `columnsTemplate`). Each zone's `hintKey` explains what belongs there; the (i) button in the editor toolbar shows them (not on the blank canvas). The shape is code; the placed items are data. |
-| `items[]` | embedded `WhiteboardItem`s. `kind` = `sticker` (a **note**; the stored value kept its old name) \| `label` \| `drawing`; `text` = the name shown on the canvas; `description` = only in the edit dialog, `url` = shown as a link icon in the note's upper right corner (`getItemLink`), both absent on older items; `w`/`h` 0 = sized to its content (`isAutoSized`); `x/y/w/h` in **unscaled canvas coordinates** (pan/zoom lives on the viewport wrapper, not the item); `color` (note tint / label text colour, `''` = theme default); `ownerKey` (optional `Person`). |
+| `items[]` | embedded `WhiteboardItem`s. `kind` = `sticker` (a **note**; the stored value kept its old name) \| `label` \| `drawing` \| `icon`; `icon` = the icon's name with its set (`filetypes:pdf`), only for kind `icon`; `text` = the name shown on the canvas; `description` = only in the edit dialog, `url` = shown as a link icon in the note's upper right corner (`getItemLink`), both absent on older items; `w`/`h` 0 = sized to its content (`isAutoSized`); `x/y/w/h` in **unscaled canvas coordinates** (pan/zoom lives on the viewport wrapper, not the item); `color` (note tint / label text colour, `''` = theme default); `ownerKey` (optional `Person`). |
 | `author` | `AvatarInfo` of the creator/owner. |
 | `visibility` | extends visibility beyond author + privileged. |
 
@@ -75,12 +75,15 @@ colour on the device (`localStorage`), and the next new notes start with it, so 
 
 ## Context menu of the editor
 
-Fixed rows in `WhiteboardEditorPage` (not `menuItems`): settings, add text, add drawing (all three only with the edit
+Fixed rows in `WhiteboardEditorPage` (not `menuItems`): settings, add text, add drawing, add icon (all four only with the edit
 right), print (not in the native app), share, export. The canvas itself only keeps the plus button for a note.
 
 - **Print and export** draw the board from its data on a 2D canvas (`whiteboardToPng`, ui lib), independent of zoom and
   dark mode. Item sizes and colours there must stay in step with the styles of `WhiteboardCanvas`. A template shows
   whole; the blank wall is cut to its items (`boardImageBounds`). The CSV list is `boardListRows`.
+- **Icon** opens `IconSelectModal` (`@okr/cms-icon-feature`, loaded on demand). An icon is square (`DEFAULT_ICON_SIZE`,
+  `MIN_ICON_SIZE`); its colour only reaches icons without colours of their own, on the canvas through `ion-icon`, in the
+  picture through `tintSvg`. Its name is the tooltip; the CSV list has it only when something was written on it.
 - **Share** passes on the link by email, chat message (after a confirmation), QR code or clipboard. The link gives no
   rights: who may see or change a board is set by role in its settings. There is no invitation of individual people.
 

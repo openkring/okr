@@ -26,6 +26,10 @@
     "edit": "Text ändern",
     "view": "Text anzeigen"
   },
+  "icon": {
+    "edit": "Icon ändern",
+    "view": "Icon anzeigen"
+  },
   "changeConfirmation": {
     "ok": "OK",
     "cancel": "Abbrechen",
@@ -46,6 +50,7 @@
     "zoomReset": "Ansicht zurücksetzen",
     "emptyCanvas": "Tippe auf «+», um eine Notiz hinzuzufügen.",
     "addDrawing": "Zeichnung hinzufügen",
+    "addIcon": "Icon hinzufügen",
     "openDrawing": "Zeichnung bearbeiten",
     "itemOptions": "Element bearbeiten",
     "drawing": "Zeichnung",

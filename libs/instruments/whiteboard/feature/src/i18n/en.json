@@ -26,6 +26,10 @@
     "edit": "Edit text",
     "view": "View text"
   },
+  "icon": {
+    "edit": "Edit icon",
+    "view": "View icon"
+  },
   "changeConfirmation": {
     "ok": "OK",
     "cancel": "Cancel",
@@ -46,6 +50,7 @@
     "zoomReset": "Reset view",
     "emptyCanvas": "Tap «+» to add a note.",
     "addDrawing": "Add drawing",
+    "addIcon": "Add icon",
     "openDrawing": "Edit drawing",
     "itemOptions": "Edit item",
     "drawing": "Drawing",

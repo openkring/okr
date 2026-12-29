@@ -12,7 +12,7 @@ import { coerceBoolean } from '@okr/shared-util-core';
 import { DEFAULT_NOTE_COLOR, WhiteboardI18n, whiteboardItemValidations } from '@okr/instruments-whiteboard-util';
 
 /**
- * Pure editor for one canvas item (note or label): its name (the only text on the canvas), description, link and
+ * Pure editor for one canvas item (note, label or icon): its name (the only text on the canvas, for an icon its tooltip), description, link and
  * colour, plus the delete button. A drawing shows only the delete button: it opens in its own editor.
  * Edits a cloned copy of a single item, never the live board array, so the live Firestore stream
  * can keep updating the board underneath without wiping this form (the grid instruments' D4 trap).
@@ -92,7 +92,7 @@ export class WhiteboardItemForm {
   protected readonly description = computed(() => this.item().description ?? '');
   protected readonly url = computed(() => this.item().url ?? '');
   protected readonly colorHex = computed(() => this.item().color
-    || (this.item().kind === 'label' ? WhiteboardItemForm.DEFAULT_LABEL_HEX : DEFAULT_NOTE_COLOR));
+    || (this.item().kind !== 'sticker' ? WhiteboardItemForm.DEFAULT_LABEL_HEX : DEFAULT_NOTE_COLOR));
 
   protected readonly nameI18n = computed(() => ({
     name: 'text',

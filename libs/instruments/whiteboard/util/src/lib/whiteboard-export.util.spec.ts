@@ -55,6 +55,13 @@ describe('boardListRows', () => {
     ]);
   });
 
+  it('lists an icon only when something was written on it', () => {
+    const board = new WhiteboardModel('t');
+    const icon = createItem('icon', 0, 0, '', '', '', 'star');
+    board.items = [icon, { ...icon, key: 'k2', text: 'Idee' }];
+    expect(boardListRows(board, BLANK_WHITEBOARD, {}, LABELS).slice(1)).toEqual([['Idee', '', '']]);
+  });
+
   it('has no field column on the blank wall', () => {
     const board = new WhiteboardModel('t');
     board.items = [createNote(0, 0, 'a')];

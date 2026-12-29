@@ -9,6 +9,8 @@ export interface WhiteboardImageSource {
   template: WhiteboardTemplate;
   templateTexts: Record<string, string>;
   drawingViews: Record<string, WhiteboardDrawingView>;
+  /** the address of an icon by its name (`filetypes:pdf`) */
+  iconUrl: (name: string) => string;
   /** shown instead of a drawing that is gone or cannot be loaded */
   drawingMissing: string;
 }
@@ -46,9 +48,10 @@ export async function whiteboardToPng(source: WhiteboardImageSource): Promise<{ 
   for (const zone of source.template.zones) drawZone(ctx, zone, source.templateTexts[zone.id] ?? '');
   for (const caption of source.template.captions ?? []) drawCaption(ctx, caption, source.templateTexts[caption.id] ?? '');
 
-  const images = await loadDrawings(source);
+  const [images, icons] = await Promise.all([loadDrawings(source), loadIcons(source)]);
   for (const entry of drawn) {
     if (entry.item.kind === 'drawing') drawDrawing(ctx, entry, images.get(entry.item.drawingKey ?? ''), source.drawingMissing);
+    else if (entry.item.kind === 'icon') drawIcon(ctx, entry, icons.get(entry.item.key));
     else drawText(ctx, entry);
   }
 
@@ -105,7 +108,7 @@ function itemFont(item: WhiteboardItem): string {
 
 /** Where an item goes and how its text breaks; an item without a size of its own gets the one the canvas gives it. */
 function layoutItem(ctx: CanvasRenderingContext2D, item: WhiteboardItem): DrawnItem {
-  if (item.kind === 'drawing') return { item, rect: { x: item.x, y: item.y, w: item.w, h: item.h }, lines: [] };
+  if (item.kind === 'drawing' || item.kind === 'icon') return { item, rect: { x: item.x, y: item.y, w: item.w, h: item.h }, lines: [] };
   ctx.font = itemFont(item);
   const measure = (text: string): number => ctx.measureText(text).width;
   if (!isAutoSized(item)) {
@@ -209,6 +212,48 @@ function drawDrawing(ctx: CanvasRenderingContext2D, { rect }: DrawnItem, image: 
   ctx.restore();
 }
 
+/** An icon keeps its proportions inside its square; one that cannot be loaded is left out. */
+function drawIcon(ctx: CanvasRenderingContext2D, { rect }: DrawnItem, image: HTMLImageElement | undefined): void {
+  if (!image) return;
+  const ratio = image.naturalWidth > 0 && image.naturalHeight > 0 ? image.naturalWidth / image.naturalHeight : 1;
+  const w = Math.min(rect.w, rect.h * ratio);
+  const h = w / ratio;
+  ctx.drawImage(image, rect.x + (rect.w - w) / 2, rect.y + (rect.h - h) / 2, w, h);
+}
+
+/** The pictures of the icons by item key, each in the colour of its item. */
+async function loadIcons(source: WhiteboardImageSource): Promise<Map<string, HTMLImageElement>> {
+  const loaded = await Promise.all(source.items.filter(i => i.kind === 'icon' && !!i.icon).map(async item => {
+    try {
+      const response = await fetch(source.iconUrl(item.icon ?? ''));
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const svg = tintSvg(await response.text(), resolveColor(item.color, TEXT), Math.max(item.w, item.h) * SCALE);
+      return [item.key, await decodeImage(new Blob([svg], { type: 'image/svg+xml' }))] as const;
+    } catch (error) {
+      console.warn(`whiteboard image: icon ${item.icon} could not be loaded`, error);
+      return undefined;
+    }
+  }));
+  return new Map(loaded.filter(entry => entry !== undefined));
+}
+
+/** Colours an icon as `ion-icon` does on the canvas: `currentColor` and shapes without a fill of their own; the rest stays. */
+function tintSvg(source: string, color: string, size: number): string {
+  const doc = new DOMParser().parseFromString(source, 'image/svg+xml');
+  const svg = doc.documentElement;
+  if (svg.nodeName !== 'svg') throw new Error('not an svg');
+  if (!svg.hasAttribute('viewBox')) {
+    const [w, h] = ['width', 'height'].map(name => parseFloat(svg.getAttribute(name) ?? ''));
+    if (w > 0 && h > 0) svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  }
+  // a size in pixels: some browsers draw an svg without one not at all, others blurred
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.style.color = color;
+  if (!svg.hasAttribute('fill') && !svg.style.fill) svg.setAttribute('fill', color);
+  return new XMLSerializer().serializeToString(doc);
+}
+
 /** The drawings by key; one that cannot be loaded is left out. Read as files, so the picture may be exported afterwards. */
 async function loadDrawings(source: WhiteboardImageSource): Promise<Map<string, HTMLImageElement>> {
   const keys = [...new Set(source.items.filter(i => i.kind === 'drawing').map(i => i.drawingKey ?? ''))]
@@ -227,7 +272,11 @@ async function loadDrawings(source: WhiteboardImageSource): Promise<Map<string, 
 async function loadImage(url: string): Promise<HTMLImageElement> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const objectUrl = URL.createObjectURL(await response.blob());
+  return decodeImage(await response.blob());
+}
+
+async function decodeImage(blob: Blob): Promise<HTMLImageElement> {
+  const objectUrl = URL.createObjectURL(blob);
   try {
     const img = new Image();
     img.src = objectUrl;

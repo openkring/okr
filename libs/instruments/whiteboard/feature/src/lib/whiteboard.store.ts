@@ -12,7 +12,7 @@ import { DrawingModel, WhiteboardCollection, WhiteboardItem, WhiteboardItemKind,
 import {
   AlertService, AppNavigationService, copyToClipboard, createActionSheetButton, createActionSheetOptions, downloadFile, exportCsv, navigateByUrl,
 } from '@okr/shared-util-angular';
-import { debugItemLoaded, deepEqual, debugListLoaded, fill, getAvatarInfoForCurrentUser, nameMatches, publicAppOrigin } from '@okr/shared-util-core';
+import { debugItemLoaded, deepEqual, debugListLoaded, fill, getAvatarInfoForCurrentUser, getSvgIconUrl, nameMatches, publicAppOrigin } from '@okr/shared-util-core';
 
 import { buildModelDeepLink } from '@okr/instruments-qr-code-util';
 import { DrawingService } from '@okr/instruments-vectordraw-data-access';
@@ -267,6 +267,7 @@ export const WhiteboardStore = signalStore(
         template: store.template(),
         templateTexts,
         drawingViews: store.drawingViews(),
+        iconUrl: name => getSvgIconUrl(store.appStore.env.services.imgixBaseUrl, name),
         drawingMissing: store.i18n.drawingMissing(),
       });
     },
@@ -392,7 +393,7 @@ export const WhiteboardStore = signalStore(
     /*-------------------------- item operations (embedded array) --------------------------------*/
     /**
      * Persist a new item at (x, y) on the open board. A drawing is picked or created first («Zeichnung einfügen»);
-     * a new one takes over the board's rights. The picker (and the drawing feature) is loaded only now.
+     * a new one takes over the board's rights. An icon is picked from the icon collection. The pickers are loaded only now.
      */
     async addItem(kind: WhiteboardItemKind, x: number, y: number): Promise<void> {
       let board = store.whiteboard();
@@ -406,8 +407,28 @@ export const WhiteboardStore = signalStore(
         board = store.whiteboard(); // re-read: may have changed while the picker was open
         if (!board) return;
       }
-      const item = createItem(kind, x, y, '', drawingKey, readNoteColor());
+      let icon = '';
+      if (kind === 'icon') {
+        icon = await this.pickIcon();
+        if (!icon) return;
+        board = store.whiteboard(); // re-read, see above
+        if (!board) return;
+      }
+      const item = createItem(kind, x, y, '', drawingKey, readNoteColor(), icon);
       await store.whiteboardService.update({ ...board, items: [...board.items, item] }, store.currentUser());
+    },
+
+    /** The icon selector: first the set, then the icon. The name carries its set (`filetypes:pdf`); '' when cancelled. */
+    async pickIcon(): Promise<string> {
+      const { IconSelectModal } = await import('@okr/cms-icon-feature');
+      const modal = await store.modalController.create({
+        component: IconSelectModal,
+        componentProps: { initialDir: 'icons' },
+        cssClass: ['modal-narrow', 'modal-fixed-height'],
+      });
+      await modal.present();
+      const { data, role } = await modal.onWillDismiss();
+      return role === 'confirm' && typeof data === 'string' ? data : '';
     },
 
     /** Opens the drawing editor page for a drawing item; its back button returns to the board (navigation skill). */

@@ -19,6 +19,8 @@ export const WHITEBOARD_I18N_KEYS = {
   note_view:                 F + 'note.view',
   label_edit:                F + 'label.edit',
   label_view:                F + 'label.view',
+  icon_edit:                 F + 'icon.edit',
+  icon_view:                 F + 'icon.view',
 
   changeConfirmation_ok:           F + 'changeConfirmation.ok',
   changeConfirmation_cancel:       F + 'changeConfirmation.cancel',
@@ -39,6 +41,7 @@ export const WHITEBOARD_I18N_KEYS = {
   zoomReset:                 F + 'editor.zoomReset',
   emptyCanvas:               F + 'editor.emptyCanvas',
   addDrawing:                F + 'editor.addDrawing',
+  addIcon:                   F + 'editor.addIcon',
   openDrawing:               F + 'editor.openDrawing',
   itemOptions:               F + 'editor.itemOptions',
   drawing:                   F + 'editor.drawing',
