@@ -55,6 +55,73 @@
       "cashCowsHint": "Crecimiento bajo, cuota alta. Estas ofertas aportan dinero. Úsalo para las estrellas y los interrogantes.",
       "dogs": "Perros",
       "dogsHint": "Crecimiento bajo, cuota baja. Abandona estas ofertas, véndelas o dales una nueva orientación."
+    },
+    "effortBenefit": {
+      "label": "Matriz de esfuerzo y beneficio",
+      "desc": "Ordena las ideas según lo que aportan y el trabajo que requieren.",
+      "xAxis": "Esfuerzo",
+      "yAxis": "Beneficio",
+      "high": "Alto",
+      "low": "Bajo",
+      "quickWins": "Éxitos rápidos",
+      "quickWinsHint": "Gran beneficio, poco esfuerzo. Empezad por aquí.",
+      "projects": "Grandes proyectos",
+      "projectsHint": "Gran beneficio, mucho esfuerzo. Planificadlos bien y no empecéis demasiados a la vez.",
+      "fillIns": "De paso",
+      "fillInsHint": "Poco beneficio, poco esfuerzo. Hacedlos cuando haya tiempo.",
+      "drop": "Descartar",
+      "dropHint": "Poco beneficio, mucho esfuerzo. Podéis prescindir de ellos."
+    },
+    "stakeholder": {
+      "label": "Matriz de partes interesadas",
+      "desc": "Ordena a las personas y los grupos según su influencia en vuestro proyecto y el interés que tienen en él.",
+      "xAxis": "Interés",
+      "yAxis": "Influencia",
+      "high": "Alto",
+      "low": "Bajo",
+      "involve": "Implicar de cerca",
+      "involveHint": "Mucha influencia, gran interés. Implicadlos pronto y decidid juntos los puntos importantes.",
+      "satisfy": "Mantener satisfechos",
+      "satisfyHint": "Mucha influencia, poco interés. Aclarad sus inquietudes y mantenedlos brevemente al día.",
+      "inform": "Informar",
+      "informHint": "Poca influencia, gran interés. Informadlos con regularidad, a menudo ayudan con gusto.",
+      "watch": "Observar",
+      "watchHint": "Poca influencia, poco interés. Comprobad de vez en cuando si algo cambia."
+    },
+    "risk": {
+      "label": "Matriz de riesgos",
+      "desc": "Ordena los riesgos según su probabilidad y el daño que causarían.",
+      "xAxis": "Impacto",
+      "yAxis": "Probabilidad",
+      "high": "Alto",
+      "medium": "Medio",
+      "low": "Bajo",
+      "highRisk": "Riesgo alto",
+      "highRiskHint": "Aquí tenéis que actuar. Decidid quién hace qué y hasta cuándo.",
+      "mediumRisk": "Riesgo medio",
+      "mediumRiskHint": "Pensad cómo reducir el riesgo y no lo perdáis de vista.",
+      "lowRisk": "Riesgo bajo",
+      "lowRiskHint": "Podéis vivir con ello. Comprobad de vez en cuando que siga así."
+    },
+    "retrospective": {
+      "label": "Retrospectiva",
+      "desc": "Repasad juntos un evento, una temporada o un proyecto.",
+      "start": "Empezar",
+      "startHint": "¿Qué deberíais probar?",
+      "stop": "Dejar",
+      "stopHint": "¿Qué no ha funcionado y se puede quitar?",
+      "continue": "Continuar",
+      "continueHint": "¿Qué ha dado buen resultado y debe seguir así?"
+    },
+    "kanban": {
+      "label": "Kanban",
+      "desc": "Mueve las notas de izquierda a derecha para que todos vean cómo vais.",
+      "todo": "Por hacer",
+      "todoHint": "Lo que queda pendiente. Lo más importante va arriba.",
+      "doing": "En curso",
+      "doingHint": "En lo que alguien trabaja ahora. Menos a la vez suele ir más rápido.",
+      "done": "Hecho",
+      "doneHint": "Lo que está terminado."
     }
   }
 }

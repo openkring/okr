@@ -55,6 +55,73 @@
       "cashCowsHint": "Low growth, high share. These offers bring in money. Use it for stars and question marks.",
       "dogs": "Dogs",
       "dogsHint": "Low growth, low share. Give these offers up, sell them or reposition them."
+    },
+    "effortBenefit": {
+      "label": "Effort-benefit matrix",
+      "desc": "Arrange ideas by how much they bring and how much work they take.",
+      "xAxis": "Effort",
+      "yAxis": "Benefit",
+      "high": "High",
+      "low": "Low",
+      "quickWins": "Quick wins",
+      "quickWinsHint": "Big benefit, little effort. Start with these.",
+      "projects": "Big projects",
+      "projectsHint": "Big benefit, a lot of effort. Plan them well and do not take on too many at once.",
+      "fillIns": "Fill-ins",
+      "fillInsHint": "Small benefit, little effort. Do them when there is time.",
+      "drop": "Drop",
+      "dropHint": "Small benefit, a lot of effort. You can do without these."
+    },
+    "stakeholder": {
+      "label": "Stakeholder matrix",
+      "desc": "Arrange people and groups by how much influence they have on your plans and how interested they are.",
+      "xAxis": "Interest",
+      "yAxis": "Influence",
+      "high": "High",
+      "low": "Low",
+      "involve": "Involve closely",
+      "involveHint": "Strong influence, strong interest. Involve them early and decide important points together.",
+      "satisfy": "Keep satisfied",
+      "satisfyHint": "Strong influence, little interest. Clarify their concerns and keep them briefly up to date.",
+      "inform": "Keep informed",
+      "informHint": "Little influence, strong interest. Inform them regularly, they are often happy to help.",
+      "watch": "Keep an eye on",
+      "watchHint": "Little influence, little interest. Check now and then whether anything changes."
+    },
+    "risk": {
+      "label": "Risk matrix",
+      "desc": "Arrange risks by how likely they are and how much damage they would do.",
+      "xAxis": "Impact",
+      "yAxis": "Likelihood",
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low",
+      "highRisk": "High risk",
+      "highRiskHint": "You need to act here. Decide who does what about it, and by when.",
+      "mediumRisk": "Medium risk",
+      "mediumRiskHint": "Think about how to reduce the risk and keep an eye on it.",
+      "lowRisk": "Low risk",
+      "lowRiskHint": "You can live with this. Check now and then whether it stays that way."
+    },
+    "retrospective": {
+      "label": "Retrospective",
+      "desc": "Look back together on an event, a season or a project.",
+      "start": "Start",
+      "startHint": "What should you try out?",
+      "stop": "Stop",
+      "stopHint": "What did not work and can go?",
+      "continue": "Continue",
+      "continueHint": "What has proved itself and should stay as it is?"
+    },
+    "kanban": {
+      "label": "Kanban",
+      "desc": "Move notes from left to right so that everyone sees how far you are.",
+      "todo": "To do",
+      "todoHint": "What still needs doing. The most important goes to the top.",
+      "doing": "In progress",
+      "doingHint": "What someone is working on right now. Fewer at a time is usually faster.",
+      "done": "Done",
+      "doneHint": "What is finished."
     }
   }
 }

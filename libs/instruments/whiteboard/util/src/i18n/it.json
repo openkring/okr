@@ -55,6 +55,73 @@
       "cashCowsHint": "Crescita bassa, quota alta. Queste offerte portano denaro. Usalo per le stelle e i punti interrogativi.",
       "dogs": "Cani",
       "dogsHint": "Crescita bassa, quota bassa. Abbandona queste offerte, vendile o riposizionale."
+    },
+    "effortBenefit": {
+      "label": "Matrice sforzo-beneficio",
+      "desc": "Ordina le idee in base a quanto portano e a quanto lavoro richiedono.",
+      "xAxis": "Sforzo",
+      "yAxis": "Beneficio",
+      "high": "Alto",
+      "low": "Basso",
+      "quickWins": "Successi rapidi",
+      "quickWinsHint": "Grande beneficio, poco sforzo. Iniziate da qui.",
+      "projects": "Grandi progetti",
+      "projectsHint": "Grande beneficio, molto sforzo. Pianificateli bene e non avviatene troppi insieme.",
+      "fillIns": "Nel tempo libero",
+      "fillInsHint": "Poco beneficio, poco sforzo. Fatele quando c'è tempo.",
+      "drop": "Tralasciare",
+      "dropHint": "Poco beneficio, molto sforzo. Potete farne a meno."
+    },
+    "stakeholder": {
+      "label": "Matrice degli stakeholder",
+      "desc": "Ordina persone e gruppi in base all'influenza sul vostro progetto e all'interesse che hanno.",
+      "xAxis": "Interesse",
+      "yAxis": "Influenza",
+      "high": "Alto",
+      "low": "Basso",
+      "involve": "Coinvolgere da vicino",
+      "involveHint": "Molta influenza, grande interesse. Coinvolgeteli presto e decidete insieme i punti importanti.",
+      "satisfy": "Soddisfare",
+      "satisfyHint": "Molta influenza, poco interesse. Chiarite le loro esigenze e teneteli brevemente aggiornati.",
+      "inform": "Informare",
+      "informHint": "Poca influenza, grande interesse. Informateli regolarmente, spesso aiutano volentieri.",
+      "watch": "Osservare",
+      "watchHint": "Poca influenza, poco interesse. Controllate ogni tanto se qualcosa cambia."
+    },
+    "risk": {
+      "label": "Matrice dei rischi",
+      "desc": "Ordina i rischi in base alla probabilità e al danno che causerebbero.",
+      "xAxis": "Impatto",
+      "yAxis": "Probabilità",
+      "high": "Alto",
+      "medium": "Medio",
+      "low": "Basso",
+      "highRisk": "Rischio alto",
+      "highRiskHint": "Qui dovete agire. Stabilite chi fa cosa ed entro quando.",
+      "mediumRisk": "Rischio medio",
+      "mediumRiskHint": "Pensate a come ridurre il rischio e tenetelo d'occhio.",
+      "lowRisk": "Rischio basso",
+      "lowRiskHint": "Potete conviverci. Controllate ogni tanto che rimanga così."
+    },
+    "retrospective": {
+      "label": "Retrospettiva",
+      "desc": "Riguardate insieme un evento, una stagione o un progetto.",
+      "start": "Iniziare",
+      "startHint": "Che cosa dovreste provare?",
+      "stop": "Smettere",
+      "stopHint": "Che cosa non ha funzionato e si può togliere?",
+      "continue": "Continuare",
+      "continueHint": "Che cosa ha dato buoni risultati e deve restare così?"
+    },
+    "kanban": {
+      "label": "Kanban",
+      "desc": "Sposta le note da sinistra a destra, così tutti vedono a che punto siete.",
+      "todo": "Da fare",
+      "todoHint": "Quello che resta da fare. Le cose più importanti vanno in alto.",
+      "doing": "In corso",
+      "doingHint": "Quello a cui qualcuno sta lavorando. Meno cose alla volta di solito vanno più veloci.",
+      "done": "Fatto",
+      "doneHint": "Quello che è finito."
     }
   }
 }

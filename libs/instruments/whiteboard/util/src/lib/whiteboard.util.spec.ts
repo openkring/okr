@@ -34,6 +34,11 @@ import {
   zoneAtPoint,
   zoneOfItem,
 } from './whiteboard.util';
+import de from '../i18n/de.json';
+import en from '../i18n/en.json';
+import es from '../i18n/es.json';
+import fr from '../i18n/fr.json';
+import itTexts from '../i18n/it.json';
 import { FOUR_QUADRANT_WHITEBOARD, getTemplateTextKeys, getWhiteboardTemplate, WHITEBOARD_TEMPLATES } from './whiteboard-templates';
 
 const TENANT = 'scs';
@@ -182,6 +187,44 @@ describe('templates', () => {
     expect(zoneAtPoint(bcg, 100, 600)).toBe('bcg-cash-cows');
     expect(zoneAtPoint(bcg, 700, 600)).toBe('bcg-dogs');
     expect(zoneAtPoint(bcg, 20, 300)).toBe('');
+  });
+
+  it('place items by the axes: small values at the bottom left', () => {
+    const effort = getWhiteboardTemplate('effort-benefit');
+    expect(zoneAtPoint(effort, 100, 100)).toBe('effort-benefit-quick-wins');
+    expect(zoneAtPoint(effort, 700, 600)).toBe('effort-benefit-drop');
+    const stakeholder = getWhiteboardTemplate('stakeholder');
+    expect(zoneAtPoint(stakeholder, 700, 100)).toBe('stakeholder-involve');
+    expect(zoneAtPoint(stakeholder, 100, 600)).toBe('stakeholder-watch');
+    const risk = getWhiteboardTemplate('risk');
+    expect(zoneAtPoint(risk, 1100, 100)).toBe('risk-3-3');
+    expect(zoneAtPoint(risk, 100, 800)).toBe('risk-1-1');
+    expect(risk.captions?.find(c => c.id === 'risk-y-high')?.y).toBe(70);
+    expect(risk.captions?.find(c => c.id === 'risk-y-low')?.y).toBe(610);
+  });
+
+  it('name the risk level by likelihood times impact', () => {
+    for (const zone of getWhiteboardTemplate('risk').zones) {
+      const [likelihood, impact] = zone.id.split('-').slice(1).map(Number);
+      const score = likelihood * impact;
+      const level = score >= 6 ? 'highRisk' : score >= 3 ? 'mediumRisk' : 'lowRisk';
+      expect(zone.labelKey.endsWith('.' + level)).toBe(true);
+      expect([zone.x, zone.y]).toEqual([70 + (impact - 1) * 350, 70 + (3 - likelihood) * 270]);
+    }
+  });
+
+  it('put the columns side by side', () => {
+    expect(zoneAtPoint(getWhiteboardTemplate('retrospective'), 500, 400)).toBe('retrospective-stop');
+    expect(zoneAtPoint(getWhiteboardTemplate('kanban'), 1100, 800)).toBe('kanban-done');
+  });
+
+  it('have all their texts in every language (check-i18n cannot see composed keys)', () => {
+    const keys = [...Object.values(getTemplateTextKeys()), ...WHITEBOARD_TEMPLATES.flatMap(t => [t.labelKey, t.descriptionKey])];
+    for (const [language, texts] of Object.entries({ de, en, es, fr, it: itTexts })) {
+      const missing = keys.filter(key => !key.replace('@instruments/whiteboard/util.', '').split('.')
+        .reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], texts));
+      expect(missing, language).toEqual([]);
+    }
   });
 
   it('give every text on the canvas its own id', () => {

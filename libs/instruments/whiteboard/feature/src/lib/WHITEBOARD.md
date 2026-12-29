@@ -19,7 +19,7 @@ live cursors in v1 (last-write-wins per item on `pointerup`).
 
 | Field | Meaning |
 |-------|---------|
-| `templateKey` | references a **code-constant** `WhiteboardTemplate` (`@okr/instruments-whiteboard-util`); `''` = blank canvas; also `four-quadrant`, `swot`, `eisenhower`, `bcg` (with axis `captions` and zone `symbol`s). Each zone's `hintKey` explains what belongs there; the (i) button in the editor toolbar shows them (not on the blank canvas). The shape is code; the placed items are data. |
+| `templateKey` | references a **code-constant** `WhiteboardTemplate` (`@okr/instruments-whiteboard-util`); `''` = blank canvas; also `four-quadrant`, `swot`, `eisenhower`, `bcg` (with axis `captions` and zone `symbol`s), `effort-benefit`, `stakeholder`, `risk` (built by `matrixTemplate`), `retrospective`, `kanban` (built by `columnsTemplate`). Each zone's `hintKey` explains what belongs there; the (i) button in the editor toolbar shows them (not on the blank canvas). The shape is code; the placed items are data. |
 | `items[]` | embedded `WhiteboardItem`s. `kind` = `sticker` (a **note**; the stored value kept its old name) \| `label` \| `drawing`; `text` = the name shown on the canvas; `description` = only in the edit dialog, `url` = shown as a link icon in the note's upper right corner (`getItemLink`), both absent on older items; `w`/`h` 0 = sized to its content (`isAutoSized`); `x/y/w/h` in **unscaled canvas coordinates** (pan/zoom lives on the viewport wrapper, not the item); `color` (note tint / label text colour, `''` = theme default); `ownerKey` (optional `Person`). |
 | `author` | `AvatarInfo` of the creator/owner. |
 | `visibility` | extends visibility beyond author + privileged. |

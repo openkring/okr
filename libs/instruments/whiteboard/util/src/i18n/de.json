@@ -55,6 +55,73 @@
       "cashCowsHint": "Niedriges Wachstum, hoher Anteil. Diese Angebote bringen Geld ein. Nutze es für Stars und Fragezeichen.",
       "dogs": "Arme Hunde",
       "dogsHint": "Niedriges Wachstum, niedriger Anteil. Gib diese Angebote auf, verkaufe sie oder richte sie neu aus."
+    },
+    "effortBenefit": {
+      "label": "Aufwand-Nutzen-Matrix",
+      "desc": "Ordne Ideen danach, wie viel sie bringen und wie viel Arbeit sie machen.",
+      "xAxis": "Aufwand",
+      "yAxis": "Nutzen",
+      "high": "Hoch",
+      "low": "Niedrig",
+      "quickWins": "Schnelle Erfolge",
+      "quickWinsHint": "Grosser Nutzen, wenig Aufwand. Fangt damit an.",
+      "projects": "Grosse Vorhaben",
+      "projectsHint": "Grosser Nutzen, viel Aufwand. Plant sie gut und nehmt euch nicht zu viele auf einmal vor.",
+      "fillIns": "Nebenbei",
+      "fillInsHint": "Kleiner Nutzen, wenig Aufwand. Erledigt sie, wenn gerade Zeit ist.",
+      "drop": "Weglassen",
+      "dropHint": "Kleiner Nutzen, viel Aufwand. Darauf könnt ihr verzichten."
+    },
+    "stakeholder": {
+      "label": "Stakeholder-Matrix",
+      "desc": "Ordne Personen und Gruppen danach, wie viel Einfluss sie auf euer Vorhaben haben und wie sehr es sie interessiert.",
+      "xAxis": "Interesse",
+      "yAxis": "Einfluss",
+      "high": "Hoch",
+      "low": "Niedrig",
+      "involve": "Eng einbinden",
+      "involveHint": "Viel Einfluss, grosses Interesse. Bezieht sie früh ein und entscheidet wichtige Punkte gemeinsam.",
+      "satisfy": "Zufriedenstellen",
+      "satisfyHint": "Viel Einfluss, wenig Interesse. Klärt ihre Anliegen und haltet sie kurz auf dem Laufenden.",
+      "inform": "Informieren",
+      "informHint": "Wenig Einfluss, grosses Interesse. Informiert sie regelmässig, sie helfen oft gerne mit.",
+      "watch": "Beobachten",
+      "watchHint": "Wenig Einfluss, wenig Interesse. Schaut ab und zu, ob sich etwas ändert."
+    },
+    "risk": {
+      "label": "Risikomatrix",
+      "desc": "Ordne Risiken danach, wie wahrscheinlich sie sind und wie gross der Schaden wäre.",
+      "xAxis": "Auswirkung",
+      "yAxis": "Wahrscheinlichkeit",
+      "high": "Hoch",
+      "medium": "Mittel",
+      "low": "Niedrig",
+      "highRisk": "Hohes Risiko",
+      "highRiskHint": "Hier müsst ihr handeln. Legt fest, wer was bis wann dagegen unternimmt.",
+      "mediumRisk": "Mittleres Risiko",
+      "mediumRiskHint": "Überlegt euch, wie ihr das Risiko verkleinert, und behaltet es im Auge.",
+      "lowRisk": "Niedriges Risiko",
+      "lowRiskHint": "Damit könnt ihr leben. Prüft ab und zu, ob es so bleibt."
+    },
+    "retrospective": {
+      "label": "Retrospektive",
+      "desc": "Schaut gemeinsam auf einen Anlass, eine Saison oder ein Projekt zurück.",
+      "start": "Anfangen",
+      "startHint": "Was solltet ihr neu ausprobieren?",
+      "stop": "Aufhören",
+      "stopHint": "Was hat nicht funktioniert und kann weg?",
+      "continue": "Weitermachen",
+      "continueHint": "Was hat sich bewährt und soll so bleiben?"
+    },
+    "kanban": {
+      "label": "Kanban",
+      "desc": "Verschiebe Notizen von links nach rechts, damit alle sehen, wie weit ihr seid.",
+      "todo": "Zu erledigen",
+      "todoHint": "Was noch ansteht. Das Wichtigste gehört nach oben.",
+      "doing": "In Arbeit",
+      "doingHint": "Woran gerade jemand arbeitet. Weniger auf einmal geht meistens schneller.",
+      "done": "Erledigt",
+      "doneHint": "Was fertig ist."
     }
   }
 }
