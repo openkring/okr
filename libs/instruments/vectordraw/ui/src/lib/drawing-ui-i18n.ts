@@ -37,6 +37,8 @@ export const DRAWING_UI_I18N_KEYS = {
   action_zoomIn: PFX + 'action.zoomIn',
   action_zoomOut: PFX + 'action.zoomOut',
   action_fit: PFX + 'action.fit',
+  action_landscape: PFX + 'action.landscape',
+  action_portrait: PFX + 'action.portrait',
   text_placeholder: PFX + 'text.placeholder',
   polygon_hint: PFX + 'polygon.hint',
   loading: PFX + 'loading',

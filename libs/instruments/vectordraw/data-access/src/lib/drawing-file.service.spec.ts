@@ -210,11 +210,18 @@ describe('DrawingFileService.saveVersion', () => {
     expect(writes).toEqual([
       'upload okrdraw.json+svg+png',
       `set docs/${key}`,
-      'update drawings/d1 documentKey,updatedAt,updatedBy,versionCount',
+      'update drawings/d1 documentKey,height,updatedAt,updatedBy,versionCount,width',
       'update docs/v1 isArchived',
     ]);
     expect(w.db['docs/v1']['isArchived']).toBe(true);
     expect(w.db['drawings/d1']['documentKey']).toBe(key);
+  });
+
+  it('takes the page size of the saved content over to the drawing (landscape → portrait)', async () => {
+    seedVersion(w, 'v1', content());
+    seedDrawing(w, drawing('d1', 'v1'));
+    await w.newService().saveVersion(drawing('d1', 'v1'), { ...content(), width: 900, height: 1600 }, SVG, PNG, EDITOR);
+    expect(w.db['drawings/d1']).toMatchObject({ width: 900, height: 1600 });
   });
 
   it('creates no new version when the content hash equals the current document', async () => {

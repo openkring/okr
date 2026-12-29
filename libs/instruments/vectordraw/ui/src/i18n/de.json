@@ -36,7 +36,9 @@
     "ungroup": "Gruppe auflösen",
     "zoomIn": "Vergrössern",
     "zoomOut": "Verkleinern",
-    "fit": "Ganze Zeichnung zeigen"
+    "fit": "Ganze Zeichnung zeigen",
+    "landscape": "Querformat",
+    "portrait": "Hochformat"
   },
   "text": {
     "placeholder": "Text"

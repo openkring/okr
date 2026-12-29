@@ -12,3 +12,4 @@ export * from './lib/drawing-import';
 export * from './lib/drawing-paths';
 export * from './lib/drawing-image-inline';
 export * from './lib/drawing-offline.util';
+export * from './lib/drawing-orientation.util';

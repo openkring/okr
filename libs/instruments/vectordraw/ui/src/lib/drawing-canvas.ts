@@ -4,17 +4,20 @@ import type { Canvas, FabricObject, Line, TPointerEvent, TPointerEventInfo, XY }
 
 import { ENV } from '@okr/shared-config';
 import {
-  DrawingDocument, DrawingHistory, drawingPayload, isAllowedImageUrl, readMetadataFromSvg, sanitizeDrawingDocument, sanitizeSvgForImport,
-  stripXmlInvalidChars, SVG_DROPPED_INVALID, toSvgWithMetadata,
+  DrawingDocument, DrawingHistory, DrawingOrientation, drawingOrientation, DrawingPageSize, drawingPayload, isAllowedImageUrl, orientDrawingPage,
+  readMetadataFromSvg, sanitizeDrawingDocument, sanitizeSvgForImport, stripXmlInvalidChars, SVG_DROPPED_INVALID, toSvgWithMetadata,
 } from '@okr/instruments-vectordraw-util';
 
 import { DrawingChangeDebouncer } from './drawing-change-debouncer';
 import { DrawingLoadState, DrawingLoadTarget } from './drawing-load-state';
+import { moveContentToPage } from './drawing-page';
 import { DrawingToolbar } from './drawing-toolbar';
 import { dashArray, DEFAULT_DRAWING_PROPS, DrawingAction, DrawingProps, DrawingTool } from './drawing-tools';
 import { DrawingUiI18n } from './drawing-ui-i18n';
 
 type FabricModule = typeof FabricNS;
+/** One undo step: the page size and the objects (turning the page can be undone like any other change). */
+interface CanvasSnapshot extends DrawingPageSize { objects: unknown[] }
 type ShapeTool = 'line' | 'arrow' | 'rect' | 'ellipse';
 const SHAPE_TOOLS: DrawingTool[] = ['line', 'arrow', 'rect', 'ellipse'];
 const CHANGE_DEBOUNCE_MS = 3000;
@@ -52,7 +55,7 @@ const TOP_LEFT = { originX: 'left', originY: 'top' } as const;
   template: `
     @if (mode() === 'edit') {
       <okr-drawing-toolbar [tool]="tool()" [props]="props()" [canUndo]="canUndo()" [canRedo]="canRedo()" [hasSelection]="hasSelection()"
-        [i18n]="i18n()" (toolChange)="setTool($event)" (propChange)="setProps($event)" (action)="runAction($event)" />
+        [orientation]="orientation()" [i18n]="i18n()" (toolChange)="setTool($event)" (propChange)="setProps($event)" (action)="runAction($event)" />
     }
     <div class="stage" #stage (dragover)="onDragOver($event)" (drop)="onDrop($event)">
       @if (!ready()) { <div class="state">{{ loadError() ? i18n().loadFailed() : i18n().loading() }}</div> }
@@ -84,6 +87,7 @@ export class DrawingCanvas {
   protected readonly canUndo = signal(false);
   protected readonly canRedo = signal(false);
   protected readonly hasSelection = signal(false);
+  protected readonly orientation = signal<DrawingOrientation | undefined>(undefined);
 
   private readonly stage = viewChild.required<ElementRef<HTMLDivElement>>('stage');
   /** Origins image URLs may point to (imgix and the app itself); everything else is dropped on load, import and export. */
@@ -147,7 +151,7 @@ export class DrawingCanvas {
       width: base.width,
       height: base.height,
       background: base.background,
-      fabric: { version: this.fabric?.version ?? '', objects: JSON.parse(this.snapshot()) as unknown[] },
+      fabric: { version: this.fabric?.version ?? '', objects: (JSON.parse(this.snapshot()) as CanvasSnapshot).objects },
     };
   }
 
@@ -324,6 +328,8 @@ export class DrawingCanvas {
       case 'zoomIn': return this.zoomBy(1.25);
       case 'zoomOut': return this.zoomBy(0.8);
       case 'fit': return this.fit();
+      case 'landscape':
+      case 'portrait': return this.setOrientation(action);
     }
   }
 
@@ -483,6 +489,7 @@ export class DrawingCanvas {
   /** Post-load steps shared by load() and revertLoad(): background, mode, fitted view. */
   private showLoaded(): void {
     const canvas = this.requireCanvas();
+    this.orientation.set(drawingOrientation(this.requireBase()));
     canvas.backgroundColor = '';
     this.applyMode();
     this.userZoomed = false;
@@ -753,11 +760,37 @@ export class DrawingCanvas {
     this.recordChange();
   }
 
+  // ---------------------------------------------------------------- page
+
+  /** Turns the page (width and height swapped); the content stays upright and on the page. */
+  private setOrientation(orientation: DrawingOrientation): void {
+    const canvas = this.canvas;
+    const base = this.base;
+    if (!canvas || !base || !this.loads.idle || this.restoring || drawingOrientation(base) === orientation) return;
+    this.cancelInteraction();
+    canvas.discardActiveObject();   // restores absolute coordinates of a multi-selection
+    const size = orientDrawingPage(base, orientation);
+    moveContentToPage(canvas.getObjects(), base, size);
+    this.setPageSize(size);
+    this.recordChange();
+  }
+
+  /** Shows the page in this size; does nothing when it has it already (the user's zoom stays then). */
+  private setPageSize({ width, height }: DrawingPageSize): void {
+    const base = this.requireBase();
+    if (base.width === width && base.height === height) return;
+    this.base = { ...base, width, height };
+    this.orientation.set(drawingOrientation(this.base));
+    this.fit();
+  }
+
   // ---------------------------------------------------------------- history and change output
 
   private snapshot(): string {
     // canvas.toObject (not obj.toObject): it realises multi-selection transforms and skips the previews (excludeFromExport)
-    return this.canvas ? JSON.stringify(this.canvas.toObject().objects) : '[]';
+    const { width, height } = this.requireBase();
+    const objects = (this.canvas?.toObject().objects ?? []) as unknown[];
+    return JSON.stringify({ width, height, objects } satisfies CanvasSnapshot);
   }
 
   private queueChange(): void {
@@ -805,8 +838,10 @@ export class DrawingCanvas {
     const seq = ++this.restoreSeq;
     this.cancelInteraction();
     canvas.discardActiveObject();
-    const loaded = await this.loadObjects(JSON.parse(snap) as unknown[]);
+    const { width, height, objects } = JSON.parse(snap) as CanvasSnapshot;
+    const loaded = await this.loadObjects(objects);
     if (!loaded || seq !== this.restoreSeq || this.destroyed) return;   // a later undo/redo/load superseded this one
+    this.setPageSize({ width, height });
     canvas.backgroundColor = '';
     this.applyMode();
     canvas.requestRenderAll();
@@ -821,7 +856,7 @@ export class DrawingCanvas {
   private async revertLoad(seq: number, target: DrawingLoadTarget<DrawingDocument>): Promise<void> {
     this.base = target.base;
     try {
-      const loaded = await this.loadObjects(JSON.parse(target.snapshot) as unknown[]);
+      const loaded = await this.loadObjects((JSON.parse(target.snapshot) as CanvasSnapshot).objects);
       if (!loaded) {   // aborted (destroy or a newer load)
         this.loads.abandon(seq);
         return;

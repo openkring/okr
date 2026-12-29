@@ -308,7 +308,7 @@ export class DrawingFileService {
       version.index = getDocumentIndex(version);
 
       committing = version;
-      const newKey = await this.commitVersion(drawing.okey, version, savedAt, currentUser.personKey ?? '', opts.baseKey);
+      const newKey = await this.commitVersion(drawing.okey, version, content, savedAt, currentUser.personKey ?? '', opts.baseKey);
       this.payloads.set(newKey, payload);
       return newKey;
     } catch (ex) {
@@ -349,7 +349,9 @@ export class DrawingFileService {
    * (linked to that current one), move the pointer and archive the previous version. Retried by
    * Firestore when another save changed the drawing in between.
    */
-  private async commitVersion(drawingKey: string, version: DocumentModel, savedAt: string, personKey: string, baseKey?: string): Promise<string> {
+  private async commitVersion(
+    drawingKey: string, version: DocumentModel, size: Pick<DrawingDocument, 'width' | 'height'>, savedAt: string, personKey: string, baseKey?: string,
+  ): Promise<string> {
     const tenantId = this.env.tenantId;
     const db = this.firestoreService.firestore;
     const newKey = version.okey;
@@ -381,6 +383,9 @@ export class DrawingFileService {
       tx.set(newRef, removeUndefinedFields(structuredClone(data)));
       tx.update(drawingRef, {
         documentKey: newKey,
+        // the page may have been turned in the editor; the PDF export and the page sections read the size here
+        width: size.width,
+        height: size.height,
         versionCount: (current.versionCount ?? 0) + 1,
         updatedAt: savedAt,
         updatedBy: personKey,

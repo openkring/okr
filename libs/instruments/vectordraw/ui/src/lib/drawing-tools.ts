@@ -28,7 +28,7 @@ export const DEFAULT_DRAWING_PROPS: DrawingProps = {
 };
 
 export type DrawingAction =
-  | 'undo' | 'redo' | 'delete' | 'duplicate' | 'front' | 'back' | 'group' | 'ungroup' | 'zoomIn' | 'zoomOut' | 'fit';
+  | 'undo' | 'redo' | 'delete' | 'duplicate' | 'front' | 'back' | 'group' | 'ungroup' | 'zoomIn' | 'zoomOut' | 'fit' | 'landscape' | 'portrait';
 
 export const STROKE_WIDTHS = [1, 2, 4, 8, 16];
 export const FONT_SIZES = [16, 24, 32, 48, 64, 96];

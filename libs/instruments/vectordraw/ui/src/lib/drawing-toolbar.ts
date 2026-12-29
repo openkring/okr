@@ -3,6 +3,8 @@ import { IonIcon } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 
+import { DrawingOrientation } from '@okr/instruments-vectordraw-util';
+
 import { DrawingAction, DrawingDash, DrawingProps, DrawingTool, FONT_SIZES, GRID_SIZES, STROKE_WIDTHS } from './drawing-tools';
 import { DrawingUiI18n } from './drawing-ui-i18n';
 
@@ -37,6 +39,11 @@ const VIEW_ACTIONS: ActionButton[] = [
   { id: 'fit', icon: 'expand', label: 'action_fit' },
 ];
 
+const ORIENTATIONS: { id: DrawingOrientation; label: keyof DrawingUiI18n }[] = [
+  { id: 'landscape', label: 'action_landscape' },
+  { id: 'portrait', label: 'action_portrait' },
+];
+
 /**
  * Tools and properties of the drawing editor (spec 1.239 §7.2). Presentational: the state comes in as
  * inputs, every change goes out as `toolChange`, `propChange` or `action`. Hit targets are at least 44 px.
@@ -60,6 +67,9 @@ const VIEW_ACTIONS: ActionButton[] = [
     input[type=checkbox] { width: 24px; height: 24px; }
     input[type=range] { width: 96px; min-height: 44px; }
     select { min-height: 44px; border-radius: 8px; border: 1px solid var(--ion-color-medium); background: transparent; color: inherit; font: inherit; padding: 0 6px; }
+    .page { box-sizing: border-box; border: 2px solid currentColor; border-radius: 2px; }
+    .page.landscape { width: 22px; height: 15px; }
+    .page.portrait { width: 15px; height: 22px; }
     .sep { width: 1px; align-self: stretch; background: var(--ion-color-light-shade); }
   `],
   template: `
@@ -134,6 +144,15 @@ const VIEW_ACTIONS: ActionButton[] = [
           </button>
         }
       </div>
+      <span class="sep"></span>
+      <div class="group">
+        @for (o of orientations; track o.id) {
+          <button type="button" [class.active]="orientation() === o.id" [attr.aria-pressed]="orientation() === o.id" [disabled]="!orientation()"
+            [attr.aria-label]="label(o.label)" [title]="label(o.label)" (click)="action.emit(o.id)">
+            <span class="page" [class]="o.id" aria-hidden="true"></span>
+          </button>
+        }
+      </div>
     </div>
   `,
 })
@@ -143,6 +162,8 @@ export class DrawingToolbar {
   public readonly canUndo = input(false);
   public readonly canRedo = input(false);
   public readonly hasSelection = input(false);
+  /** the page orientation; undefined for a square page, which cannot be turned */
+  public readonly orientation = input<DrawingOrientation | undefined>();
   public readonly i18n = input.required<DrawingUiI18n>();
 
   public readonly toolChange = output<DrawingTool>();
@@ -152,6 +173,7 @@ export class DrawingToolbar {
   protected readonly tools = TOOLS;
   protected readonly objectActions = OBJECT_ACTIONS;
   protected readonly viewActions = VIEW_ACTIONS;
+  protected readonly orientations = ORIENTATIONS;
   protected readonly strokeWidths = STROKE_WIDTHS;
   protected readonly fontSizes = FONT_SIZES;
   protected readonly gridSizes = GRID_SIZES;

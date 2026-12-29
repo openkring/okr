@@ -36,7 +36,9 @@
     "ungroup": "Separa",
     "zoomIn": "Ingrandisci",
     "zoomOut": "Riduci",
-    "fit": "Mostra tutto il disegno"
+    "fit": "Mostra tutto il disegno",
+    "landscape": "Formato orizzontale",
+    "portrait": "Formato verticale"
   },
   "text": {
     "placeholder": "Testo"

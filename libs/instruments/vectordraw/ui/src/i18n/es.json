@@ -36,7 +36,9 @@
     "ungroup": "Desagrupar",
     "zoomIn": "Ampliar",
     "zoomOut": "Reducir",
-    "fit": "Mostrar todo el dibujo"
+    "fit": "Mostrar todo el dibujo",
+    "landscape": "Formato horizontal",
+    "portrait": "Formato vertical"
   },
   "text": {
     "placeholder": "Texto"

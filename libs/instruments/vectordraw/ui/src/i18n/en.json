@@ -36,7 +36,9 @@
     "ungroup": "Ungroup",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "fit": "Show whole drawing"
+    "fit": "Show whole drawing",
+    "landscape": "Landscape",
+    "portrait": "Portrait"
   },
   "text": {
     "placeholder": "Text"
