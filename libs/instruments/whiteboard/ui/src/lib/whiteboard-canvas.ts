@@ -57,7 +57,7 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
     :host { display: block; width: 100%; height: 100%; }
     .surface {
       position: relative; width: 100%; height: 100%; overflow: hidden;
-      background: var(--ion-color-step-50, #f7f7f7); touch-action: none; cursor: grab;
+      background: var(--ion-color-step-50, #f7f7f7); touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
     }
     .surface.panning { cursor: grabbing; }
     .viewport { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
@@ -407,7 +407,8 @@ export class WhiteboardCanvas {
     this.zoom.set(newZoom);
   }
 
-  protected resetView(): void {
+  /** Back to the initial view: original size, top left corner. Also called by the page's toolbar. */
+  public resetView(): void {
     this.zoom.set(1);
     this.panX.set(0);
     this.panY.set(0);

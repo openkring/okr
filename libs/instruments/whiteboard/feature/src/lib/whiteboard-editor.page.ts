@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, viewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { IonBackButton, IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonTitle, IonToolbar } from '@ionic/angular';
 
@@ -40,6 +40,9 @@ import { WhiteboardStore } from './whiteboard.store';
         <ion-title>{{ board()?.name || store.i18n.whiteboard() }}</ion-title>
         @if (board(); as b) {
           <ion-buttons slot="end">
+            <ion-button (click)="canvas()?.resetView()" [title]="store.i18n.zoomReset()" [attr.aria-label]="store.i18n.zoomReset()">
+              <ion-icon slot="icon-only" src="{{ 'center' | svgIcon }}" />
+            </ion-button>
             @if (hasTemplateInfo()) {
               <ion-button (click)="store.showTemplateInfo()" [title]="store.i18n.templateInfo()" [attr.aria-label]="store.i18n.templateInfo()">
                 <ion-icon slot="icon-only" src="{{ 'info-circle' | svgIcon }}" />
@@ -80,6 +83,7 @@ import { WhiteboardStore } from './whiteboard.store';
 export class WhiteboardEditorPage {
   protected readonly store = inject(WhiteboardStore);
   private readonly route = inject(ActivatedRoute);
+  protected readonly canvas = viewChild(WhiteboardCanvas);
   private readonly templateTextSignals = inject(I18nService).translateAll(getTemplateTextKeys());
 
   protected readonly drawingI18n = inject(I18nService).translateAll(DRAWING_UI_I18N_KEYS) as DrawingUiI18n;
