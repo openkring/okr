@@ -10,8 +10,8 @@ import { TrackPoint } from '@okr/mobility-tracker-util';
 import { DiaryAlbumService, DiaryArchiveService, DiaryAutomationService, DiaryMediaService, DiaryService, DiarySourcesService, DiaryWeatherService, deviceTimezone } from '@okr/content-diary-data-access';
 import {
   addDiaryBacklogResults, diaryAutomationOf, diaryBacklogParams, DiaryBacklogResult, EMPTY_DIARY_BACKLOG_RESULT, parseDiaryExportYear,
-  DIARY_FIRST_YEAR, DIARY_I18N_KEYS, DiarySectionRoute, DiaryTrackCard, DiaryTrackChange, toDiaryTrackCards, customLocationAvatar, locationAvatar, mainLocation, DiaryFilter, DiaryMediaResult, DiaryRange, DiaryStateFilter, albumKey, albumRefOf,
-  buildDiaryRangeTree, decodeDiaryFilter, diaryFilterLabel, diaryListUrl, diaryRangeOfYear, diaryStateMatches, encodeDiaryFilter,
+  DIARY_I18N_KEYS, DiarySectionRoute, DiaryTrackCard, DiaryTrackChange, toDiaryTrackCards, customLocationAvatar, locationAvatar, mainLocation, DiaryFilter, DiaryMediaResult, DiaryRange, DiaryStateFilter, albumKey, albumRefOf,
+  decodeDiaryFilter, diaryFilterLabel, diaryListUrl, diaryRangeOfYear, diaryRangeTree, diaryStateMatches, encodeDiaryFilter,
   diaryTrackModeLabel, formatDiaryDate, getDiaryIndex, groupDiariesByMonth, hasDiaryWeather, inDiaryDateRange, newDiary, trackFilterDates, trackFilterTitle,
   diaryAvatarId, diariesWithLocationReference, sharedPlaceForHit, diaryLocationLabel, inChunks, linkLocationInDiary, locationLinkTargets,
 } from '@okr/content-diary-util';
@@ -57,7 +57,8 @@ function writeGroupByMonth(value: boolean): void {
   try { localStorage.setItem(GROUP_BY_MONTH_KEY, String(value)); } catch { /* private mode: not remembered */ }
 }
 
-const initialState: DiaryStoreState = {
+/** A function, so the year is read when the store is created: the app may stay open over New Year. */
+const initialState = (): DiaryStoreState => ({
   searchTerm: '',
   selectedRange: diaryRangeOfYear(new Date().getFullYear()),
   selectedState: 'all',
@@ -65,7 +66,7 @@ const initialState: DiaryStoreState = {
   filter: undefined,
   listId: 'all',
   contextMenuName: 'c-diary',
-};
+});
 
 /** `history.state` key under which `setFilter` hands the full filter (title, dates) to the new list. */
 const FILTER_STATE_KEY = 'diaryFilter';
@@ -213,7 +214,7 @@ export const DiaryStore = signalStore(
       const album = store.titleAlbumsResource.value()?.find(a => albumKey(a.kind, albumRefOf(a)) === filter.key);
       return album ? { ...filter, title: album.title } : filter;
     }),
-    rangeTree: computed(() => buildDiaryRangeTree(DIARY_FIRST_YEAR, new Date().getFullYear())),
+    rangeTree: computed(() => diaryRangeTree()),
     /**
      * The active UI language, for weekday and month names. Transloco's language is not a signal;
      * reading a translated label first makes this re-evaluate when the language switches.

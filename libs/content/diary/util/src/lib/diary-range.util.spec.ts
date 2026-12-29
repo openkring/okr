@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { DiaryModel } from '@okr/shared-models';
 
-import { buildDiaryRangeTree, diaryNeighbourQuery, diaryNeighbourScope, diaryRangeBounds, diaryRangeOfYear, isWideDiaryRange } from './diary-range.util';
+import { buildDiaryRangeTree, diaryNeighbourQuery, diaryNeighbourScope, diaryRangeBounds, diaryRangeOfYear, diaryRangeTree, isWideDiaryRange } from './diary-range.util';
 
 describe('buildDiaryRangeTree', () => {
   it('builds newest-first centuries → decades → years, clipped to the range', () => {
@@ -20,6 +20,17 @@ describe('buildDiaryRangeTree', () => {
 
   it('includes an 18xx century when firstYear is in it', () => {
     expect(buildDiaryRangeTree(1895, 1905).map(n => n.range.label)).toEqual(['19xx', '18xx']);
+  });
+});
+
+describe('diaryRangeTree', () => {
+  it('offers next year, so an entry written ahead can be reached', () => {
+    const years = diaryRangeTree(new Date(2026, 11, 29))[0].children[0].children.map(n => n.range.label);
+    expect(years.slice(0, 2)).toEqual(['2027', '2026']);
+  });
+
+  it('opens the next decade in its last year', () => {
+    expect(diaryRangeTree(new Date(2029, 11, 29))[0].children[0].range).toMatchObject({ label: '203x', from: 2030, to: 2030 });
   });
 });
 

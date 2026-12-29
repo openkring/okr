@@ -1,7 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { CategoryItemModel, CategoryListModel, GroupModel, MembershipModel, PersonModel } from '@okr/shared-models';
 import * as coreUtils from '@okr/shared-util-core';
-import { addPersonInfoToMembership, createNewMemberFormModel, convertToClubdeskImportRow, createGroupMembership, getMembershipIndex, getMembershipIndexInfo, getSortOrderChanges, matchCategoryItem, newMembershipForPerson, sortMembersBySortOrder } from './membership.util';
+import { addPersonInfoToMembership, createNewMemberFormModel, convertToClubdeskImportRow, convertToSrvDataRow, createGroupMembership, getMembershipIndex, getMembershipIndexInfo, getSortOrderChanges, matchCategoryItem, newMembershipForPerson, sortMembersBySortOrder } from './membership.util';
 
 // Mock shared utility functions
 vi.mock('@okr/shared-util-core', async importOriginal => {
@@ -152,5 +152,16 @@ describe('createNewMemberFormModel gender', () => {
 
   it('keeps female without a list', () => {
     expect(createNewMemberFormModel().gender).toBe('female');
+  });
+});
+
+describe('convertToSrvDataRow', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('reports a new SRV member with entry on 1 January of the running year', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2027, 0, 15));
+    const row = convertToSrvDataRow(new PersonModel('scs'), { email: '', phone: '', dateOfBirth: '19800101' }, new MembershipModel('scs'));
+    expect(row[row.length - 1]).toBe('Eintritt per 1.1.2027: neu erfassen');
   });
 });

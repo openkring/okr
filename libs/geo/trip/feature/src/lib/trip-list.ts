@@ -249,7 +249,8 @@ export class TripList {
   protected readonly isPrivileged = computed(() => hasRole('privileged', this.currentUser()));
   protected readonly isAdmin = computed(() => hasRole('admin', this.currentUser()));
   protected states = computed(() => this.store.appStore.tryGetCategory('trip_state'));
-  protected readonly years = computed(() => getYearList(getYear(), 5));
+  // up to next year: a kiosk left open over New Year must still reach the new trips
+  protected readonly years = computed(() => getYearList(getYear() + 1, 6));
 
   // constants
   protected readonly formatTime = formatTripTime;

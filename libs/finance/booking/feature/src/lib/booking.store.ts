@@ -83,7 +83,8 @@ export interface PeriodState {
 export const BookingStore = signalStore(
   // showSaldo / groupByMonth are the two journal context-menu toggles (`toggleSaldo`,
   // `toggleMonthGroups`): a running balance column, and month dividers between the rows.
-  withState({ searchTerm: '', selectedYear: getYear(), selectedStatus: 'all', accountKey: '', selectedMonth: 0, showSaldo: false, groupByMonth: false }),
+  // A function, so the year is read when the store is created: the app may stay open over New Year.
+  withState(() => ({ searchTerm: '', selectedYear: getYear(), selectedStatus: 'all', accountKey: '', selectedMonth: 0, showSaldo: false, groupByMonth: false })),
   withState<PeriodState>({
     periodBookings: [], periodLines: [], periodLoading: false, periodComplete: false, periodFailed: false,
     reviewCount: undefined, opening: undefined,

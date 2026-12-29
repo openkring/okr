@@ -39,7 +39,8 @@ type TripStatsSectionState = {
   searchTerm: string;
 };
 
-const initialState: TripStatsSectionState = {
+/** A function, so the year is read when the store is created: the app may stay open over New Year. */
+const initialState = (): TripStatsSectionState => ({
   viewType: 'list',
   contentType: 'boat',
   selectedYear: new Date().getFullYear(),
@@ -47,7 +48,7 @@ const initialState: TripStatsSectionState = {
   sortField: 'km',
   sortAsc: false,
   searchTerm: '',
-};
+});
 
 export const TripStatsSectionStore = signalStore(
   withState(initialState),

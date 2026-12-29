@@ -175,7 +175,8 @@ export class InvoiceList {
   protected readonly filteredCount = computed(() => this.filteredInvoices().length);
   protected readonly currentUser = computed(() => this.store.appStore.currentUser());
   protected readonly imgixBaseUrl = computed(() => this.store.appStore.env.services.imgixBaseUrl);
-  protected years = computed(() => getYearList(getYear(), 8));
+  // up to next year: invoices may be dated ahead
+  protected years = computed(() => getYearList(getYear() + 1, 9));
   protected states = computed(() => this.store.states());
   /** "Alle Entwürfe ausstellen": treasurer, native books, and only while the list holds drafts */
   protected readonly canIssueAllDrafts = computed(() =>

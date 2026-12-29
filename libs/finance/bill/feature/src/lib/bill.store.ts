@@ -56,13 +56,14 @@ export type BillState = {
   version: number;
 };
 
-const initialState: BillState = {
+/** A function, so the year is read when the store is created: the app may stay open over New Year. */
+const initialState = (): BillState => ({
   listId: 'all',
   searchTerm: '',
   selectedState: 'all',
   selectedYear: getYear(),
   version: 0,
-};
+});
 
 export const BillStore = signalStore(
   withState(initialState),

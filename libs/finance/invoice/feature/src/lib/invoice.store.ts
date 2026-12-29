@@ -77,13 +77,14 @@ function invoiceLabel(invoice: InvoiceModel): string {
  */
 const pendingReminderRequests = new Map<string, PendingReminderRequest>();
 
-const initialState: InvoiceState = {
+/** A function, so the year is read when the store is created: the app may stay open over New Year. */
+const initialState = (): InvoiceState => ({
   listId: 'all',
   searchTerm: '',
   selectedState: 'all',
   selectedYear: getYear(),
   version: 0,
-};
+});
 
 export const InvoiceStore = signalStore(
   withState(initialState),

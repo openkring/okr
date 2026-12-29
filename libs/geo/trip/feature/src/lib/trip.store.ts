@@ -61,14 +61,15 @@ export type TripState = {
   type: string; // trip type / list partition (a `trip_type` category value, driven by the list's listId)
 };
 
-const initialState: TripState = {
+/** A function, so the year is read when the store is created: the app may stay open over New Year. */
+const initialState = (): TripState => ({
   searchTerm: '',
   selectedState: 'all',
   selectedYear: getYear(), // initialize to current year to match ListFilter default
   earlierMonths: 0,
   locationType: 'logbuch',
   type: 'logbuch'
-};
+});
 
 export const TripStore = signalStore(
   withState(initialState),

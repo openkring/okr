@@ -136,7 +136,8 @@ export class BillList {
   // binds the popover of the next page to the hidden button of the previous one.
   protected readonly popupId = contextMenuId('c_bills');
   private readonly today = getTodayStr();
-  protected years = computed(() => getYearList(getYear(), 8));
+  // up to next year: bills may be dated ahead
+  protected years = computed(() => getYearList(getYear() + 1, 9));
   protected states = computed(() => this.store.states());
   /** quick action from the accounting overview (spec 1.100 §4.4), e.g. ?action=add */
   public readonly action = input<string | undefined>();

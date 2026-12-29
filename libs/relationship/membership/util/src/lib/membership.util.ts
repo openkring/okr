@@ -301,7 +301,7 @@ export function getMembershipIndexInfo(): string {
           city,
           contact.phone,
           contact.email,
-          'Eintritt per 1.1.2026: neu erfassen'
+          `Eintritt per 1.1.${getTodayStr(DateFormat.Year)}: neu erfassen`
         ];
       }
     } else {  // no current SCS member

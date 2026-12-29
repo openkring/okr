@@ -40,7 +40,8 @@ export type ReservationState = {
   selectedState: string;
 };
 
-const initialState: ReservationState = {
+/** A function, so the year is read when the store is created: the app may stay open over New Year. */
+const initialState = (): ReservationState => ({
   listId: 'all',
   showOnlyCurrent: true,
   reserverId: undefined,
@@ -54,7 +55,7 @@ const initialState: ReservationState = {
   selectedReason: 'all',
   selectedYear: getYear(), // initialize to current year to match ListFilter default
   selectedState: 'all'
-};
+});
 
 export const ReservationStore = signalStore(
   withState(initialState),

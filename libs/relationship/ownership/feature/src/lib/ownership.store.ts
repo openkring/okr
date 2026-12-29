@@ -42,7 +42,8 @@ export type OwnershipState = {
   yearField: 'validFrom' | 'validTo';
 };
 
-const initialState: OwnershipState = {
+/** A function, so the year is read when the store is created: the app may stay open over New Year. */
+const initialState = (): OwnershipState => ({
   ownerKey: '',
   showOnlyCurrent: false,
   ownerModelType: 'person',
@@ -59,7 +60,7 @@ const initialState: OwnershipState = {
   selectedOrgType: 'all',
   selectedRowingBoatType: 'all',
   yearField: 'validFrom',
-};
+});
 
 
 export const OwnershipStore = signalStore(
@@ -237,7 +238,7 @@ export const OwnershipStore = signalStore(
   withMethods((store) => {
     return {
       reset() {
-        patchState(store, initialState);
+        patchState(store, initialState());
       },
       reload() {
         store.allOwnershipsResource.reload();

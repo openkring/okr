@@ -60,7 +60,8 @@ export type MembershipState = {
   yearField: 'dateOfEntry' | 'dateOfExit';
 };
 
-const initialState: MembershipState = {
+/** A function, so the year is read when the store is created: the app may stay open over New Year. */
+const initialState = (): MembershipState => ({
   orgId: '',
   orgType: 'org',
   listId: '',
@@ -77,7 +78,7 @@ const initialState: MembershipState = {
   selectedGender: 'all',
   selectedOrgType: 'all',
   yearField: 'dateOfEntry',
-};
+});
 
 export const _MembershipStore = signalStore(
   withState(initialState),
