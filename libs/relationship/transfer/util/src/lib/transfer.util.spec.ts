@@ -4,7 +4,7 @@ import * as coreUtils from '@okr/shared-util-core';
 
 import { DEFAULT_GENDER, DEFAULT_ORG_TYPE, DEFAULT_RESOURCE_TYPE } from '@okr/shared-constants';
 
-import { isTransfer, getName, getTransferIndexInfo, getTransferIndex, getTransferResourceName, newTransfer } from './transfer.util';
+import { addTransferAvatar, isTransfer, getName, getTransferIndexInfo, getTransferIndex, getTransferResourceName, newTransfer } from './transfer.util';
 
 // Mock shared utility functions
 vi.mock('@okr/shared-util-core', async importOriginal => {
@@ -106,6 +106,22 @@ describe('Transfer Utils', () => {
 
     it('takes the default resource', () => {
       expect(newTransfer(tenantId, person, resource).resource).toMatchObject({ key: 'res-1', name2: 'Test Resource', modelType: 'resource' });
+    });
+  });
+
+  describe('addTransferAvatar', () => {
+    it.each(['subjects', 'objects'] as const)('adds to %s with a new array reference and leaves the input untouched', (field) => {
+      const before = transfer[field];
+      const result = addTransferAvatar(transfer, field, resourceInfo);
+      expect(result).not.toBe(transfer);
+      expect(result[field]).not.toBe(before);
+      expect(result[field].map(a => a.key)).toEqual([before[0].key, 'res-1']);
+      expect(before).toHaveLength(1);
+    });
+
+    it('starts a list on a legacy transfer without one', () => {
+      const legacy = { ...transfer, subjects: undefined } as unknown as TransferModel;
+      expect(addTransferAvatar(legacy, 'subjects', resourceInfo).subjects).toEqual([resourceInfo]);
     });
   });
 

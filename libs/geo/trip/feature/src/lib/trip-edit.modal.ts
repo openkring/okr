@@ -273,8 +273,8 @@ export class TripEditModal {
         type: result.location.type,
         subType: '',
       };
-      locations.push(locationAvatar);
-      this.onFieldChange('locations', locations);
+      // a new array: pushing into the old one keeps its reference and the form would not show the location
+      this.onFieldChange('locations', [...locations, locationAvatar]);
       this.onFieldChange('distance', result.location.distance);
       this.onFieldChange('customLocationLabel', '');
     } else if (result.kind === 'custom') {

@@ -19,6 +19,15 @@ export function newTransfer(tenantId: string, person: PersonModel, resource?: Re
   return transfer;
 }
 
+/**
+ * Adds a person to the subjects or objects of a transfer.
+ * Returns a new transfer with a NEW array: pushing into the existing one keeps its reference, so the
+ * signals of the form see no change and the added person is not shown.
+ */
+export function addTransferAvatar(transfer: TransferModel, field: 'subjects' | 'objects', avatar: AvatarInfo): TransferModel {
+  return { ...transfer, [field]: [...(transfer[field] ?? []), avatar] };
+}
+
 /** The name of the transferred resource: a selected resource carries it in name2, imported free text in name1. */
 export function getTransferResourceName(resource?: AvatarInfo): string {
   return resource?.name2 || resource?.name1 || '';

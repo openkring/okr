@@ -7,6 +7,7 @@ import { hasRole, safeStructuredClone } from '@okr/shared-util-core';
 
 import { CommentsAccordion } from '@okr/comment-feature';
 import { TransferForm } from '@okr/relationship-transfer-ui';
+import { addTransferAvatar } from '@okr/relationship-transfer-util';
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { TransferStore } from './transfer.store';
 import { AppStore } from '@okr/shared-feature';
@@ -113,41 +114,24 @@ export class TransferEditModal {
   }
 
   protected async selectSubject(): Promise<void> {
-    const avatar = await this.store.selectPersonAvatar();
-    const formData = this.formData();
-    if (avatar && formData) {
-      const subjects = formData.subjects;
-      subjects.push(avatar);
-      this.formData.update((vm: TransferModel | undefined) => {
-        if (!vm) return vm;
-        return { ...vm, subjects };
-      });
-    }
-    this.formDirty.set(true);
+    await this.addPerson('subjects');
   }
 
   protected async selectObject(): Promise<void> {
+    await this.addPerson('objects');
+  }
+
+  private async addPerson(field: 'subjects' | 'objects'): Promise<void> {
     const avatar = await this.store.selectPersonAvatar();
-    const formData = this.formData();
-    if (avatar && formData) {
-      const objects = formData.objects;
-      objects.push(avatar);
-      this.formData.update((vm: TransferModel | undefined) => {
-        if (!vm) return vm;
-        return { ...vm, objects };
-      });
-    }
+    if (!avatar) return; // the picker was cancelled: nothing changed
+    this.formData.update((vm) => vm ? addTransferAvatar(vm, field, avatar) : vm);
     this.formDirty.set(true);
   }
 
   protected async selectResource(): Promise<void> {
     const resource = await this.store.selectResourceAvatar();
-    if (resource) {
-      this.formData.update((vm: TransferModel | undefined) => {
-        if (!vm) return vm;
-        return { ...vm, resource };
-      });
-    }
+    if (!resource) return;
+    this.formData.update((vm) => vm ? { ...vm, resource } : vm);
     this.formDirty.set(true);
   }
 }
