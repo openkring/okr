@@ -7,6 +7,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { tmpdir } from 'os';
 import { randomUUID } from 'crypto';
+import { readAiConsent, uploaderOf } from '../_gemini/consent';
 import { errorInfo, isCopyOf, makeReplaceIndexed } from './index-replace';
 import { fitsRagIndex, ragStoreName, SCOPE_METADATA_KEY, scopeFromPath } from './rag-config.util';
 
@@ -78,10 +79,12 @@ export async function indexStorageFile(
     const storeResourceName = await getOrCreateFileStore(ai, storeName);
 
     const bucket = admin.storage().bucket(bucketName);
-    // The callers checked the size of the version they saw. Checked again here and pinned to that generation, so a file
-    // replaced meanwhile is never read unchecked; the replacement sends its own event.
+    // The callers checked size and consent of the version they saw. Both are checked again here and pinned to that
+    // generation: a file replaced meanwhile, perhaps by someone without consent, is never sent to Google unchecked.
+    // The replacement sends its own event.
     const [metadata] = await bucket.file(objectName).getMetadata();
     if (!fitsRagIndex(metadata)) throw new Error('file is too large to index');
+    if (!(await readAiConsent(uploaderOf(metadata.metadata)))) throw new Error('no AI consent of the uploader');
     const file = bucket.file(objectName, { generation: metadata.generation });
     const tempFilePath = path.join(tmpdir(), `${randomUUID()}-${path.basename(objectName)}`);
 
