@@ -15,6 +15,7 @@ export const FEATURE_INDEX: readonly FeatureIndexEntry[] = [
   { id: 'uhu', defaultAvailability: 'ga', dependsOn: ['chat'], menu: [{ key: 'comm-menu' }, { key: 'uhu' }, { key: 'uhu-requests' }, { key: 'uhu-library' }, { key: 'uhu-moderation' }, { key: 'c-uhu' }, { key: 'uhu-profile' }] },
   { id: 'marketplace', defaultAvailability: 'ga', dependsOn: [], menu: [{ key: 'comm-menu' }, { key: 'marketplace' }, { key: 'marketplace-mine' }, { key: 'c-marketplace' }, { key: 'c-marketplace-add' }, { key: 'c-marketplace-mine' }, { key: 'c-marketplace-notify' }, { key: 'c-marketplace-board' }, { key: 'c-marketplace-review' }] },
   { id: 'news-center', defaultAvailability: 'ga', dependsOn: [], menu: [{ key: 'comm-menu' }, { key: 'news-center' }, { key: 'c-news-center' }, { key: 'news-center-settings' }] },
+  { id: 'congrats', defaultAvailability: 'ga', dependsOn: [], menu: [{ key: 'comm-menu' }, { key: 'congrats' }, { key: 'congrats-authored' }, { key: 'c-congrats' }, { key: 'congrats-add' }] },
   { id: 'vault', defaultAvailability: 'ga', dependsOn: ['relationship'], menu: [{ key: 'tools-menu' }, { key: 'vault' }] },
   { id: 'aoc', core: true, defaultAvailability: 'ga', dependsOn: [], menu: [{ key: 'aoc-menu' }, { key: 'aoc-access' }, { key: 'aoc-ops' }, { key: 'aoc-config' }, { key: 'tenant-settings' }, { key: 'aoc-data' }, { key: 'billing' }, { key: 'divider_empty' }, { key: 'cms-menu' }, { key: 'cms-masterdata' }, { key: 'tag-all' }] },
   { id: 'activity', defaultAvailability: 'ga', dependsOn: [], menu: [] },

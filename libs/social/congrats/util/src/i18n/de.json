@@ -1,0 +1,115 @@
+{
+  "plural": "Glückwünsche",
+  "plural_authored": "Meine Karten für andere",
+  "empty": "Hier findest du die Karten, die du bekommst.",
+  "empty_authored": "Du hast noch keine Karte vorbereitet.",
+  "waiting": "wird überreicht am {date}",
+  "delivered": "überreicht am {date}",
+  "from": "von {name}",
+  "to": "für {name}",
+  "operation": {
+    "create": {
+      "label": "Karte vorbereiten"
+    },
+    "edit": {
+      "label": "Karte bearbeiten"
+    },
+    "save": {
+      "conf": "Die Karte ist gespeichert.",
+      "error": "Die Karte konnte nicht gespeichert werden. Versuch es bitte noch einmal."
+    },
+    "delete": {
+      "conf": "Die Karte ist gelöscht.",
+      "error": "Die Karte konnte nicht gelöscht werden.",
+      "confirm": "Möchtest du diese Karte endgültig löschen?"
+    },
+    "open": {
+      "error": "Die Karte konnte nicht geöffnet werden. Prüf bitte deine Verbindung."
+    },
+    "share": {
+      "error": "Die Karte konnte nicht geteilt werden."
+    }
+  },
+  "actionsheet": {
+    "open": "Karte öffnen",
+    "edit": "Bearbeiten",
+    "access": "Wer darf die Karte sehen",
+    "share": "Als Datei teilen",
+    "delete": "Löschen"
+  },
+  "greeting": {
+    "title": "Eine Karte für dich",
+    "note": "Die Karte gehört dir. Du findest sie jederzeit unter «Glückwünsche»."
+  },
+  "card": {
+    "open": "Tippe auf den Umschlag",
+    "from": "Von",
+    "sound": "Musik ein oder aus",
+    "picture": "Bild der Karte"
+  },
+  "form": {
+    "hint": "Bis zum gewählten Tag siehst nur du die Karte. Danach gehört sie der beschenkten Person, und du kannst sie nicht mehr ändern.",
+    "recipient": {
+      "label": "Für wen ist die Karte",
+      "select": "Person wählen",
+      "note": "Noch niemand gewählt"
+    },
+    "date": {
+      "label": "Überreichen am",
+      "placeholder": "TT.MM.JJJJ",
+      "helper": "Ab diesem Tag erscheint die Karte, sobald die Person die App öffnet."
+    },
+    "title": {
+      "label": "Titel",
+      "placeholder": "Alles Gute zum Geburtstag"
+    },
+    "text": {
+      "label": "Dein Text",
+      "placeholder": "Schreib etwas Persönliches. Internetadressen werden zu Links."
+    },
+    "design": {
+      "label": "Animation"
+    },
+    "sound": {
+      "label": "Musik"
+    },
+    "file": {
+      "label": "Eigenes Bild oder eigene Animation",
+      "none": "Nichts gewählt",
+      "select": "Datei wählen",
+      "remove": "Datei entfernen",
+      "invalid": "Bitte wähle ein Bild oder eine HTML-Datei bis 5 MB."
+    },
+    "linkUrl": {
+      "label": "Link",
+      "placeholder": "https://"
+    },
+    "linkLabel": {
+      "label": "Text auf dem Link",
+      "placeholder": "Hier geht es zur Überraschung"
+    },
+    "preview": "Vorschau"
+  },
+  "access": {
+    "title": "Wer darf die Karte sehen",
+    "persons": "Ausgewählte Personen",
+    "everyone": "Alle in dieser App",
+    "everyone_helper": "Alle mit einem Login in dieser App finden die Karte unter «Glückwünsche».",
+    "unknown": "Person aus einer anderen App"
+  },
+  "design": {
+    "confetti": "Konfetti",
+    "balloons": "Ballone",
+    "fireworks": "Feuerwerk",
+    "hearts": "Herzen",
+    "snow": "Schnee",
+    "stars": "Sterne",
+    "none": "Ohne Animation"
+  },
+  "sound": {
+    "birthday": "Geburtstagslied",
+    "musicbox": "Spieldose",
+    "fanfare": "Fanfare",
+    "none": "Ohne Musik"
+  }
+}

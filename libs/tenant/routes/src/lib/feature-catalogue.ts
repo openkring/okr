@@ -1545,6 +1545,19 @@ const whiteboard: BlockRoutes = {
   }],
 };
 
+/** 1.251 Congrats — the archive for every signed-in user, preparing cards for content admins. */
+const congrats: BlockRoutes = {
+  id: 'congrats',
+  routes: () => [{
+    path: 'congrats',
+    canActivate: [isAuthenticatedGuard],
+    children: [
+      { path: 'my/:contextMenuName', loadComponent: () => import('@okr/social-congrats-feature').then(m => m.CongratsList), data: { listId: 'my', color: 'secondary' } },
+      { path: 'authored/:contextMenuName', canActivate: [isContentAdminGuard()], loadComponent: () => import('@okr/social-congrats-feature').then(m => m.CongratsList), data: { listId: 'authored', color: 'secondary' } },
+    ],
+  }],
+};
+
 /** 1.250 Mindmap — the list for privileged users, a map for every signed-in user the rules let read it. */
 const mindmap: BlockRoutes = {
   id: 'mindmap',
@@ -2346,7 +2359,7 @@ const vault: BlockRoutes = {
 };
 
 export const FEATURE_ROUTES: BlockRoutes[] = [
-  calevent, course, calendarSync, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, whiteboard, mindmap, vectordraw, presentation, instruments, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
+  calevent, course, calendarSync, fileTransfer, externalDocs, learning, newsCenter, congrats, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, whiteboard, mindmap, vectordraw, presentation, instruments, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

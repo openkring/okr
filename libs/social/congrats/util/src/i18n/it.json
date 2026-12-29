@@ -1,0 +1,115 @@
+{
+  "plural": "Biglietti di auguri",
+  "plural_authored": "I miei biglietti per altri",
+  "empty": "Qui trovi i biglietti che ricevi.",
+  "empty_authored": "Non hai ancora preparato nessun biglietto.",
+  "waiting": "verrà consegnato il {date}",
+  "delivered": "consegnato il {date}",
+  "from": "da {name}",
+  "to": "per {name}",
+  "operation": {
+    "create": {
+      "label": "Prepara un biglietto"
+    },
+    "edit": {
+      "label": "Modifica biglietto"
+    },
+    "save": {
+      "conf": "Il biglietto è salvato.",
+      "error": "Non è stato possibile salvare il biglietto. Riprova."
+    },
+    "delete": {
+      "conf": "Il biglietto è eliminato.",
+      "error": "Non è stato possibile eliminare il biglietto.",
+      "confirm": "Vuoi eliminare definitivamente questo biglietto?"
+    },
+    "open": {
+      "error": "Non è stato possibile aprire il biglietto. Controlla la connessione."
+    },
+    "share": {
+      "error": "Non è stato possibile condividere il biglietto."
+    }
+  },
+  "actionsheet": {
+    "open": "Apri biglietto",
+    "edit": "Modifica",
+    "access": "Chi può vedere il biglietto",
+    "share": "Condividi come file",
+    "delete": "Elimina"
+  },
+  "greeting": {
+    "title": "Un biglietto per te",
+    "note": "Il biglietto è tuo. Lo ritrovi sempre in «Biglietti di auguri»."
+  },
+  "card": {
+    "open": "Tocca la busta",
+    "from": "Da",
+    "sound": "Musica attiva o disattiva",
+    "picture": "Immagine del biglietto"
+  },
+  "form": {
+    "hint": "Fino al giorno scelto solo tu vedi il biglietto. Poi appartiene alla persona festeggiata e non puoi più modificarlo.",
+    "recipient": {
+      "label": "Per chi è il biglietto",
+      "select": "Scegli persona",
+      "note": "Ancora nessuno scelto"
+    },
+    "date": {
+      "label": "Consegna il",
+      "placeholder": "GG.MM.AAAA",
+      "helper": "Da quel giorno il biglietto appare quando la persona apre l’app."
+    },
+    "title": {
+      "label": "Titolo",
+      "placeholder": "Buon compleanno"
+    },
+    "text": {
+      "label": "Il tuo testo",
+      "placeholder": "Scrivi qualcosa di personale. Gli indirizzi web diventano link."
+    },
+    "design": {
+      "label": "Animazione"
+    },
+    "sound": {
+      "label": "Musica"
+    },
+    "file": {
+      "label": "Immagine o animazione propria",
+      "none": "Nessuna scelta",
+      "select": "Scegli file",
+      "remove": "Rimuovi file",
+      "invalid": "Scegli un’immagine o un file HTML fino a 5 MB."
+    },
+    "linkUrl": {
+      "label": "Link",
+      "placeholder": "https://"
+    },
+    "linkLabel": {
+      "label": "Testo del link",
+      "placeholder": "Di qua per la sorpresa"
+    },
+    "preview": "Anteprima"
+  },
+  "access": {
+    "title": "Chi può vedere il biglietto",
+    "persons": "Persone scelte",
+    "everyone": "Tutti in questa app",
+    "everyone_helper": "Chi ha un accesso a questa app trova il biglietto in «Biglietti di auguri».",
+    "unknown": "Persona di un’altra app"
+  },
+  "design": {
+    "confetti": "Coriandoli",
+    "balloons": "Palloncini",
+    "fireworks": "Fuochi d’artificio",
+    "hearts": "Cuori",
+    "snow": "Neve",
+    "stars": "Stelle",
+    "none": "Senza animazione"
+  },
+  "sound": {
+    "birthday": "Canzone di compleanno",
+    "musicbox": "Carillon",
+    "fanfare": "Fanfara",
+    "none": "Senza musica"
+  }
+}

@@ -233,6 +233,7 @@ export { calendarSync } from './calendar/google-sync';        // spec 1.244: rou
 export { calendarSyncOauth } from './calendar/google-sync';   // Google OAuth redirect URI: parks the sealed grant as pending, 302 back to /calevent/my/c-calevents
 
 export { onCalendarSyncEvent, onCalendarSyncComment } from './calendar/google-sync';   // spec 1.244: calevent/comment writes go to the connected Google calendars
+export { congratsFile, onCongratsDeleted } from './congrats';   // spec 1.251: files of the celebration cards (upload, read, seen) and their clean-up
 export { onCalendarSyncDeleted } from './calendar/google-sync';   // a deleted calendar-syncs row revokes the grant and removes token, state and Google calendar (retry)
 
 // badge

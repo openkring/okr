@@ -151,6 +151,7 @@ export * from './lib/kringdog-table.model';
 export * from './lib/journal.model';
 export * from './lib/journal-change.model';
 export * from './lib/mindmap.model';
+export * from './lib/congrats.model';
 export * from './lib/presentation.model';
 export * from './lib/reaction.model';
 export * from './lib/user.model';

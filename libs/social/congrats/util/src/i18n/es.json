@@ -1,0 +1,115 @@
+{
+  "plural": "Felicitaciones",
+  "plural_authored": "Mis tarjetas para otros",
+  "empty": "Aquí encuentras las tarjetas que recibes.",
+  "empty_authored": "Todavía no has preparado ninguna tarjeta.",
+  "waiting": "se entregará el {date}",
+  "delivered": "entregada el {date}",
+  "from": "de {name}",
+  "to": "para {name}",
+  "operation": {
+    "create": {
+      "label": "Preparar una tarjeta"
+    },
+    "edit": {
+      "label": "Editar tarjeta"
+    },
+    "save": {
+      "conf": "La tarjeta está guardada.",
+      "error": "No se pudo guardar la tarjeta. Inténtalo de nuevo."
+    },
+    "delete": {
+      "conf": "La tarjeta está eliminada.",
+      "error": "No se pudo eliminar la tarjeta.",
+      "confirm": "¿Quieres eliminar esta tarjeta para siempre?"
+    },
+    "open": {
+      "error": "No se pudo abrir la tarjeta. Comprueba tu conexión."
+    },
+    "share": {
+      "error": "No se pudo compartir la tarjeta."
+    }
+  },
+  "actionsheet": {
+    "open": "Abrir tarjeta",
+    "edit": "Editar",
+    "access": "Quién puede ver la tarjeta",
+    "share": "Compartir como archivo",
+    "delete": "Eliminar"
+  },
+  "greeting": {
+    "title": "Una tarjeta para ti",
+    "note": "La tarjeta es tuya. La encuentras siempre en «Felicitaciones»."
+  },
+  "card": {
+    "open": "Toca el sobre",
+    "from": "De",
+    "sound": "Música activada o desactivada",
+    "picture": "Imagen de la tarjeta"
+  },
+  "form": {
+    "hint": "Hasta el día elegido solo tú ves la tarjeta. Después pertenece a la persona felicitada y ya no puedes cambiarla.",
+    "recipient": {
+      "label": "Para quién es la tarjeta",
+      "select": "Elegir persona",
+      "note": "Todavía no has elegido a nadie"
+    },
+    "date": {
+      "label": "Entregar el",
+      "placeholder": "DD.MM.AAAA",
+      "helper": "Desde ese día la tarjeta aparece cuando la persona abre la app."
+    },
+    "title": {
+      "label": "Título",
+      "placeholder": "Feliz cumpleaños"
+    },
+    "text": {
+      "label": "Tu texto",
+      "placeholder": "Escribe algo personal. Las direcciones web se convierten en enlaces."
+    },
+    "design": {
+      "label": "Animación"
+    },
+    "sound": {
+      "label": "Música"
+    },
+    "file": {
+      "label": "Imagen o animación propia",
+      "none": "Nada elegido",
+      "select": "Elegir archivo",
+      "remove": "Quitar archivo",
+      "invalid": "Elige una imagen o un archivo HTML de hasta 5 MB."
+    },
+    "linkUrl": {
+      "label": "Enlace",
+      "placeholder": "https://"
+    },
+    "linkLabel": {
+      "label": "Texto del enlace",
+      "placeholder": "Aquí está la sorpresa"
+    },
+    "preview": "Vista previa"
+  },
+  "access": {
+    "title": "Quién puede ver la tarjeta",
+    "persons": "Personas elegidas",
+    "everyone": "Todos en esta app",
+    "everyone_helper": "Todas las personas con acceso a esta app encuentran la tarjeta en «Felicitaciones».",
+    "unknown": "Persona de otra app"
+  },
+  "design": {
+    "confetti": "Confeti",
+    "balloons": "Globos",
+    "fireworks": "Fuegos artificiales",
+    "hearts": "Corazones",
+    "snow": "Nieve",
+    "stars": "Estrellas",
+    "none": "Sin animación"
+  },
+  "sound": {
+    "birthday": "Canción de cumpleaños",
+    "musicbox": "Caja de música",
+    "fanfare": "Fanfarria",
+    "none": "Sin música"
+  }
+}

@@ -285,6 +285,9 @@
     "whiteboard": {
       "label": "Lavagna"
     },
+    "congrats": {
+      "label": "Biglietti di auguri"
+    },
     "mindmap": {
       "label": "Mappa mentale"
     },

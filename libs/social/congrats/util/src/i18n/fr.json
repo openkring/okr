@@ -1,0 +1,115 @@
+{
+  "plural": "Cartes de vœux",
+  "plural_authored": "Mes cartes pour les autres",
+  "empty": "Tu trouves ici les cartes que tu reçois.",
+  "empty_authored": "Tu n’as pas encore préparé de carte.",
+  "waiting": "sera remise le {date}",
+  "delivered": "remise le {date}",
+  "from": "de {name}",
+  "to": "pour {name}",
+  "operation": {
+    "create": {
+      "label": "Préparer une carte"
+    },
+    "edit": {
+      "label": "Modifier la carte"
+    },
+    "save": {
+      "conf": "La carte est enregistrée.",
+      "error": "La carte n’a pas pu être enregistrée. Essaie encore une fois."
+    },
+    "delete": {
+      "conf": "La carte est supprimée.",
+      "error": "La carte n’a pas pu être supprimée.",
+      "confirm": "Veux-tu supprimer définitivement cette carte ?"
+    },
+    "open": {
+      "error": "La carte n’a pas pu être ouverte. Vérifie ta connexion."
+    },
+    "share": {
+      "error": "La carte n’a pas pu être partagée."
+    }
+  },
+  "actionsheet": {
+    "open": "Ouvrir la carte",
+    "edit": "Modifier",
+    "access": "Qui peut voir la carte",
+    "share": "Partager comme fichier",
+    "delete": "Supprimer"
+  },
+  "greeting": {
+    "title": "Une carte pour toi",
+    "note": "La carte t’appartient. Tu la retrouves à tout moment sous « Cartes de vœux »."
+  },
+  "card": {
+    "open": "Touche l’enveloppe",
+    "from": "De la part de",
+    "sound": "Musique activée ou coupée",
+    "picture": "Image de la carte"
+  },
+  "form": {
+    "hint": "Jusqu’au jour choisi, tu es la seule personne à voir la carte. Ensuite, elle appartient à la personne fêtée et tu ne peux plus la modifier.",
+    "recipient": {
+      "label": "Pour qui est la carte",
+      "select": "Choisir une personne",
+      "note": "Personne n’est encore choisi"
+    },
+    "date": {
+      "label": "Remettre le",
+      "placeholder": "JJ.MM.AAAA",
+      "helper": "Dès ce jour, la carte apparaît quand la personne ouvre l’app."
+    },
+    "title": {
+      "label": "Titre",
+      "placeholder": "Joyeux anniversaire"
+    },
+    "text": {
+      "label": "Ton texte",
+      "placeholder": "Écris quelque chose de personnel. Les adresses web deviennent des liens."
+    },
+    "design": {
+      "label": "Animation"
+    },
+    "sound": {
+      "label": "Musique"
+    },
+    "file": {
+      "label": "Image ou animation personnelle",
+      "none": "Rien de choisi",
+      "select": "Choisir un fichier",
+      "remove": "Retirer le fichier",
+      "invalid": "Choisis une image ou un fichier HTML de 5 Mo au maximum."
+    },
+    "linkUrl": {
+      "label": "Lien",
+      "placeholder": "https://"
+    },
+    "linkLabel": {
+      "label": "Texte du lien",
+      "placeholder": "La surprise est par ici"
+    },
+    "preview": "Aperçu"
+  },
+  "access": {
+    "title": "Qui peut voir la carte",
+    "persons": "Personnes choisies",
+    "everyone": "Tout le monde dans cette app",
+    "everyone_helper": "Toute personne ayant un accès à cette app trouve la carte sous « Cartes de vœux ».",
+    "unknown": "Personne d’une autre app"
+  },
+  "design": {
+    "confetti": "Confettis",
+    "balloons": "Ballons",
+    "fireworks": "Feu d’artifice",
+    "hearts": "Cœurs",
+    "snow": "Neige",
+    "stars": "Étoiles",
+    "none": "Sans animation"
+  },
+  "sound": {
+    "birthday": "Chanson d’anniversaire",
+    "musicbox": "Boîte à musique",
+    "fanfare": "Fanfare",
+    "none": "Sans musique"
+  }
+}

@@ -1735,6 +1735,28 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     retention: CLUB_RECORD,
   },
   {
+    // A celebration card belongs to its recipient once it is delivered (spec 1.251).
+    collection: 'congrats',
+    dataClass: 'content',
+    tier: 'T4',
+    onTenantExit: 'delete',
+    find: (c: SubjectCtx) => db().collection('congrats').where('recipientKey', '==', c.personKey),
+    // A card that still waits for its date is a surprise: the export must not name it. The delivery job deletes it
+    // on its date when the recipient no longer exists.
+    matches: (doc) => doc.get('delivered') === true,
+    tenantScope: 'tenantsArray',
+    onExport: 'full',
+    onErasure: 'delete',            // the files go with it (onCongratsDeleted)
+    // The subject as the author of a card that belongs to somebody else: only their name goes.
+    anonymizeArrayItems: {
+      find: (c: SubjectCtx) => db().collection('congrats').where('authorKey', '==', c.personKey),
+      arrayField: '',
+      keyProp: 'authorKey',
+      clearProps: ['authorKey', 'authorUid', 'authorName'],
+    },
+    retention: KEEP_WHILE_MEMBER,
+  },
+  {
     collection: 'mindmaps',
     dataClass: 'content',
     tier: 'T4',

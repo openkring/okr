@@ -285,6 +285,9 @@
     "whiteboard": {
       "label": "Pizarra"
     },
+    "congrats": {
+      "label": "Felicitaciones"
+    },
     "mindmap": {
       "label": "Mapa mental"
     },

@@ -337,11 +337,11 @@ describe('CMS menu 1.185', () => {
     expect([...mergedChildren('cms-menu')].sort()).toEqual([...CMS_MENU_ORDER].sort());
   });
 
-  it('comm-menu holds the communication rows in COMM_MENU_ORDER, owned by five blocks', () => {
+  it('comm-menu holds the communication rows in COMM_MENU_ORDER, owned by six blocks', () => {
     expect([...mergedChildren('comm-menu')]).toEqual([...COMM_MENU_ORDER]);
     const owners = FEATURE_BLOCKS.filter((b) => b.menu.some((s) => s.name === 'comm-menu')).map((b) => b.id);
-    expect([...owners].sort()).toEqual(['mailing', 'marketplace', 'news-center', 'newsletter', 'uhu']);
-    for (const id of ['mailing', 'newsletter', 'uhu', 'marketplace', 'news-center']) {
+    expect([...owners].sort()).toEqual(['congrats', 'mailing', 'marketplace', 'news-center', 'newsletter', 'uhu']);
+    for (const id of ['mailing', 'newsletter', 'uhu', 'marketplace', 'news-center', 'congrats']) {
       expect(FEATURE_BLOCKS.find((b) => b.id === id)?.bundle).toBe('communication');
     }
     expect(declarationsOf('mailing-all')).toHaveLength(0); // never top-level

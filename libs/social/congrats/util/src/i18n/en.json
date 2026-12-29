@@ -1,0 +1,115 @@
+{
+  "plural": "Greeting cards",
+  "plural_authored": "My cards for others",
+  "empty": "This is where you find the cards you receive.",
+  "empty_authored": "You have not prepared a card yet.",
+  "waiting": "will be delivered on {date}",
+  "delivered": "delivered on {date}",
+  "from": "from {name}",
+  "to": "for {name}",
+  "operation": {
+    "create": {
+      "label": "Prepare a card"
+    },
+    "edit": {
+      "label": "Edit card"
+    },
+    "save": {
+      "conf": "The card is saved.",
+      "error": "The card could not be saved. Please try again."
+    },
+    "delete": {
+      "conf": "The card is deleted.",
+      "error": "The card could not be deleted.",
+      "confirm": "Do you want to delete this card for good?"
+    },
+    "open": {
+      "error": "The card could not be opened. Please check your connection."
+    },
+    "share": {
+      "error": "The card could not be shared."
+    }
+  },
+  "actionsheet": {
+    "open": "Open card",
+    "edit": "Edit",
+    "access": "Who may see the card",
+    "share": "Share as a file",
+    "delete": "Delete"
+  },
+  "greeting": {
+    "title": "A card for you",
+    "note": "The card is yours. You can always find it under “Greeting cards”."
+  },
+  "card": {
+    "open": "Tap the envelope",
+    "from": "From",
+    "sound": "Music on or off",
+    "picture": "Picture of the card"
+  },
+  "form": {
+    "hint": "Until the chosen day only you can see the card. After that it belongs to the person you greet, and you can no longer change it.",
+    "recipient": {
+      "label": "Who is the card for",
+      "select": "Choose person",
+      "note": "Nobody chosen yet"
+    },
+    "date": {
+      "label": "Deliver on",
+      "placeholder": "DD.MM.YYYY",
+      "helper": "From this day on the card appears as soon as the person opens the app."
+    },
+    "title": {
+      "label": "Title",
+      "placeholder": "Happy birthday"
+    },
+    "text": {
+      "label": "Your text",
+      "placeholder": "Write something personal. Web addresses become links."
+    },
+    "design": {
+      "label": "Animation"
+    },
+    "sound": {
+      "label": "Music"
+    },
+    "file": {
+      "label": "Own picture or animation",
+      "none": "Nothing chosen",
+      "select": "Choose file",
+      "remove": "Remove file",
+      "invalid": "Please choose a picture or an HTML file up to 5 MB."
+    },
+    "linkUrl": {
+      "label": "Link",
+      "placeholder": "https://"
+    },
+    "linkLabel": {
+      "label": "Text on the link",
+      "placeholder": "This way to the surprise"
+    },
+    "preview": "Preview"
+  },
+  "access": {
+    "title": "Who may see the card",
+    "persons": "Chosen people",
+    "everyone": "Everyone in this app",
+    "everyone_helper": "Everyone with a login in this app finds the card under “Greeting cards”.",
+    "unknown": "Person from another app"
+  },
+  "design": {
+    "confetti": "Confetti",
+    "balloons": "Balloons",
+    "fireworks": "Fireworks",
+    "hearts": "Hearts",
+    "snow": "Snow",
+    "stars": "Stars",
+    "none": "No animation"
+  },
+  "sound": {
+    "birthday": "Birthday song",
+    "musicbox": "Music box",
+    "fanfare": "Fanfare",
+    "none": "No music"
+  }
+}

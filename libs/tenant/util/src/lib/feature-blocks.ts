@@ -154,7 +154,7 @@ function toolsMenuParent(children: MenuSpec[]): MenuSpec {
  * «Kommunikation» (owner ruling 2026-12-12): one main-menu accordion for the communication blocks instead
  * of rows spread over the root, «Mitglieder» and «Tools». A SHARED parent, same pattern as `cmsMenuParent`:
  * its children belong to five independently switchable blocks — `mailing` (Versandinformationen),
- * `newsletter`, `uhu`, `marketplace` and `news-center` (Nachrichten) — each redeclaring this node
+ * `newsletter`, `uhu`, `marketplace`, `news-center` (Nachrichten) and `congrats` (Glückwünsche) — each redeclaring this node
  * field-identically with only its own slice. It renders as soon as ANY owner is effective, and
  * `MenuStore.isVisible` hides it when none of its children is visible. `rootNavKeys` attaches only the
  * parent to `main_<tenantId>`; `nestedMenuKeys` keeps a picker save from re-appending the rows to the root.
@@ -177,6 +177,7 @@ export const COMM_MENU_ORDER: readonly string[] = [
   'uhu', 'uhu-requests', 'uhu-library', 'uhu-moderation',
   'marketplace', 'marketplace-mine',
   'news-center',
+  'congrats', 'congrats-authored',
 ];
 
 /**
@@ -4317,8 +4318,32 @@ const mailing: FeatureBlock = {
   ],
 };
 
+/**
+ * `libs/social/congrats/*` — Glückwünsche (spec 1.251): a celebration card for one person, private to its author until
+ * its date, then owned by the recipient. The archive is for every registered member, preparing a card needs
+ * `contentAdmin`. The greeting itself does not depend on this block: a card also greets where the menu rows are off.
+ */
+const congrats: FeatureBlock = {
+  id: 'congrats',
+  bundle: 'communication',
+  label: '@tenant/util.feature.congrats.label',
+  icon: 'gift',
+  defaultAvailability: 'ga',
+  dependsOn: [],
+  collections: ['congrats'],
+  menu: [
+    commMenuParent([
+      { key: 'congrats', name: 'congrats', url: '/congrats/my/c-congrats', action: 'navigate', roleNeeded: 'registered', icon: 'gift', label: '@item.congrats' },
+      { key: 'congrats-authored', name: 'congrats-authored', url: '/congrats/authored/c-congrats', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'edit', label: '@item.congrats-authored' },
+    ]),
+    { key: 'c-congrats', name: 'c-congrats', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
+      { key: 'congrats-add', name: 'congrats-add', url: 'add', action: 'call', roleNeeded: 'contentAdmin', icon: 'add-circle', label: '@item.congrats-add' },
+    ] },
+  ],
+};
+
 export const FEATURE_BLOCKS: FeatureBlock[] = [
-  calevent, course, calendarSync, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, swot, pestel, bmc, eisenhower, whiteboard, mindmap, vectordraw, presentation, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
+  calevent, course, calendarSync, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, congrats, vault, aoc, activity, task, instruments, swot, pestel, bmc, eisenhower, whiteboard, mindmap, vectordraw, presentation, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

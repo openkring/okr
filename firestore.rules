@@ -3395,6 +3395,48 @@ service cloud.firestore {
         return p != null && isOwnMailDraft(p.data, callerTenants());
       }
     }
+    // congrats (spec 1.251): a celebration card for one person. Private to its author until the server sets
+    // `delivered` (job congratsDelivery); no admin and no content admin reads it. From then on it belongs to the
+    // recipient: only they change who else may see it (sharedWith, sharedTenant) and only they delete it.
+    // sharedWith/sharedTenant are empty until delivery (create + author update), so the shared read needs no
+    // `delivered` check and stays provable for its list queries. Rules are not filters: the queries carry
+    // authorUid; recipientKey + delivered; sharedWith; sharedTenant. An impersonation session sees nothing.
+    function congratsServerFields() {
+      return ['filePath', 'fileName', 'fileType', 'delivered', 'shownAt'];
+    }
+    function isCongratsRecipient(d, pk) {
+      return pk != '' && d.recipientKey == pk && d.delivered == true;
+    }
+    function canReadCongrats(d, pk) {
+      return d.authorUid == request.auth.uid || isCongratsRecipient(d, pk)
+             || (pk != '' && d.sharedWith.hasAny([pk]))
+             || (d.sharedTenant != '' && d.sharedTenant in callerTenants());
+    }
+    match /congrats/{id} {
+      // resource == null: createModel reads the free id in its transaction before it writes.
+      allow read:   if signedIn() && notImpersonated()
+                       && (resource == null || canReadCongrats(resource.data, callerPersonKey()));
+      allow create: if (signedIn() && notImpersonated() && isContentAdminOrAdmin()
+                       && request.resource.data.authorUid == request.auth.uid
+                       && request.resource.data.authorKey == callerPersonKey()
+                       && request.resource.data.tenants.size() == 1
+                       && request.resource.data.tenants.hasAny(callerTenants())
+                       && request.resource.data.delivered == false
+                       && request.resource.data.filePath == '' && request.resource.data.shownAt == ''
+                       && request.resource.data.sharedWith == [] && request.resource.data.sharedTenant == '') && writesOpen();
+      allow update: if (signedIn() && notImpersonated()
+                       && ((resource.data.authorUid == request.auth.uid && resource.data.delivered == false
+                            && isContentAdminOrAdmin()
+                            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
+                                 congratsServerFields().concat(['authorUid', 'authorKey', 'tenants', 'sharedWith', 'sharedTenant'])))
+                           || (isCongratsRecipient(resource.data, callerPersonKey())
+                               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sharedWith', 'sharedTenant'])
+                               && request.resource.data.sharedWith is list && request.resource.data.sharedWith.size() <= 200
+                               && (request.resource.data.sharedTenant == '' || request.resource.data.sharedTenant in callerTenants())))) && writesOpen();
+      allow delete: if (signedIn() && notImpersonated()
+                       && ((resource.data.authorUid == request.auth.uid && resource.data.delivered == false)
+                           || isCongratsRecipient(resource.data, callerPersonKey()))) && writesOpen();
+    }
     // mailingWeb/{token} (spec 1.172): the server-rendered web version of a sent mail, written and served by
     // Cloud Functions (Admin SDK) only. The token is the capability; no client reads or writes it.
     match /mailingWeb/{token}      {

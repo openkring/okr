@@ -108,6 +108,7 @@
     "@okr/travel-journal-feature": "*",
     "@okr/content-learning-feature": "*",
     "@okr/content-notice-feature": "*",
+    "@okr/social-congrats-feature": "*",
     "@okr/social-marketplace-feature": "*",
     "@okr/social-news-center-feature": "*",
     "@okr/social-uhu-feature": "*",

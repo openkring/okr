@@ -14,6 +14,7 @@ import { GROUP_EDIT_MODAL } from '@okr/subject-group-ui';
 import { ORG_EDIT_MODAL } from '@okr/subject-org-ui';
 import { PERSON_EDIT_MODAL } from '@okr/subject-person-ui';
 import { provideVideoRinging } from '@okr/video-feature';
+import { provideCongrats } from '@okr/social-congrats-data-access';
 import { provideSchieberInvites } from '@okr/games-schieber-invites';
 import { provideKringDogInvites } from '@okr/games-kringdog-invites';
 import { provideFileSourcePicker } from '@okr/content-image-picker-feature';
@@ -178,6 +179,8 @@ export const appConfig: ApplicationConfig = {
     // The host is small; the screen, its ring and the Jitsi view load only when a call rings.
     provideVideoRinging(),
     provideSchieberInvites(),
+    // celebration cards (spec 1.251): greets the signed-in person; the dialog loads only when a card waits
+    provideCongrats(() => import('@okr/social-congrats-feature')),
     provideKringDogInvites(),
 
     // One file-source picker for every image/file selection (spec 1.238): Hochladen · Galerie · Kamera · Aus dem Album.
