@@ -315,14 +315,16 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
       'Anzeige von Namen und Profilbildern der Chat-Teilnehmenden',
     ],
     dataClasses: ['identity', 'communication', 'content'],
-    retentionText: 'Nachrichten bleiben auf dem Homeserver, bis sie gelöscht werden',
+    retentionText:
+      'Nachrichten bleiben auf dem Homeserver, bis sie gelöscht werden; in den Backups danach noch bis zu 7 Tage',
     securityMeasures: [
       'Verschlüsselte Übertragung',
       'Serverstandort Deutschland (Hetzner)',
       'Administrativer Zugriff nur über ein serverseitig gehaltenes Admin-Token',
     ],
-    // etke.cc veröffentlicht keinen Auftragsverarbeitungsvertrag. Bewusst leer — Prüfung 5
-    // meldet die Lücke. Hinweis: Chat-Inhalte sind von einer Löschung nicht erreichbar.
+    // Der Auftragsverarbeitungsvertrag von etke.cc ist auf Anfang 2027 angekündigt (Auskunft vom
+    // 28.12.2026). Bis er vorliegt bewusst leer — Prüfung 5 meldet die Lücke.
+    // Hinweis: Chat-Inhalte sind von einer Löschung nicht erreichbar.
     dpaUrl: '',
     privacyUrl: 'https://etke.cc/privacy/',
     contact: 'https://etke.cc/contacts/',
