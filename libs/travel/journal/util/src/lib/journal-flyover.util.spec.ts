@@ -26,6 +26,30 @@ describe('journal flyover timeline', () => {
     expect(t?.legs[0].path).toEqual([[0, 0], [5, 2], [10, 0]]);
   });
 
+  it('a walk around a flight leaves out photos from the other side', () => {
+    const [saoPaulo, buenosAires] = [[-46.63, -23.55], [-58.38, -34.6]] as const;
+    const stops = [
+      stop('sp1', ...saoPaulo, '2027-01-02T09:00'), stop('sp2', -46.65, -23.56, '2027-01-03T12:00', 'foot'),
+      stop('ba1', ...buenosAires, '2027-01-03T12:00', 'plane'), stop('ba2', -58.37, -34.61, '2027-01-04T12:00', 'foot'),
+    ];
+    const t = flyoverTimeline(stops, [
+      { lng: -58.4, lat: -34.6, at: '2027-01-03T11:00' }, // already in Buenos Aires, but dated before sp2
+      { lng: -46.7, lat: -23.5, at: '2027-01-03T14:00' }, // still in São Paulo, but dated after ba1
+      { lng: -58.36, lat: -34.63, at: '2027-01-04T09:00' },
+    ]);
+    expect(t?.legs[0].path).toEqual([[...saoPaulo], [-46.65, -23.56]]);
+    expect(t?.legs[1].transport).toBe('plane');
+    expect(t?.legs[2].path).toEqual([[...buenosAires], [-58.36, -34.63], [-58.37, -34.61]]);
+  });
+
+  it('a round trip by ship after a flight keeps its far photos', () => {
+    const t = flyoverTimeline(
+      [stop('ba', -58.38, -34.6, '2027-01-04T12:00'), stop('ush1', -68.3, -54.8, '2027-01-05T12:00', 'plane'), stop('ush2', -68.3, -54.8, '2027-01-15T12:00', 'ship')],
+      [{ lng: -60.6, lat: -63, at: '2027-01-10T09:00' }],
+    );
+    expect(t?.legs[1].path).toHaveLength(3);
+  });
+
   it('plane legs are great-circle arcs', () => {
     const t = flyoverTimeline([stop('zrh', 8.55, 47.46, '2027-01-05T10:00'), stop('gru', -46.47, -23.43, '2027-01-06T06:00', 'plane')], []);
     const path = t?.legs[0].path ?? [];

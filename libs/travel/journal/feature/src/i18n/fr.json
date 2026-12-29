@@ -317,6 +317,7 @@
     "view_cards": "Cartes",
     "map_expand": "Afficher toute la carte",
     "map_close": "Fermer la carte",
+    "map_collapse": "Réduire la carte",
     "visit_notice": "Les auteurs voient quand et d'où tu ouvres ce carnet de voyage. Les adresses IP sont supprimées après 90 jours.",
     "visit_notice_ok": "Compris"
   },

@@ -221,6 +221,7 @@ export const JOURNAL_I18N_KEYS = {
   guest_view_cards: PFX + 'guest.view_cards',
   guest_map_expand: PFX + 'guest.map_expand',
   guest_map_close: PFX + 'guest.map_close',
+  guest_map_collapse: PFX + 'guest.map_collapse',
   guest_visit_notice: PFX + 'guest.visit_notice',
   guest_visit_notice_ok: PFX + 'guest.visit_notice_ok',
   notice_menu: PFX + 'notice.menu',

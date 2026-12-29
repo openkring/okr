@@ -16,7 +16,7 @@ import { confirm } from '@okr/shared-util-angular';
 import { fill, registerBundledIcons, sunTimesLine } from '@okr/shared-util-core';
 import { GuestChangesView, GuestCommentView, GuestFeedbackView, GuestFootprintView, GuestJournalView, GuestPageView, GuestSectionView, guestErrorOf, JournalGuestService } from '@okr/travel-journal-data-access';
 import {
-  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, FlyTimeline, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestDeviceOf, GuestLinkContext, guestLinkRefused, guestPageError, guestSectionItems, guestSectionLinks, JOURNAL_I18N_KEYS, sameGuestLinks,
+  baseLayerOptions, BaseLayerOption, Bbox, boundsOf, CLOSING_MS, filledHero, guestBaseLayerId, guestBaseLayers, guestTrackData, GuestTrackInput, trackPointsOf, trackTileSources, FlyPoint, FlyTimeline, flyoverBounds, flyoverLayers, flyoverTimeline, footprintOverlayText, guestAvatarUrl, guestDeviceOf, GuestLinkContext, guestLinkRefused, guestPageError, guestSectionItems, guestSectionLinks, JOURNAL_I18N_KEYS, sameGuestLinks,
   GUEST_LIST_VIEW_KEY, GuestLayout, guestLayoutKey, guestLayoutOf, guestListViewOf, GuestListView, guestPageModel, guestStats, nextGuestLayout, imageTitle, JournalI18n, map3dPath, parentKeyOf, pickBaseLayer, transportIconOf, transportLabelsOf, travelDay, travelStartDate, weatherLine, weatherOf,
   GuestAlbumPhoto, guestAlbumPhotos, GuestBadge, guestBadgeOf, GuestFocus, guestUrlsExpired, GuestVisitCycle, sameFlight, sameGuestPhotos,
   Iceberg, USNIC_ICEBERGS_ATTRIBUTION,
@@ -333,6 +333,10 @@ interface OpenImage { sectionKey: string; image: ImageConfig; index: number }
             @if (shownLayout() !== 'full') {
               <button type="button" class="expand" [attr.aria-label]="i18n.guest_map_expand()" [title]="i18n.guest_map_expand()" (click)="openFull()">
                 <ion-icon src="{{ 'chevron-expand' | svgIcon }}" aria-hidden="true" />
+              </button>
+            } @else {
+              <button type="button" class="expand" [attr.aria-label]="i18n.guest_map_collapse()" [title]="i18n.guest_map_collapse()" (click)="collapse()">
+                <ion-icon src="{{ 'chevron-collapse' | svgIcon }}" aria-hidden="true" />
               </button>
             }
           </div>
@@ -787,6 +791,9 @@ export class JournalGuestPage {
   protected readonly flown = signal(false);
   protected readonly replayRun = signal(0);
   private resizeTimer?: ReturnType<typeof setTimeout>;
+  private shrinkTimer?: ReturnType<typeof setTimeout>;
+  /** The guest picked a layout on this visit: the end of the flight does not change it. */
+  private layoutChosen = false;
   protected readonly listView = signal<GuestListView>(guestListViewOf(guestStorage()?.getItem(GUEST_LIST_VIEW_KEY)));
   protected readonly focus = computed<[number, number] | undefined>(() => {
     const current = this.model()?.current;
@@ -833,6 +840,7 @@ export class JournalGuestPage {
     this.watchReader();
     this.watchFlight();
     this.watchGoogle();
+    this.destroyRef.onDestroy(() => clearTimeout(this.shrinkTimer));
   }
 
   /** The first visit once the journal is on a visible screen, then every opened footprint. */
@@ -987,11 +995,20 @@ export class JournalGuestPage {
   /** Something opened during the flight ends it; back on the overview the new flyover shows the whole trip instead of flying again. */
   private endFlight(): void {
     this.flyover()?.interrupt();
-    this.flown.set(true);
+    this.flightEnded();
   }
 
   protected flightEnded(): void {
     this.flown.set(true);
+    if (this.layoutChosen || this.shrinkTimer !== undefined) return;
+    // the flight ends with a zoom out to the whole trip: the map shrinks after it
+    this.shrinkTimer = setTimeout(() => this.shrinkMap(), reducedMotion() ? 0 : CLOSING_MS);
+  }
+
+  /** On a phone the full map hides that there is more below: after the first flight it becomes the top row. Not stored. */
+  private shrinkMap(): void {
+    if (this.layoutChosen || this.layout() !== 'full' || matchMedia(COLUMNS_QUERY).matches) return;
+    this.changeLayout(() => this.layout.set('top'));
   }
 
   /** The guest's stored layout, once per page (a reload after a comment keeps the layout the guest has now). */
@@ -1006,7 +1023,11 @@ export class JournalGuestPage {
   /** The layout button: straight to the next layout, stored for this guest. */
   protected nextLayout(): void {
     const columns = typeof matchMedia !== 'function' || matchMedia(COLUMNS_QUERY).matches;
-    const layout = nextGuestLayout(this.layout(), columns);
+    this.chooseLayout(nextGuestLayout(this.layout(), columns));
+  }
+
+  private chooseLayout(layout: GuestLayout): void {
+    this.layoutChosen = true;
     this.changeLayout(() => this.layout.set(layout));
     const personKey = this.view()?.me.personKey;
     try {
@@ -1025,6 +1046,12 @@ export class JournalGuestPage {
   /** ✕ on the expanded map: back to the guest's layout. */
   protected closeFull(): void {
     this.changeLayout(() => this.expanded.set(false));
+  }
+
+  /** The collapse button on the full map: back to the layout it was expanded from, else to the top row. */
+  protected collapse(): void {
+    if (this.expanded()) this.closeFull();
+    else this.chooseLayout('top');
   }
 
   protected replay(): void {

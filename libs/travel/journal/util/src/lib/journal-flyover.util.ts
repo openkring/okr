@@ -1,4 +1,5 @@
 import type { TransportMode } from '@okr/shared-models';
+import { routeLengthKm } from './journal-map.util';
 import { sectionImageKeys } from './journal-section.util';
 import { isVideoImage } from './journal-video.util';
 import type { FootprintView, ImageView } from './journal-view.util';
@@ -81,9 +82,23 @@ export function flyoverInputOf(footprints: FootprintView[], images: Map<string, 
   return { stops, points };
 }
 
+const kmBetween = (a: FlyPoint | FlyStop, b: FlyPoint | FlyStop): number => routeLengthKm([[a.lat, a.lng], [b.lat, b.lng]]);
+
+/**
+ * The other sides of the flights around the leg to `stops[i]`: where the last flight before it started and the next one
+ * after it lands. A footprint without a time counts as noon, so a photo from there can fall into a leg on foot, which
+ * would then walk over the ocean and back.
+ */
+function beyondFlights(stops: FlyStop[], i: number): FlyStop[] {
+  const before = stops.slice(0, i).map((s) => s.transport).lastIndexOf('plane');
+  const after = stops.findIndex((s, j) => j > i && s.transport === 'plane');
+  return [...(before > 0 ? [stops[before - 1]] : []), ...(after > 0 ? [stops[after]] : [])];
+}
+
 /**
  * The legs between consecutive stops (stops in travel order). A plane leg is a great-circle arc; any other leg
- * follows the photo positions taken after the previous stop and up to this one. Each leg gets
+ * follows the photo positions taken after the previous stop and up to this one, without those nearer to the
+ * other side of a flight (`beyondFlights`). Each leg gets
  * `clamp(100 s / legs, 0.8 s, 4 s)`; the two-minute limit wins over the floor on very long trips.
  * `planAhead` (1.234): the planned stops not yet reached, flown after the last real stop (or alone, from plan stop 1,
  * before any footprint exists) — straight legs (arcs by plane) of the minimum leg time, inside the same limit.
@@ -110,7 +125,9 @@ export function flyoverTimeline(stops: FlyStop[], points: FlyPoint[], planAhead:
     if (to.transport === 'plane') {
       path = greatCircle(ends[0], ends[1], ARC_STEPS);
     } else {
-      const between = from.at && to.at ? dated.filter((p) => p.at > from.at && p.at <= `${to.at}￿`) : [];
+      const beyond = beyondFlights(stops, i);
+      const onLeg = (p: FlyPoint) => beyond.every((far) => Math.min(kmBetween(p, from), kmBetween(p, to)) <= kmBetween(p, far));
+      const between = from.at && to.at ? dated.filter((p) => p.at > from.at && p.at <= `${to.at}￿` && onLeg(p)) : [];
       path = [ends[0], ...between.map((p) => [p.lng, p.lat] as [number, number]), ends[1]];
     }
     legs.push({ to, transport: to.transport, path, durationMs: perLeg });

@@ -317,6 +317,7 @@
     "view_cards": "Schede",
     "map_expand": "Mostra tutta la mappa",
     "map_close": "Chiudi la mappa",
+    "map_collapse": "Riduci la mappa",
     "visit_notice": "Gli autori vedono quando e da dove apri questo diario di viaggio. Gli indirizzi IP vengono eliminati dopo 90 giorni.",
     "visit_notice_ok": "Ho capito"
   },
