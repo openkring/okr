@@ -144,7 +144,7 @@ const DOUBLE_TAP_MS = 350; // dblclick is unreliable on touch
                [style.left.px]="place.x" [style.top.px]="place.y"
                [style.translate]="draggedKeys().has(place.key) ? dragTranslate() : null"
                [style.--branch]="lineColor(place.branch)"
-               [style.background]="place.node.color || null"
+               [style.background-color]="place.node.color || null"
                [style.color]="place.node.color ? textColor(place.node.color) : null">
             @if (isEditing) {
               <!-- the hidden text gives the box the size of what is typed -->

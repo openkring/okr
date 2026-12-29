@@ -11,7 +11,10 @@ import { getMindmapIndex } from '@okr/instruments-mindmap-util';
 
 import { PFX } from './scope';
 
-/** The single Firestore gateway for the `mindmaps` collection (spec 1.250). */
+/**
+ * The single Firestore gateway for the `mindmaps` collection (spec 1.250). The activity log gets the key only, never the
+ * name: every member of the tenant can read the log, also of maps they may not see.
+ */
 @Injectable({ providedIn: 'root' })
 export class MindmapService {
   private readonly firestoreService = inject(FirestoreService);
@@ -29,7 +32,7 @@ export class MindmapService {
   public async create(mindmap: MindmapModel, currentUser?: UserModel): Promise<string | undefined> {
     mindmap.index = getMindmapIndex(mindmap);
     const key = await this.firestoreService.createModel<MindmapModel>(MindmapCollection, mindmap, this.i18n.create_conf(), this.i18n.create_error(), currentUser);
-    if (key) void this.activityService.log('mindmap', 'create', currentUser, `${key}: ${mindmap.name}`);
+    if (key) void this.activityService.log('mindmap', 'create', currentUser, key);
     return key;
   }
 
@@ -45,7 +48,7 @@ export class MindmapService {
     const details: Partial<MindmapModel> = { ...mindmap, index: getMindmapIndex(mindmap) };
     delete details.nodes;
     const key = await this.firestoreService.updateModel<MindmapModel>(MindmapCollection, details as MindmapModel, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
-    if (key) void this.activityService.log('mindmap', 'update', currentUser, `${key}: ${mindmap.name}`);
+    if (key) void this.activityService.log('mindmap', 'update', currentUser, key);
     return key;
   }
 
@@ -62,8 +65,7 @@ export class MindmapService {
   }
 
   public async delete(mindmap: MindmapModel, currentUser?: UserModel): Promise<void> {
-    const payload = `${mindmap.okey}: ${mindmap.name}`;
     const key = await this.firestoreService.deleteModel<MindmapModel>(MindmapCollection, mindmap, this.i18n.delete_conf(), this.i18n.delete_error(), currentUser);
-    if (key) void this.activityService.log('mindmap', 'delete', currentUser, payload);
+    if (key) void this.activityService.log('mindmap', 'delete', currentUser, key);
   }
 }

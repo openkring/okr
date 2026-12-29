@@ -1,6 +1,8 @@
 import { MindmapNode } from '@okr/shared-models';
 import { rankBetween, rankForIndex } from '@okr/shared-util-core';
 
+import { isHexColor } from './mindmap.color';
+
 /*
  * The tree operations of a mindmap. The tree is a flat list (`parentKey` + `rank`). Every function returns a new list
  * and leaves its input alone, so each result can be kept as an undo step.
@@ -79,7 +81,7 @@ export function normalizeNodes(nodes: readonly Partial<MindmapNode>[] | undefine
     return key;
   };
   const list: MindmapNode[] = (nodes ?? []).map((node, i) => ({
-    ...createNode('', '', ''), ...node, key: uniqueKey(node.key || `node-${i}`),
+    ...createNode('', '', ''), ...node, key: uniqueKey(node.key || `node-${i}`), color: isHexColor(node.color) ? node.color : '',
   }));
 
   let root = list.find(node => node.parentKey === '')

@@ -8,6 +8,11 @@ export function branchColor(index: number): string {
   return index < 0 ? '#808080' : BRANCH_COLORS[index % BRANCH_COLORS.length];
 }
 
+/** Only a hex colour may reach a style: `url(…)` would make every viewer load something from elsewhere. */
+export function isHexColor(color: unknown): color is string {
+  return typeof color === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color);
+}
+
 /** The fill a new colour starts with (a soft yellow, like a note on the whiteboard). */
 export const DEFAULT_NODE_COLOR = '#ffe08a';
 

@@ -106,6 +106,13 @@ describe('deleting and folding', () => {
     expect(nodeByKey(toggleCollapsed(tree(), 'b'), 'b')?.collapsed).toBe(false);
   });
 
+  it('drops a stored colour that is not a hex colour', () => {
+    const colorAfter = (color: string): string | undefined => normalizeNodes([{ ...createNode('', 'X', 'r'), color }])[0].color;
+    expect(colorAfter('#FFe08a')).toBe('#FFe08a');
+    expect(colorAfter('url(https://example.com/x.png)')).toBe('');
+    expect(colorAfter('#fff url(//example.com/x)')).toBe('');
+  });
+
   it('never folds the central topic, not even a stored one', () => {
     const rootKey = tree().find(node => node.parentKey === '')?.key ?? '';
     expect(nodeByKey(toggleCollapsed(tree(), rootKey), rootKey)?.collapsed).toBe(false);
