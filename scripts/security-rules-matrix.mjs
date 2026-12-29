@@ -40,7 +40,7 @@ function token(uid, extra = {}) {
   })}.`;
 }
 // uid 'imp:<uid>' = that user inside an impersonation session
-const auth = (uid) => ({
+const auth = (uid) => (uid === 'anon' ? {} : {
   Authorization: `Bearer ${uid === 'owner' ? 'owner' : uid.startsWith('imp:') ? token(uid.slice(4), { impersonatedBy: 'uSupport' }) : token(uid)}`,
 });
 
@@ -54,6 +54,16 @@ const set = (uid, path, data) => req(uid, 'PATCH', path, { fields: fields(data) 
 const create = (uid, path, data) => req(uid, 'PATCH', path, { fields: fields(data) }, '?currentDocument.exists=false');
 const get = (uid, path) => req(uid, 'GET', path);
 const del = (uid, path) => req(uid, 'DELETE', path);
+// a list query, filtered by tenant plus further [field, op, value] clauses; rules check the filters, not each stored doc
+async function list(uid, collectionId, tenant, ...clauses) {
+  const filters = [['tenants', 'ARRAY_CONTAINS', tenant], ...clauses]
+    .map(([f, op, v]) => ({ fieldFilter: { field: { fieldPath: f }, op, value: enc(v) } }));
+  const r = await fetch(`${BASE}:runQuery`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...auth(uid) },
+    body: JSON.stringify({ structuredQuery: { from: [{ collectionId }], where: { compositeFilter: { op: 'AND', filters } } } }),
+  });
+  return { status: r.status, text: await r.text() };
+}
 // write with fields set to the server's request time (the only way to satisfy `== request.time`)
 async function commitTs(uid, path, data, tsFields, mustNotExist) {
   const write = {
@@ -87,6 +97,10 @@ const vault = (t) => ({
   hasRecoveryShare: true, createdBy: 'p', createdAt: '20261201', updatedAt: '20261201', tenants: [t], isArchived: false,
 });
 const vaultItem = (t) => ({ ciphertext: 'Y3Q=', iv: 'aXY=', keyEpoch: 1, createdAt: '20261201', updatedAt: '20261201', updatedBy: 'p', tenants: [t], isArchived: false });
+const activity = (t, o = {}) => ({
+  tenants: [t], isArchived: false, timestamp: '20261229120000', scope: 'person', action: 'create', roleNeeded: 'registered',
+  payload: 'p: A B', author: { key: 'p' }, ...o,
+});
 const SEED = {
   'users/uOp': user({ admin: true }, ['bka']),
   'users/uAdmin': user({ admin: true }, ['scs']),
@@ -98,6 +112,9 @@ const SEED = {
   'known-networks/uMember': { asns: [] },
   'security-counters/c1': { n: 1 },
   'sessions/s1': session({}),
+  'activities/scs': activity('scs'),
+  'activities/bka': activity('bka'),
+  'users/uPriv': user({ registered: true, privileged: true }, ['scs']),
   'app-config/scs': { tenantId: 'scs', appName: 'SCS' },
   // what the lock cases write to: the member's in scs, the operator's in bka
   ...Object.fromEntries([['scs', 'uMember'], ['bka', 'uOp']].flatMap(([t, uid]) => [
@@ -170,6 +187,17 @@ const C = [
   ['S5c', 'client can update an ended session without endedBy (control)', 'allow', async () => { await set('owner', 'sessions/s1', session({ isActive: false })); return req('uMember', 'PATCH', 'sessions/s1', { fields: fields({ isActive: true }) }, '?updateMask.fieldPaths=isActive'); }],
   ['S2', 'client cannot set country on an existing session', 'deny', () => set('uMember', 'sessions/s1', { ...S('sessions/s1'), country: 'CH' })],
   ['S2b', 'client cannot set asn on an existing session', 'deny', () => set('uMember', 'sessions/s1', { ...S('sessions/s1'), asn: 3303 })],
+  // activities (the audit log): read by same-tenant admins only, whatever `roleNeeded` says; members still write
+  ['AC1c', 'admin reads an activity of the own tenant (control)', 'allow', () => get('uAdmin', 'activities/scs')],
+  ['AC1', 'member cannot read an activity', 'deny', () => get('uMember', 'activities/scs')],
+  ['AC1p', 'privileged user cannot read an activity', 'deny', () => get('uPriv', 'activities/scs')],
+  ['AC2', 'admin cannot read an activity of another tenant', 'deny', () => get('uAdmin', 'activities/bka')],
+  ['AC3', 'the query of the activity list, as admin', 'allow', () => list('uAdmin', 'activities', 'scs', ['isArchived', 'EQUAL', false], ['timestamp', 'GREATER_THAN_OR_EQUAL', '20261201000000'])],
+  ['AC3m', 'the same query as member', 'deny', () => list('uMember', 'activities', 'scs', ['isArchived', 'EQUAL', false], ['timestamp', 'GREATER_THAN_OR_EQUAL', '20261201000000'])],
+  ['AC3t', 'the same query as admin for another tenant', 'deny', () => list('uAdmin', 'activities', 'bka', ['isArchived', 'EQUAL', false])],
+  ['AC4', 'the last-run query of the AOC hub, as admin', 'allow', () => list('uAdmin', 'activities', 'scs', ['scope', 'EQUAL', 'aoc'])],
+  ['AC5', 'member still logs an activity', 'allow', () => create('uMember', 'activities/n1', activity('scs'))],
+  ['AC6', 'a sign-in without a user is still logged', 'allow', () => create('anon', 'activities/n1', activity('scs', { scope: 'auth', author: { key: '' } }))],
 ];
 
 // ---- the project write lock (spec 1.228 §4.9): the same writes and reads under every state of security/lock ----

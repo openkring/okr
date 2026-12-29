@@ -7,7 +7,7 @@ import { map } from 'rxjs/operators';
 
 import { AppStore } from '@okr/shared-feature';
 import { ActivitiesConfig, ActivityCollection, ActivityModel } from '@okr/shared-models';
-import { addDuration, DateFormat, getSystemQuery, getTodayStr } from '@okr/shared-util-core';
+import { addDuration, DateFormat, getSystemQuery, getTodayStr, hasRole } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 
 import { ActivityService } from '@okr/activity-data-access';
@@ -41,7 +41,8 @@ export const ActivitiesSectionStore = signalStore(
         maxItems: store.maxItems(),
       })),
       stream: ({ params }) => {
-        if (!params.currentUser) return of([] as ActivityModel[]);
+        // the log is admin-only in firestore.rules: do not send a query that is denied
+        if (!hasRole('admin', params.currentUser)) return of([] as ActivityModel[]);
         // a section shows the recent entries only: never stream the tenant's whole log
         const query = getSystemQuery(params.tenantId);
         const from = addDuration(getTodayStr(DateFormat.StoreDate), { days: -ACTIVITY_STATS_DAYS }) + '000000';
