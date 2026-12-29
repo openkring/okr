@@ -1,0 +1,14 @@
+{
+  "create": {
+    "conf": "La carte mentale a été ajoutée.",
+    "error": "La carte mentale n'a pas pu être ajoutée."
+  },
+  "update": {
+    "conf": "La carte mentale a été modifiée.",
+    "error": "La carte mentale n'a pas pu être modifiée."
+  },
+  "delete": {
+    "conf": "La carte mentale a été supprimée.",
+    "error": "La carte mentale n'a pas pu être supprimée."
+  }
+}

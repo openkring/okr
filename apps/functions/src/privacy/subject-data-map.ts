@@ -1735,6 +1735,18 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
     retention: CLUB_RECORD,
   },
   {
+    collection: 'mindmaps',
+    dataClass: 'content',
+    tier: 'T4',
+    onTenantExit: 'anonymize',
+    find: (c: SubjectCtx) => db().collection('mindmaps').where('author.key', '==', c.personKey),
+    tenantScope: 'tenantsArray',
+    onExport: 'full',             // authored content falls squarely under the right of access
+    onErasure: 'anonymize',
+    anonymizeFields: ['author.key', 'author.name1', 'author.name2'],
+    retention: CLUB_RECORD,
+  },
+  {
     // drawings (spec 1.239): a club drawing — name, size, roles and the current version's key. The only person link
     // is `updatedBy`, the personKey of the last editor (written by DrawingFileService.saveVersion). Attribution only:
     // the drawing belongs to the club, and its versions are ordinary `docs` (authorKey, own row above), so erasure

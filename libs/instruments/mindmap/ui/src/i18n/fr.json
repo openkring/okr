@@ -1,0 +1,55 @@
+{
+  "canvas": {
+    "label": "Carte mentale",
+    "addChild": "Ajouter un sous-sujet",
+    "addSibling": "Ajouter un sujet au même niveau",
+    "options": "Couleur, lien et note",
+    "delete": "Supprimer le sujet",
+    "undo": "Annuler",
+    "redo": "Rétablir",
+    "zoomIn": "Agrandir",
+    "zoomOut": "Réduire",
+    "fit": "Afficher toute la carte",
+    "fold": "Replier",
+    "unfold": "Déplier",
+    "openLink": "Ouvrir le lien",
+    "openNote": "Ouvrir la note",
+    "unnamed": "Sans nom"
+  },
+  "name": {
+    "label": "Nom",
+    "placeholder": "Nom de la carte mentale"
+  },
+  "description": {
+    "label": "Description",
+    "placeholder": "Saisis une description"
+  },
+  "share": {
+    "label": "Partager avec d'autres",
+    "helper": "Sans partage, seuls la personne qui l'a créée et les responsables du contenu peuvent la voir. Le partage permet seulement de la voir, pas de la modifier."
+  },
+  "visibility": {
+    "label": "Qui peut voir la carte mentale ?"
+  },
+  "node": {
+    "name": {
+      "label": "Nom",
+      "placeholder": "De quoi s'agit-il ?"
+    },
+    "colored": {
+      "label": "Mettre en évidence avec une couleur"
+    },
+    "color": {
+      "label": "Couleur"
+    },
+    "url": {
+      "label": "Lien",
+      "placeholder": "https://",
+      "open": "Ouvrir le lien"
+    },
+    "note": {
+      "label": "Note",
+      "placeholder": "Qu'y a-t-il à en dire ?"
+    }
+  }
+}

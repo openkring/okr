@@ -285,6 +285,9 @@
     "whiteboard": {
       "label": "Pizarra"
     },
+    "mindmap": {
+      "label": "Mapa mental"
+    },
     "vectordraw": {
       "label": "Dibujo vectorial"
     },

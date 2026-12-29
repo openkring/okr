@@ -1,0 +1,14 @@
+{
+  "create": {
+    "conf": "Die Mindmap wurde hinzugefügt.",
+    "error": "Die Mindmap konnte nicht hinzugefügt werden."
+  },
+  "update": {
+    "conf": "Die Mindmap wurde geändert.",
+    "error": "Die Mindmap konnte nicht geändert werden."
+  },
+  "delete": {
+    "conf": "Die Mindmap wurde gelöscht.",
+    "error": "Die Mindmap konnte nicht gelöscht werden."
+  }
+}

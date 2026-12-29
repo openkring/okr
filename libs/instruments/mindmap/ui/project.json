@@ -1,0 +1,24 @@
+{
+  "name": "instruments-mindmap-ui",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/instruments/mindmap/ui/src",
+  "prefix": "okr",
+  "projectType": "library",
+  "tags": ["type:ui", "scope:instruments", "platform:mobile", "platform:web"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/instruments/mindmap/ui",
+        "main": "libs/instruments/mindmap/ui/src/index.ts",
+        "tsConfig": "libs/instruments/mindmap/ui/tsconfig.lib.json",
+        "assets": ["libs/instruments/mindmap/ui/*.md"],
+        "updateBuildableProjectDepsInPackageJson": false
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint"
+    }
+  }
+}

@@ -3970,6 +3970,14 @@ service cloud.firestore {
       allow delete: if (isContentManager() && canWriteTenant(resource.data)) && writesOpen();
     }
 
+    // mind maps (spec 1.250): the whiteboard rule — seen by the author, content managers and holders of `visibility`
+    match /mindmaps/{id} {
+      allow read: if resource == null ? userExists() : (userExists() && boardSeen(resource.data, userData()));
+      allow create: if boardWrite(request.resource.data, null) && writesOpen();
+      allow update: if boardWrite(request.resource.data, resource.data) && writesOpen();
+      allow delete: if (isContentManager() && canWriteTenant(resource.data)) && writesOpen();
+    }
+
     // external-docs: a linked provider file. Read by the person who linked it (ownerPersonKey ==
     // the caller's personKey, bound once, '' never matches) or a tenant admin.
     match /external-docs/{id} {

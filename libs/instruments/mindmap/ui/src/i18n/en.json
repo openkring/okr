@@ -1,0 +1,55 @@
+{
+  "canvas": {
+    "label": "Mind map",
+    "addChild": "Add subtopic",
+    "addSibling": "Add topic on the same level",
+    "options": "Colour, link and note",
+    "delete": "Delete topic",
+    "undo": "Undo",
+    "redo": "Redo",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Show the whole mind map",
+    "fold": "Fold",
+    "unfold": "Unfold",
+    "openLink": "Open link",
+    "openNote": "Open note",
+    "unnamed": "Unnamed"
+  },
+  "name": {
+    "label": "Name",
+    "placeholder": "Name of the mind map"
+  },
+  "description": {
+    "label": "Description",
+    "placeholder": "Enter a description"
+  },
+  "share": {
+    "label": "Share with others",
+    "helper": "Without sharing, only the person who created it and the content managers can see it. Sharing only allows viewing, not editing."
+  },
+  "visibility": {
+    "label": "Who may view the mind map?"
+  },
+  "node": {
+    "name": {
+      "label": "Name",
+      "placeholder": "What is it about?"
+    },
+    "colored": {
+      "label": "Highlight with a colour"
+    },
+    "color": {
+      "label": "Colour"
+    },
+    "url": {
+      "label": "Link",
+      "placeholder": "https://",
+      "open": "Open link"
+    },
+    "note": {
+      "label": "Note",
+      "placeholder": "What is there to say about it?"
+    }
+  }
+}

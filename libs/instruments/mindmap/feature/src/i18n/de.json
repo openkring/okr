@@ -1,0 +1,37 @@
+{
+  "mindmap": "Mindmap",
+  "plural": "Mindmaps",
+  "empty": "Noch keine Mindmaps.",
+  "notFound": "Diese Mindmap gibt es nicht, oder du darfst sie nicht ansehen.",
+  "operation": {
+    "create": {
+      "label": "Mindmap erstellen"
+    },
+    "edit": {
+      "label": "Mindmap bearbeiten"
+    },
+    "view": {
+      "label": "Mindmap ansehen"
+    },
+    "delete": {
+      "confirm": "Möchtest du die Mindmap wirklich löschen?"
+    },
+    "save": {
+      "error": "Deine letzten Änderungen sind noch nicht gespeichert. Lass die Mindmap offen, es wird gleich noch einmal versucht."
+    }
+  },
+  "node": {
+    "edit": "Thema bearbeiten",
+    "view": "Thema ansehen",
+    "deleteConfirm": "Möchtest du dieses Thema wirklich löschen? Damit verschwinden auch alle Themen darunter ({count})."
+  },
+  "actionsheet": {
+    "open": "Öffnen",
+    "edit": "Bearbeiten",
+    "delete": "Löschen"
+  },
+  "limit": {
+    "tooMany": "Eine Mindmap kann höchstens {max} Themen haben.",
+    "tooBig": "Die Mindmap ist zu gross. Kürze ein paar Notizen oder lege eine zweite Mindmap an."
+  }
+}

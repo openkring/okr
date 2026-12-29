@@ -1,0 +1,55 @@
+{
+  "canvas": {
+    "label": "Mappa mentale",
+    "addChild": "Aggiungi sottoargomento",
+    "addSibling": "Aggiungi argomento allo stesso livello",
+    "options": "Colore, link e nota",
+    "delete": "Elimina argomento",
+    "undo": "Annulla",
+    "redo": "Ripeti",
+    "zoomIn": "Ingrandisci",
+    "zoomOut": "Riduci",
+    "fit": "Mostra tutta la mappa",
+    "fold": "Comprimi",
+    "unfold": "Espandi",
+    "openLink": "Apri link",
+    "openNote": "Apri nota",
+    "unnamed": "Senza nome"
+  },
+  "name": {
+    "label": "Nome",
+    "placeholder": "Nome della mappa mentale"
+  },
+  "description": {
+    "label": "Descrizione",
+    "placeholder": "Inserisci una descrizione"
+  },
+  "share": {
+    "label": "Condividi con altri",
+    "helper": "Senza condivisione, solo la persona che l'ha creata e i responsabili dei contenuti possono vederla. La condivisione permette solo di vederla, non di modificarla."
+  },
+  "visibility": {
+    "label": "Chi può vedere la mappa mentale?"
+  },
+  "node": {
+    "name": {
+      "label": "Nome",
+      "placeholder": "Di cosa si tratta?"
+    },
+    "colored": {
+      "label": "Evidenzia con un colore"
+    },
+    "color": {
+      "label": "Colore"
+    },
+    "url": {
+      "label": "Link",
+      "placeholder": "https://",
+      "open": "Apri link"
+    },
+    "note": {
+      "label": "Nota",
+      "placeholder": "Che cosa c'è da dire?"
+    }
+  }
+}

@@ -285,6 +285,9 @@
     "whiteboard": {
       "label": "Whiteboard"
     },
+    "mindmap": {
+      "label": "Mind map"
+    },
     "vectordraw": {
       "label": "Vector drawing"
     },

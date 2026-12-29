@@ -1,5 +1,5 @@
 // scripts/drawing-rules-matrix.mjs — rules matrix for `drawings`, the whiteboard rights (spec 1.239 §11.2,
-// §4.3, §17.1) and `instruments` (spec 2.24), which share the board functions.
+// §4.3, §17.1), `instruments` (spec 2.24) and `mindmaps` (spec 1.250), which share the board functions.
 //
 //   pnpm rules:drawing     # starts a throwaway Firestore emulator with firestore.rules and runs this
 //
@@ -77,6 +77,7 @@ const instrument = (o) => ({
   author: { key: 'pAuthor', name1: 'A', name2: 'B', modelType: 'person', type: '', subType: '', label: '' },
   visibility: '', topics: [], ...o,
 });
+const mindmap = (o) => { const d = { ...instrument({ name: 'Mindmap' }), nodes: [], ...o }; delete d.type; delete d.topics; return d; };
 const drawingsFolder = () => ({
   name: 'drawings', title: 'Zeichnungen', tenants: T, isArchived: false, index: '', ownerKey: '', membersMayUpload: true,
 });
@@ -105,6 +106,8 @@ const SEED = {
   'whiteboards/wRole': board({ roleNeeded: 'registered' }),
   'whiteboards/wRoleEdit': board({ roleNeeded: 'registered', editRoleNeeded: 'registered' }),
   'whiteboards/wAdminEdit': board({ editRoleNeeded: 'admin' }),
+  'mindmaps/mOwn': mindmap({}),
+  'mindmaps/mVis': mindmap({ visibility: 'registered' }),
   'instruments/iOwn': instrument({}),
   'instruments/iVis': instrument({ visibility: 'registered' }),
   // the shared drawings folder (open folder, ruling R11) with the live version dRegEdit points at
@@ -123,6 +126,7 @@ const S = (p) => SEED[p];
 const D = 'drawings/';
 const W = 'whiteboards/';
 const I = 'instruments/';
+const M = 'mindmaps/';
 
 // ---- cases: [row, label, expected 'allow'|'deny', fn] --------------------------------------
 const C = [
@@ -208,6 +212,18 @@ const C = [
   ['W27', 'user of both tenants creates board for both (control)', 'allow', () => create('uMulti', W + 'n1', board({ tenants: ['scs', 'kring'] }))],
   ['W18', 'member deletes own board', 'deny', () => del('uAuthor', W + 'wLegacy')],
   ['W18c', 'privileged deletes board (control)', 'allow', () => del('uPriv', W + 'wLegacy')],
+  // mindmaps (1.250) — the same rule block on a third collection
+  ['M1', 'author reads own mindmap', 'allow', () => get('uAuthor', M + 'mOwn')],
+  ['M2', 'member reads an unshared mindmap', 'deny', () => get('uMember', M + 'mOwn')],
+  ['M3', 'member reads a shared mindmap', 'allow', () => get('uMember', M + 'mVis')],
+  ['M4', 'foreign tenant reads a shared mindmap', 'deny', () => get('uForeign', M + 'mVis')],
+  ['M5', 'signed out reads a shared mindmap', 'deny', () => get(null, M + 'mVis')],
+  ['M6', 'member creates a mindmap as self', 'allow', () => create('uMember', M + 'n1', mindmap({ author: { ...S(M + 'mOwn').author, key: 'pMember' } }))],
+  ['M7', 'member creates a mindmap as someone else', 'deny', () => create('uMember', M + 'n1', mindmap({}))],
+  ['M8', 'author saves the topics', 'allow', () => commit('uAuthor', [wPatch(M + 'mOwn', { nodes: [], index: '' })])],
+  ['M9', 'member saves topics on a shared mindmap', 'deny', () => commit('uMember', [wPatch(M + 'mVis', { nodes: [], index: '' })])],
+  ['M10', 'author hard-deletes own mindmap', 'deny', () => del('uAuthor', M + 'mOwn')],
+  ['M11', 'content manager hard-deletes a mindmap', 'allow', () => del('uCA', M + 'mOwn')],
   // instruments (2.24) — the board functions on a model with only author + visibility
   ['I1', 'author reads own instrument', 'allow', () => get('uAuthor', I + 'iOwn')],
   ['I2', 'plain member reads it', 'deny', () => get('uMember', I + 'iOwn')],
@@ -271,6 +287,10 @@ const cases = [
   ['whiteboard list, member, visibility in held', 'uMember', qb(f('visibility', 'IN', MEMBER_VALUES)), 'allow'],
   ['whiteboard list, member, roleNeeded in held', 'uMember', qb(f('roleNeeded', 'IN', MEMBER_VALUES)), 'allow'],
   ['whiteboard list, member, editRoleNeeded in held', 'uMember', qb(f('editRoleNeeded', 'IN', MEMBER_VALUES)), 'allow'],
+  ['mindmap list, privileged', 'uPriv', q('mindmaps'), 'allow'],
+  ['mindmap list, member, tenant query (not provable)', 'uMember', q('mindmaps'), 'deny'],
+  ['mindmap list, member, author.key == me', 'uAuthor', qb(f('author.key', 'EQUAL', 'pAuthor'), 'mindmaps'), 'allow'],
+  ['mindmap list, member, visibility in held', 'uMember', qb(f('visibility', 'IN', MEMBER_VALUES), 'mindmaps'), 'allow'],
   ['instrument list, privileged', 'uPriv', q('instruments'), 'allow'],
   ['instrument list, admin', 'uAdmin', q('instruments'), 'allow'],
   ['instrument list, member, tenant query (not provable)', 'uMember', q('instruments'), 'deny'],

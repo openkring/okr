@@ -1544,6 +1544,19 @@ const whiteboard: BlockRoutes = {
     ],
   }],
 };
+
+/** 1.250 Mindmap — the list for privileged users, a map for every signed-in user the rules let read it. */
+const mindmap: BlockRoutes = {
+  id: 'mindmap',
+  routes: (): Route[] => [{
+    path: 'mindmap',
+    canActivate: [isAuthenticatedGuard],
+    children: [
+      { path: ':listId/:contextMenuName', canActivate: [isPrivilegedGuard], loadComponent: () => import('@okr/instruments-mindmap-feature').then(m => m.MindmapList), data: { color: 'secondary' } },
+      { path: ':mindmapKey', loadComponent: () => import('@okr/instruments-mindmap-feature').then(m => m.MindmapPage) },
+    ],
+  }],
+};
 /**
  * 1.239 Vektorzeichnung — block `vectordraw`. The list is for content managers (ruling R2: `isContentAdminGuard`,
  * the menu row's `roleNeeded: 'contentAdmin'`); the editor checks the drawing's own `roleNeeded` / `editRoleNeeded`
@@ -2333,7 +2346,7 @@ const vault: BlockRoutes = {
 };
 
 export const FEATURE_ROUTES: BlockRoutes[] = [
-  calevent, course, calendarSync, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, whiteboard, vectordraw, presentation, instruments, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
+  calevent, course, calendarSync, fileTransfer, externalDocs, learning, newsCenter, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, whiteboard, mindmap, vectordraw, presentation, instruments, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

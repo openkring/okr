@@ -1,0 +1,55 @@
+{
+  "canvas": {
+    "label": "Mindmap",
+    "addChild": "Unterthema hinzufügen",
+    "addSibling": "Thema auf gleicher Ebene hinzufügen",
+    "options": "Farbe, Link und Notiz",
+    "delete": "Thema löschen",
+    "undo": "Rückgängig",
+    "redo": "Wiederholen",
+    "zoomIn": "Vergrössern",
+    "zoomOut": "Verkleinern",
+    "fit": "Ganze Mindmap zeigen",
+    "fold": "Zuklappen",
+    "unfold": "Aufklappen",
+    "openLink": "Link öffnen",
+    "openNote": "Notiz öffnen",
+    "unnamed": "Ohne Namen"
+  },
+  "name": {
+    "label": "Name",
+    "placeholder": "Name der Mindmap"
+  },
+  "description": {
+    "label": "Beschreibung",
+    "placeholder": "Beschreibung eingeben"
+  },
+  "share": {
+    "label": "Mit anderen teilen",
+    "helper": "Ohne Teilen sehen sie nur die Person, die sie erstellt hat, und die Verantwortlichen für Inhalte. Teilen erlaubt nur das Ansehen, nicht das Bearbeiten."
+  },
+  "visibility": {
+    "label": "Wer darf die Mindmap ansehen?"
+  },
+  "node": {
+    "name": {
+      "label": "Name",
+      "placeholder": "Worum geht es?"
+    },
+    "colored": {
+      "label": "Mit Farbe hervorheben"
+    },
+    "color": {
+      "label": "Farbe"
+    },
+    "url": {
+      "label": "Link",
+      "placeholder": "https://",
+      "open": "Link öffnen"
+    },
+    "note": {
+      "label": "Notiz",
+      "placeholder": "Was gibt es dazu zu sagen?"
+    }
+  }
+}

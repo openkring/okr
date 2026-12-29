@@ -285,6 +285,9 @@
     "whiteboard": {
       "label": "Lavagna"
     },
+    "mindmap": {
+      "label": "Mappa mentale"
+    },
     "vectordraw": {
       "label": "Disegno vettoriale"
     },

@@ -1,0 +1,14 @@
+{
+  "create": {
+    "conf": "The mind map was added.",
+    "error": "The mind map could not be added."
+  },
+  "update": {
+    "conf": "The mind map was changed.",
+    "error": "The mind map could not be changed."
+  },
+  "delete": {
+    "conf": "The mind map was deleted.",
+    "error": "The mind map could not be deleted."
+  }
+}

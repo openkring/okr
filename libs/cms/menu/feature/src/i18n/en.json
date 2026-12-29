@@ -885,6 +885,8 @@
     "instrument-eisenhower": "Eisenhower matrix",
     "whiteboard": "Whiteboard",
     "whiteboard-add": "Add whiteboard",
+    "mindmap": "Mind map",
+    "mindmap-add": "Add mind map",
     "drawing": "Drawings",
     "drawing-add": "Add drawing",
     "presentation": "Presentations",

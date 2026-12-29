@@ -25,6 +25,7 @@ export const FEATURE_INDEX: readonly FeatureIndexEntry[] = [
   { id: 'bmc', defaultAvailability: 'ga', dependsOn: ['instruments'], menu: [{ key: 'tools-menu' }, { key: 'instrument-bmc' }] },
   { id: 'eisenhower', defaultAvailability: 'ga', dependsOn: ['instruments'], menu: [{ key: 'tools-menu' }, { key: 'instrument-eisenhower' }] },
   { id: 'whiteboard', defaultAvailability: 'ga', dependsOn: ['instruments'], menu: [{ key: 'tools-menu' }, { key: 'whiteboard' }, { key: 'c-whiteboards' }, { key: 'whiteboard-add' }] },
+  { id: 'mindmap', defaultAvailability: 'ga', dependsOn: ['instruments'], menu: [{ key: 'tools-menu' }, { key: 'mindmap' }, { key: 'c-mindmaps' }, { key: 'mindmap-add' }] },
   { id: 'vectordraw', defaultAvailability: 'ga', dependsOn: ['instruments'], menu: [{ key: 'tools-menu' }, { key: 'drawing' }, { key: 'c-drawings' }, { key: 'drawing-add' }] },
   { id: 'presentation', defaultAvailability: 'ga', dependsOn: ['instruments'], menu: [{ key: 'tools-menu' }, { key: 'presentation' }, { key: 'c-presentations' }, { key: 'presentation-add' }] },
   { id: 'clock', defaultAvailability: 'ga', dependsOn: ['geo'], menu: [{ key: 'tools-menu' }, { key: 'clock' }, { key: 'c-clock' }, { key: 'clock-add-place' }, { key: 'clock-add-alarm' }, { key: 'clock-log' }, { key: 'clock-log-export' }] },

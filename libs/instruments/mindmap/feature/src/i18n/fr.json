@@ -1,0 +1,37 @@
+{
+  "mindmap": "Carte mentale",
+  "plural": "Cartes mentales",
+  "empty": "Aucune carte mentale pour le moment.",
+  "notFound": "Cette carte mentale n'existe pas, ou tu n'as pas le droit de la voir.",
+  "operation": {
+    "create": {
+      "label": "Créer une carte mentale"
+    },
+    "edit": {
+      "label": "Modifier la carte mentale"
+    },
+    "view": {
+      "label": "Afficher la carte mentale"
+    },
+    "delete": {
+      "confirm": "Veux-tu vraiment supprimer la carte mentale ?"
+    },
+    "save": {
+      "error": "Tes dernières modifications ne sont pas encore enregistrées. Laisse la carte mentale ouverte, un nouvel essai suit bientôt."
+    }
+  },
+  "node": {
+    "edit": "Modifier le sujet",
+    "view": "Afficher le sujet",
+    "deleteConfirm": "Veux-tu vraiment supprimer ce sujet ? Tous les sujets en dessous ({count}) disparaîtront aussi."
+  },
+  "actionsheet": {
+    "open": "Ouvrir",
+    "edit": "Modifier",
+    "delete": "Supprimer"
+  },
+  "limit": {
+    "tooMany": "Une carte mentale peut avoir au plus {max} sujets.",
+    "tooBig": "La carte mentale est trop grande. Raccourcis quelques notes ou crée une deuxième carte."
+  }
+}

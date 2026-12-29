@@ -154,6 +154,7 @@ export const COLLECTION_LABELS: Record<string, string> = {
   reservations: 'Reservationen',
   transfers: 'Transfers', // libs/relationship/transfer/feature/src/i18n/de.json: list.title
   presentations: 'Präsentationen', // libs/instruments/presentation/feature/src/i18n/de.json
+  mindmaps: 'Mindmaps', // libs/instruments/mindmap/feature/src/i18n/de.json: plural
   whiteboards: 'Whiteboards', // libs/instruments/whiteboard/feature/src/i18n/de.json: plural
   instruments: 'Instrumente', // libs/instruments/feature/src/i18n/de.json: plural
   esignList: 'Unterschriebene Dokumente',

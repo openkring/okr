@@ -1,0 +1,37 @@
+{
+  "mindmap": "Mappa mentale",
+  "plural": "Mappe mentali",
+  "empty": "Ancora nessuna mappa mentale.",
+  "notFound": "Questa mappa mentale non esiste oppure non puoi vederla.",
+  "operation": {
+    "create": {
+      "label": "Crea mappa mentale"
+    },
+    "edit": {
+      "label": "Modifica mappa mentale"
+    },
+    "view": {
+      "label": "Visualizza mappa mentale"
+    },
+    "delete": {
+      "confirm": "Vuoi davvero eliminare la mappa mentale?"
+    },
+    "save": {
+      "error": "Le tue ultime modifiche non sono ancora salvate. Lascia aperta la mappa mentale, tra poco si riprova."
+    }
+  },
+  "node": {
+    "edit": "Modifica argomento",
+    "view": "Visualizza argomento",
+    "deleteConfirm": "Vuoi davvero eliminare questo argomento? Spariranno anche tutti gli argomenti sottostanti ({count})."
+  },
+  "actionsheet": {
+    "open": "Apri",
+    "edit": "Modifica",
+    "delete": "Elimina"
+  },
+  "limit": {
+    "tooMany": "Una mappa mentale può avere al massimo {max} argomenti.",
+    "tooBig": "La mappa mentale è troppo grande. Accorcia qualche nota o crea una seconda mappa."
+  }
+}

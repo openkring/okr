@@ -682,6 +682,21 @@
           },
           {
             "glob": "*.json",
+            "input": "libs/instruments/mindmap/data-access/src/i18n",
+            "output": "./assets/i18n/instruments/mindmap/data-access"
+          },
+          {
+            "glob": "*.json",
+            "input": "libs/instruments/mindmap/feature/src/i18n",
+            "output": "./assets/i18n/instruments/mindmap/feature"
+          },
+          {
+            "glob": "*.json",
+            "input": "libs/instruments/mindmap/ui/src/i18n",
+            "output": "./assets/i18n/instruments/mindmap/ui"
+          },
+          {
+            "glob": "*.json",
             "input": "libs/instruments/presentation/data-access/src/i18n",
             "output": "./assets/i18n/instruments/presentation/data-access"
           },

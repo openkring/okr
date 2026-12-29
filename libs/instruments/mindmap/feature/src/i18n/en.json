@@ -1,0 +1,37 @@
+{
+  "mindmap": "Mind map",
+  "plural": "Mind maps",
+  "empty": "No mind maps yet.",
+  "notFound": "This mind map does not exist, or you may not view it.",
+  "operation": {
+    "create": {
+      "label": "Create mind map"
+    },
+    "edit": {
+      "label": "Edit mind map"
+    },
+    "view": {
+      "label": "View mind map"
+    },
+    "delete": {
+      "confirm": "Do you really want to delete the mind map?"
+    },
+    "save": {
+      "error": "Your latest changes are not saved yet. Keep the mind map open, another attempt follows shortly."
+    }
+  },
+  "node": {
+    "edit": "Edit topic",
+    "view": "View topic",
+    "deleteConfirm": "Do you really want to delete this topic? All topics below it ({count}) will be deleted too."
+  },
+  "actionsheet": {
+    "open": "Open",
+    "edit": "Edit",
+    "delete": "Delete"
+  },
+  "limit": {
+    "tooMany": "A mind map can have at most {max} topics.",
+    "tooBig": "The mind map is too large. Shorten a few notes or create a second mind map."
+  }
+}

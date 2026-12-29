@@ -2997,6 +2997,32 @@ const whiteboard: FeatureBlock = {
 };
 
 /**
+ * 1.250 MINDMAP as a block of its own, same shape as `whiteboard`: `dependsOn: ['instruments']`, one privileged row in
+ * the «Tools» accordion and the context menu that adds a map. The map itself (`/mindmap/:mindmapKey`) opens for every
+ * signed-in user the rules let read it, so a shared map can be linked.
+ */
+const mindmap: FeatureBlock = {
+  id: 'mindmap',
+  bundle: 'instruments',
+  label: '@tenant/util.feature.mindmap.label',
+  icon: 'branch',
+  defaultAvailability: 'ga',
+  dependsOn: ['instruments'],
+  collections: ['mindmaps'],
+  menu: [
+    toolsMenuParent([
+      {
+        key: 'mindmap', name: 'mindmap', url: '/mindmap/all/c-mindmaps',
+        action: 'navigate', roleNeeded: 'privileged', icon: 'branch', label: '@item.mindmap',
+      },
+    ]),
+    { key: 'c-mindmaps', name: 'c-mindmaps', url: '', action: 'context', roleNeeded: 'privileged', icon: 'help-circle', label: '', children: [
+      { key: 'mindmap-add', name: 'mindmap-add', url: 'add', action: 'call', roleNeeded: 'privileged', icon: 'add-circle', label: '@item.mindmap-add' },
+    ] },
+  ],
+};
+
+/**
  * 1.239 VEKTORZEICHNUNG as a block of its own, same shape as `whiteboard`: `dependsOn: ['instruments']`,
  * bundle «Instrumente», one row «Zeichnungen» in the «Tools» accordion. It owns the `drawings` collection
  * and the `/drawing` paths (`FEATURE_ROUTES`), so switching it off locks its screens too; the `vector`
@@ -4292,7 +4318,7 @@ const mailing: FeatureBlock = {
 };
 
 export const FEATURE_BLOCKS: FeatureBlock[] = [
-  calevent, course, calendarSync, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, swot, pestel, bmc, eisenhower, whiteboard, vectordraw, presentation, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
+  calevent, course, calendarSync, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, vault, aoc, activity, task, instruments, swot, pestel, bmc, eisenhower, whiteboard, mindmap, vectordraw, presentation, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
   subject, relationship, vcard, contactsDav,
   resource, mobility,

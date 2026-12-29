@@ -1,0 +1,14 @@
+{
+  "create": {
+    "conf": "La mappa mentale è stata aggiunta.",
+    "error": "Impossibile aggiungere la mappa mentale."
+  },
+  "update": {
+    "conf": "La mappa mentale è stata modificata.",
+    "error": "Impossibile modificare la mappa mentale."
+  },
+  "delete": {
+    "conf": "La mappa mentale è stata eliminata.",
+    "error": "Impossibile eliminare la mappa mentale."
+  }
+}
