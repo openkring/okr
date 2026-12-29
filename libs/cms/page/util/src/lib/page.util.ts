@@ -21,3 +21,15 @@ export function getPageIndex(page: PageModel): string {
 export function getPageIndexInfo(): string {
   return 'n:ame k:ey tt:titleTokens';
 }
+/**
+ * The position of a section in the sections of a page, or -1 when the page does not list it.
+ * A page may list a section with the tenant placeholder (`@TID@_impressum`) while the section itself
+ * carries the resolved key (`p13_impressum`); an exact match wins over a resolved one.
+ */
+export function findSectionIndex(sections: string[] | undefined, sectionKey: string, tenantId: string): number {
+  const keys = sections ?? [];
+  const exact = keys.indexOf(sectionKey);
+  if (exact >= 0) return exact;
+  const resolve = (key: string) => key.replace('@TID@', tenantId);
+  return keys.findIndex(key => resolve(key) === resolve(sectionKey));
+}

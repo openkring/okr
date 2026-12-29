@@ -15,7 +15,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { PageService } from '@okr/cms-page-data-access';
 import { SectionSelectModal } from '@okr/cms-section-feature';
 import { SectionService } from '@okr/cms-section-data-access';
-import { getPageTitle, isPage, newAppMenuEntry, newWebPageNode, PAGE_I18N_KEYS, PageEditResult, PageMenuPlacement, PageMenuTarget, PlacementParentOption } from '@okr/cms-page-util';
+import { findSectionIndex, getPageTitle, isPage, newAppMenuEntry, newWebPageNode, PAGE_I18N_KEYS, PageEditResult, PageMenuPlacement, PageMenuTarget, PlacementParentOption } from '@okr/cms-page-util';
 import { MenuService } from '@okr/cms-menu-data-access';
 import { MenuStore } from '@okr/cms-menu-feature';
 import { appParentOptions, resolveMenuLabelKey } from '@okr/cms-menu-util';
@@ -445,15 +445,17 @@ export const _PageStore = signalStore(
 
       /******************************** ... section-related ******************************************* */
       /**
-       * Deletes the section with sectionKey from the current Page.
+       * Deletes the section with sectionKey from the current Page. Nothing is saved when the page does not list it.
        * @param sectionKey the id of the section to remove.
        */
       async removeSectionById(sectionKey: string): Promise<void> {
         const page = store.page() ?? die('PageStore.deleteSectionFromPage: page is mandatory.');
-        page.sections.splice(page.sections.indexOf(sectionKey), 1);
+        const index = findSectionIndex(page.sections, sectionKey, store.tenantId());
+        if (index < 0) return; // not on this page: splice(-1) would remove the last section
+        const sections = page.sections.filter((_, i) => i !== index);
         store.clearError();
         try {
-          await store.pageService.update(page, store.currentUser());
+          await store.pageService.update({ ...page, sections }, store.currentUser());
           this.reloadCurrentPage();
         } catch (error) {
           store.setError(store.i18n.error_save());

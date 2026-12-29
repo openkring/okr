@@ -266,3 +266,35 @@ describe('PageStore.linkOrCopySection (spec 1.203)', () => {
     expect(added).not.toHaveBeenCalled();
   });
 });
+
+describe('PageStore.removeSectionById', () => {
+  async function pageStore(sections: string[]) {
+    const pageService = pageServiceMock();
+    const page = { ...new PageModel('p13'), okey: 'p42', sections };
+    pageService.read.mockReturnValue(of(page) as never);
+    const store = makeStore(pageService);
+    store.setPageId('p42');
+    await TestBed.inject(ApplicationRef).whenStable();
+    const savedSections = () => pageService.update.mock.calls.map(([saved]) => (saved as PageModel).sections);
+    return { store, page, savedSections };
+  }
+
+  it('removes the section with this key', async () => {
+    const { store, savedSections } = await pageStore(['a', 'b', 'c']);
+    await store.removeSectionById('b');
+    expect(savedSections()).toEqual([['a', 'c']]);
+  });
+
+  it('removes a section listed with the tenant placeholder, not the last one', async () => {
+    const { store, savedSections } = await pageStore(['a', '@TID@_impressum', 'c']);
+    await store.removeSectionById('p13_impressum');
+    expect(savedSections()).toEqual([['a', 'c']]);
+  });
+
+  it('removes nothing and does not save when the page does not list the section', async () => {
+    const { store, page, savedSections } = await pageStore(['a', 'b', 'c']);
+    await store.removeSectionById('unknown');
+    expect(savedSections()).toEqual([]);
+    expect(page.sections).toEqual(['a', 'b', 'c']);
+  });
+});

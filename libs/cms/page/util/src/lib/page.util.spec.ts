@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PageModel } from '@okr/shared-models';
 import * as coreUtils from '@okr/shared-util-core';
-import { getPageTitle, isPage } from './page.util';
+import { findSectionIndex, getPageTitle, isPage } from './page.util';
 
 // Mock shared utility functions
 vi.mock('@okr/shared-util-core', async importOriginal => {
@@ -60,5 +60,25 @@ describe('Page Utils', () => {
       mockIsType.mockReturnValue(false);
       expect(isPage({}, tenantId)).toBe(false);
     });
+  });
+});
+
+describe('findSectionIndex', () => {
+  const sections = ['a', '@TID@_impressum', 'c'];
+
+  it('finds the exact key, a placeholder by the resolved key and the placeholder itself', () => {
+    expect(findSectionIndex(sections, 'c', 'p13')).toBe(2);
+    expect(findSectionIndex(sections, 'p13_impressum', 'p13')).toBe(1);
+    expect(findSectionIndex(sections, '@TID@_impressum', 'p13')).toBe(1);
+  });
+
+  it('prefers the exact key over a resolved placeholder', () => {
+    expect(findSectionIndex(['@TID@_impressum', 'p13_impressum'], 'p13_impressum', 'p13')).toBe(1);
+  });
+
+  it('returns -1 for an unknown key, another tenant and a page without sections', () => {
+    expect(findSectionIndex(sections, 'x', 'p13')).toBe(-1);
+    expect(findSectionIndex(sections, 'scs_impressum', 'p13')).toBe(-1);
+    expect(findSectionIndex(undefined, 'a', 'p13')).toBe(-1);
   });
 });
