@@ -42,18 +42,18 @@ describe('check 5 — incomplete register entries', () => {
   });
 
   it('reports the catalogue entries the tenant enabled that ship without a DPA', async () => {
-    // deepsign, matrix, regasoft and searchch publish no DPA — enabling one must surface it.
-    const f = await check5.run(ctxWith({ config: { integrations: { deepsign: true } } as Partial<AppConfig> }));
-    expect(f?.sampleKeys).toContain('deepsign');
+    // matrix, regasoft and searchch publish no DPA — enabling one must surface it.
+    const f = await check5.run(ctxWith({ config: { integrations: { matrix: true } } as Partial<AppConfig> }));
+    expect(f?.sampleKeys).toContain('matrix');
   });
 
   it('says nothing about a processor the tenant never enabled', async () => {
     const f = await check5.run(ctxWith({ config: {} }));
-    expect(f?.sampleKeys ?? []).not.toContain('deepsign');
+    expect(f?.sampleKeys ?? []).not.toContain('matrix');
   });
 
   it('names keys only — a register entry is not personal data but stays terse anyway', async () => {
-    const f = await check5.run(ctxWith({ config: { integrations: { deepsign: true } } as Partial<AppConfig> }));
+    const f = await check5.run(ctxWith({ config: { integrations: { matrix: true } } as Partial<AppConfig> }));
     for (const key of f?.sampleKeys ?? []) expect(key).toMatch(/^[A-Za-z0-9_.-]+$/);
   });
 });

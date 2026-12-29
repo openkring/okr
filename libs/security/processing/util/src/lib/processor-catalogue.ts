@@ -283,16 +283,16 @@ export const PROCESSOR_CATALOGUE: readonly CatalogueEntry[] = [
     transferMechanism: 'domestic',
     purposes: ['Elektronische Signatur von Verträgen und Vereinbarungen'],
     dataClasses: ['identity', 'contact', 'content'],
-    retentionText: 'Bis zum Abschluss des Signaturvorgangs; danach gemäss Anbieter',
+    retentionText: 'Dokumente bis 14 Tage nach Abschluss des Signaturvorgangs; Angaben zum Vorgang (Namen, E-Mail-Adressen, Prüfwerte) gemäss Anbieter',
     securityMeasures: [
-      'Qualifizierte elektronische Signatur nach ZertES',
+      'Elektronische Signatur mit qualifiziertem Zeitstempel; fortgeschrittene und qualifizierte Signatur nach ZertES möglich',
       'Verschlüsselte Übertragung',
       'Datenhaltung in der Schweiz',
     ],
-    // DeepCloud bestätigt in der Datenschutzerklärung, dass ein Auftragsdatenverarbeitungs-
-    // vertrag abgeschlossen wird, veröffentlicht dafür aber keine Kunden-URL. Bewusst leer
-    // gelassen — Prüfung 5 meldet die Lücke, statt hier einen erfundenen Link zu führen.
-    dpaUrl: '',
+    // Der ADV gilt mit der Eröffnung des DeepCloud-Kontos (AB Ziff. 15.2), auch für Daten, die wir als
+    // Auftragsbearbeiterin übermitteln (ADV Ziff. 1.1 und 5.1; Auskunft von DeepCloud vom 29.12.2026).
+    // Gelesen in Fassung 2.00 vom 5.5.2026; Unterauftragsbearbeiter: AV_ADV-DeepCloud-AG_DE.pdf im selben Ordner.
+    dpaUrl: 'https://www.deepcloud.swiss/legal/ADV-DeepCloud-AG_DE.pdf',
     privacyUrl: 'https://www.deepcloud.swiss/datenschutz/',
     contact: 'datenschutz@deepcloud.swiss',
     enabledWhen: byIntegration('deepsign'),
