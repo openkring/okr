@@ -5,8 +5,7 @@ import {
   resolveMaxOutputTokens,
   resolveModel,
   scopeFromPath,
-  scopeMetadataFilter,
-} from './rag-config.util';
+  scopeMetadataFilter, fitsRagIndex, MAX_RAG_BYTES } from './rag-config.util';
 
 describe('scopeFromPath', () => {
   it('returns the folder between rag/ and the file name', () => {
@@ -104,5 +103,18 @@ describe('normalizeScope', () => {
     expect(normalizeScope('')).toBeUndefined();
     expect(normalizeScope('a"b')).toBeUndefined();
     expect(normalizeScope(5)).toBeUndefined();
+  });
+});
+
+describe('fitsRagIndex', () => {
+  it('takes up to 25 MB; storage sends the size as a string', () => {
+    expect(fitsRagIndex(MAX_RAG_BYTES)).toBe(true);
+    expect(fitsRagIndex(String(MAX_RAG_BYTES))).toBe(true);
+    expect(fitsRagIndex(MAX_RAG_BYTES + 1)).toBe(false);
+  });
+
+  it('an unknown size does not fit', () => {
+    expect(fitsRagIndex(undefined)).toBe(false);
+    expect(fitsRagIndex('x')).toBe(false);
   });
 });

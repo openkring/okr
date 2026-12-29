@@ -73,6 +73,7 @@ describe('makeHandleDeleted', () => {
 describe('makeHandleCreated', () => {
   const make = (over: Partial<Parameters<typeof makeHandleCreated>[0]> = {}) => {
     const deps = {
+      fits: vi.fn(() => true),
       hasConsent: vi.fn(async () => true),
       removeCopies: vi.fn(async () => undefined),
       isBlocked: vi.fn(async () => false),
@@ -88,6 +89,15 @@ describe('makeHandleCreated', () => {
 
   it('without consent: neither indexed nor queued, older copies and the queue entry go', async () => {
     const m = make({ hasConsent: vi.fn(async () => false), isBlocked: vi.fn(async () => true) });
+    await m.run();
+    expect(m.deps.index).not.toHaveBeenCalled();
+    expect(m.deps.enqueue).not.toHaveBeenCalled();
+    expect(m.deps.removeCopies).toHaveBeenCalled();
+    expect(m.deps.removeQueueEntry).toHaveBeenCalled();
+  });
+
+  it('too large: neither indexed nor queued, older copies and the queue entry go', async () => {
+    const m = make({ fits: vi.fn(() => false) });
     await m.run();
     expect(m.deps.index).not.toHaveBeenCalled();
     expect(m.deps.enqueue).not.toHaveBeenCalled();

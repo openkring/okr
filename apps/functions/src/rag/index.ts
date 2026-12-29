@@ -13,6 +13,7 @@ import { SearchableDoc, WITHOUT_AI_FOUND, WITHOUT_AI_NONE, WITHOUT_CONSENT_FOUND
 import { findFileStore, geminiApiKey, getOrCreateFileStore, indexStorageFile, removeFromFileStore } from './file-store';
 import {
     defaultSystemPrompt,
+    fitsRagIndex,
     normalizeScope,
     ragStoreName,
     resolveMaxOutputTokens,
@@ -42,6 +43,7 @@ export async function handleRagFileCreated(event: StorageEvent): Promise<void> {
     logger.info(`onRagFileCreated: "${objectName}" (${contentType})`);
 
     await makeHandleCreated({
+        fits: () => fitsRagIndex(event.data.size),
         hasConsent: () => readAiConsent(uploaderOf(event.data.metadata)),
         removeCopies: () => removeFromFileStore(geminiClient(geminiApiKey.value()), objectName, tenantId),
         // Counted as "without AI" nowhere: a queued upload is not a member's question.

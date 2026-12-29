@@ -115,3 +115,15 @@ export function defaultSystemPrompt(tenantName: string): string {
         'und rate nicht.'
     );
 }
+
+/**
+ * Largest file that is indexed. `storage.rules` takes 100 MB per file, but the indexer keeps its copy in /tmp, which
+ * is memory (1 GiB for all storage handlers together).
+ */
+export const MAX_RAG_BYTES = 25 * 1024 * 1024;
+
+/** An unknown size counts as too large: the file would be downloaded unchecked. */
+export function fitsRagIndex(size: number | string | undefined): boolean {
+    const bytes = Number(size ?? NaN);
+    return Number.isFinite(bytes) && bytes <= MAX_RAG_BYTES;
+}

@@ -5,6 +5,7 @@ import { DocumentReference, Transaction, getFirestore } from 'firebase-admin/fir
 import { getStorage } from 'firebase-admin/storage';
 import { createHash } from 'crypto';
 import { geminiApiKey, indexStorageFile, removeFromFileStore } from '../rag/file-store';
+import { fitsRagIndex } from '../rag/rag-config.util';
 import { errorInfo } from '../rag/index-replace';
 import { geminiClient } from './client';
 import { isGeminiBlocked, isGeminiRefusal } from './ask';
@@ -144,7 +145,8 @@ export const runGeminiIndexQueue = makeRunGeminiIndexQueue({
   },
   async hasConsent(path) {
     const [metadata] = await getStorage().bucket().file(path).getMetadata();
-    return readAiConsent(uploaderOf(metadata.metadata));
+    // Too large counts like no consent: not indexed, older copies and the entry go.
+    return fitsRagIndex(metadata.size) && readAiConsent(uploaderOf(metadata.metadata));
   },
   async index(entry) {
     await indexStorageFile(geminiClient(geminiApiKey.value()), getStorage().bucket().name, entry.storagePath, entry.contentType, entry.tenantId);

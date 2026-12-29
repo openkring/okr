@@ -70,6 +70,8 @@ export function makeHandleDeleted(deps: DeletedDeps): () => Promise<void> {
 }
 
 export interface CreatedDeps {
+    /** False: the file is too large to index. Asked first, it costs nothing. */
+    fits(): boolean;
     /** The uploader agreed to Google AI; throws when their answer cannot be read. */
     hasConsent(): Promise<boolean>;
     /** Removes older indexed copies of the same file. */
@@ -85,9 +87,11 @@ export interface CreatedDeps {
 export function makeHandleCreated(deps: CreatedDeps): () => Promise<void> {
     return async () => {
         try {
-            let consent: boolean;
+            const fits = deps.fits();
+            if (!fits) logger.warn('rag: file too large, not indexed');
+            let consent = false;
             try {
-                consent = await deps.hasConsent();
+                consent = fits && (await deps.hasConsent());
             } catch (err) {
                 // The night job asks again.
                 logger.error('rag: consent unreadable, queued', errorInfo(err));
@@ -100,7 +104,7 @@ export function makeHandleCreated(deps: CreatedDeps): () => Promise<void> {
                 try {
                     await deps.removeCopies();
                 } catch (err) {
-                    // The night job finds no consent either, and tries the removal until it succeeds.
+                    // The night job may not index it either (no consent, or too large), and tries the removal until it succeeds.
                     logger.error('rag: old index copies not removed, queued', errorInfo(err));
                     await deps.enqueue();
                 }
