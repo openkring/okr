@@ -4,7 +4,7 @@ import { IonButton, IonIcon } from '@ionic/angular';
 import { WhiteboardItem, WhiteboardItemKind } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { DrawingUiI18n, DrawingViewer } from '@okr/instruments-vectordraw-ui';
-import { clampItemSize, clampToCanvas, getItemLink, isAutoSized, itemFootprint, WhiteboardDrawingView, WhiteboardI18n, WhiteboardTemplate, WhiteboardZone } from '@okr/instruments-whiteboard-util';
+import { clampItemSize, clampToCanvas, DEFAULT_NOTE_COLOR, getItemLink, isAutoSized, itemFootprint, WhiteboardDrawingView, WhiteboardI18n, WhiteboardTemplate, WhiteboardZone } from '@okr/instruments-whiteboard-util';
 
 /** A single item's new position after a drag (spec: written on pointerup, last-write-wins). */
 export interface WhiteboardItemMove {
@@ -64,13 +64,17 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
     .bg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; }
     .zone { position: absolute; box-sizing: border-box; border: 1px dashed var(--ion-color-step-300, #c4c4c4); }
     .zone-label { position: absolute; top: 6px; left: 8px; font-size: 13px; font-weight: 600; color: var(--ion-color-medium); text-transform: uppercase; letter-spacing: .04em; }
+    .zone-symbol { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 120px; opacity: .3; pointer-events: none; user-select: none; }
+    .caption { position: absolute; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--ion-color-medium); white-space: nowrap; user-select: none; }
+    .caption.axis { font-size: 16px; font-weight: 600; color: var(--ion-text-color); }
+    .caption.vertical { writing-mode: vertical-rl; transform: rotate(180deg); }
     .item {
       position: absolute; box-sizing: border-box; padding: 8px; overflow: hidden;
       font-size: 14px; line-height: 1.25; white-space: pre-wrap; word-break: break-word; cursor: pointer;
     }
     /* no size of its own: as small as its name allows, long names wrap; room for the resize handle on the right */
     .item.auto { width: max-content; min-width: 60px; max-width: 240px; min-height: 32px; padding-right: 20px; }
-    .item.note { border-radius: 4px; background: var(--note, #fff4b8); box-shadow: 0 2px 4px rgba(0,0,0,.18); }
+    .item.note { border-radius: 4px; background: var(--note); box-shadow: 0 2px 4px rgba(0,0,0,.18); }
     .item.label { background: transparent; color: var(--note, var(--ion-text-color)); font-weight: 600; }
     /* the link sits above the resize handle: room for both */
     .item.linked { min-width: 72px; min-height: 48px; padding-right: 32px; }
@@ -118,6 +122,17 @@ const NO_VIEW: WhiteboardDrawingView = { state: 'loading', svgUrl: '', canEdit: 
                [style.width.px]="zone.w" [style.height.px]="zone.h"
                [style.background]="zone.color ? 'color-mix(in srgb, ' + zone.color + ' 8%, transparent)' : 'transparent'">
             <span class="zone-label">{{ zoneLabel(zone) }}</span>
+            @if (zone.symbol) { <span class="zone-symbol" aria-hidden="true">{{ zone.symbol }}</span> }
+          </div>
+        }
+
+        @for (caption of template().captions ?? []; track caption.id) {
+          <div class="caption" [class.axis]="caption.isAxis" [class.vertical]="caption.isVertical"
+               [style.left.px]="caption.x" [style.top.px]="caption.y"
+               [style.width.px]="caption.w" [style.height.px]="caption.h">
+            @if (caption.arrow === 'start') { <span aria-hidden="true">←</span> }
+            <span>{{ templateTexts()[caption.id] }}</span>
+            @if (caption.arrow === 'end') { <span aria-hidden="true">→</span> }
           </div>
         }
 
@@ -215,8 +230,8 @@ export class WhiteboardCanvas {
   public readonly items = input.required<WhiteboardItem[]>();
   public readonly template = input.required<WhiteboardTemplate>();
   public readonly i18n = input.required<WhiteboardI18n>();
-  /** Resolved zone labels keyed by zone id (store-driven i18n); missing keys fall back to labelKey. */
-  public readonly zoneLabels = input<Record<string, string>>({});
+  /** The template's resolved texts, by the ids of `getTemplateTextKeys` (store-driven i18n); a missing zone name falls back to labelKey. */
+  public readonly templateTexts = input<Record<string, string>>({});
   public readonly readOnly = input(false);
   /** what each drawing item shows, by drawingKey (the parent derives it: `whiteboardDrawingView`) */
   public readonly drawingViews = input<Record<string, WhiteboardDrawingView>>({});
@@ -253,7 +268,7 @@ export class WhiteboardCanvas {
   });
 
   protected zoneLabel(zone: WhiteboardZone): string {
-    return this.zoneLabels()[zone.id] ?? zone.labelKey;
+    return this.templateTexts()[zone.id] ?? zone.labelKey;
   }
 
   protected drawingView(item: WhiteboardItem): WhiteboardDrawingView {
@@ -269,7 +284,7 @@ export class WhiteboardCanvas {
   }
 
   protected defaultTint(kind: WhiteboardItemKind): string {
-    return kind === 'sticker' ? '#fff4b8' : 'var(--ion-text-color)';
+    return kind === 'sticker' ? DEFAULT_NOTE_COLOR : 'var(--ion-text-color)';
   }
 
   /*-------------------------- item drag --------------------------------*/

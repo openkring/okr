@@ -10,7 +10,11 @@
       "q1": "Arriba a la izquierda",
       "q2": "Arriba a la derecha",
       "q3": "Abajo a la izquierda",
-      "q4": "Abajo a la derecha"
+      "q4": "Abajo a la derecha",
+      "q1Hint": "Por ejemplo, gran efecto y poco esfuerzo: empieza por aquí.",
+      "q2Hint": "Por ejemplo, gran efecto y mucho esfuerzo: planifícalo bien.",
+      "q3Hint": "Por ejemplo, poco efecto y poco esfuerzo: hazlo de paso.",
+      "q4Hint": "Por ejemplo, poco efecto y mucho esfuerzo: mejor déjalo."
     },
     "swot": {
       "label": "Análisis SWOT",
@@ -18,7 +22,11 @@
       "strengths": "Fortalezas",
       "weaknesses": "Debilidades",
       "opportunities": "Oportunidades",
-      "threats": "Amenazas"
+      "threats": "Amenazas",
+      "strengthsHint": "¿Qué hacéis bien? ¿En qué lleváis ventaja a otros?",
+      "weaknessesHint": "¿Qué os falta? ¿En qué son mejores otros?",
+      "opportunitiesHint": "¿Qué cambios externos podéis aprovechar?",
+      "threatsHint": "¿Qué factores externos podrían perjudicaros?"
     },
     "eisenhower": {
       "label": "Matriz de Eisenhower",
@@ -26,7 +34,27 @@
       "do": "Hacer de inmediato",
       "schedule": "Programar",
       "delegate": "Delegar",
-      "delete": "Eliminar"
+      "delete": "Eliminar",
+      "doHint": "Importante y urgente. Encárgate de estas tareas enseguida.",
+      "scheduleHint": "Importante, pero no urgente. Fija una fecha para ellas.",
+      "delegateHint": "Urgente, pero no importante. Pasa estas tareas a otra persona.",
+      "deleteHint": "Ni importante ni urgente. Puedes eliminar estas tareas."
+    },
+    "bcg": {
+      "label": "Matriz BCG",
+      "desc": "Ordena las ofertas según la cuota y el crecimiento del mercado.",
+      "share": "Cuota de mercado relativa",
+      "growth": "Crecimiento del mercado",
+      "high": "Alto",
+      "low": "Bajo",
+      "stars": "Estrellas",
+      "starsHint": "Crecimiento alto, cuota alta. Vale la pena invertir mucho en estas ofertas.",
+      "questionMarks": "Interrogantes",
+      "questionMarksHint": "Crecimiento alto, cuota baja. Invierte aquí solo si una oferta tiene buenas posibilidades de convertirse en estrella.",
+      "cashCows": "Vacas lecheras",
+      "cashCowsHint": "Crecimiento bajo, cuota alta. Estas ofertas aportan dinero. Úsalo para las estrellas y los interrogantes.",
+      "dogs": "Perros",
+      "dogsHint": "Crecimiento bajo, cuota baja. Abandona estas ofertas, véndelas o dales una nueva orientación."
     }
   }
 }

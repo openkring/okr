@@ -7,7 +7,7 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 
 import { DRAWING_UI_I18N_KEYS, DrawingUiI18n } from '@okr/instruments-vectordraw-ui';
 import { WhiteboardCanvas, WhiteboardItemAdd, WhiteboardItemMove, WhiteboardItemResize } from '@okr/instruments-whiteboard-ui';
-import { WHITEBOARD_TEMPLATES } from '@okr/instruments-whiteboard-util';
+import { getTemplateTextKeys } from '@okr/instruments-whiteboard-util';
 import type { WhiteboardItem } from '@okr/shared-models';
 
 import { WhiteboardStore } from './whiteboard.store';
@@ -38,11 +38,18 @@ import { WhiteboardStore } from './whiteboard.store';
           <ion-back-button defaultHref="/whiteboard/all/whiteboard-context" />
         </ion-buttons>
         <ion-title>{{ board()?.name || store.i18n.whiteboard() }}</ion-title>
-        @if (!readOnly() && board(); as b) {
+        @if (board(); as b) {
           <ion-buttons slot="end">
-            <ion-button (click)="store.editMeta(b, false)" [title]="store.i18n.edit_label()">
-              <ion-icon slot="icon-only" src="{{ 'edit' | svgIcon }}" />
-            </ion-button>
+            @if (hasTemplateInfo()) {
+              <ion-button (click)="store.showTemplateInfo()" [title]="store.i18n.templateInfo()" [attr.aria-label]="store.i18n.templateInfo()">
+                <ion-icon slot="icon-only" src="{{ 'info-circle' | svgIcon }}" />
+              </ion-button>
+            }
+            @if (!readOnly()) {
+              <ion-button (click)="store.editMeta(b, false)" [title]="store.i18n.edit_label()">
+                <ion-icon slot="icon-only" src="{{ 'edit' | svgIcon }}" />
+              </ion-button>
+            }
           </ion-buttons>
         }
       </ion-toolbar>
@@ -55,7 +62,7 @@ import { WhiteboardStore } from './whiteboard.store';
             [items]="b.items"
             [template]="store.template()"
             [i18n]="store.i18n"
-            [zoneLabels]="zoneLabels()"
+            [templateTexts]="templateTexts()"
             [readOnly]="readOnly()"
             [drawingViews]="store.drawingViews()"
             [drawingI18n]="drawingI18n"
@@ -73,9 +80,7 @@ import { WhiteboardStore } from './whiteboard.store';
 export class WhiteboardEditorPage {
   protected readonly store = inject(WhiteboardStore);
   private readonly route = inject(ActivatedRoute);
-  private readonly zoneLabelSignals = inject(I18nService).translateAll(
-    Object.fromEntries(WHITEBOARD_TEMPLATES.flatMap(t => t.zones.map(z => [z.id, z.labelKey]))),
-  );
+  private readonly templateTextSignals = inject(I18nService).translateAll(getTemplateTextKeys());
 
   protected readonly drawingI18n = inject(I18nService).translateAll(DRAWING_UI_I18N_KEYS) as DrawingUiI18n;
 
@@ -83,13 +88,13 @@ export class WhiteboardEditorPage {
   /** the board rule decides (spec 1.239 §4.3): editRoleNeeded when set, else author or content manager */
   protected readonly readOnly = computed(() => !this.store.canEdit());
 
-  /** Resolved zone labels for the open board's template, keyed by zone id (store-driven i18n). */
-  protected readonly zoneLabels = computed<Record<string, string>>(() => {
-    const out: Record<string, string> = {};
-    for (const zone of this.store.template().zones) {
-      out[zone.id] = this.zoneLabelSignals[zone.id]?.() ?? zone.labelKey;
-    }
-    return out;
+  /** the blank canvas has no fields to explain */
+  protected readonly hasTemplateInfo = computed(() => this.store.template().zones.length > 0);
+
+  /** The resolved texts of the open board's template: zone names and captions (store-driven i18n). */
+  protected readonly templateTexts = computed<Record<string, string>>(() => {
+    const ids = Object.keys(getTemplateTextKeys([this.store.template()]));
+    return Object.fromEntries(ids.map(id => [id, this.templateTextSignals[id]()]));
   });
 
   constructor() {

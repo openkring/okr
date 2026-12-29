@@ -50,6 +50,7 @@
     "itemOptions": "Editar elemento",
     "drawing": "Dibujo",
     "drawingMissing": "Este dibujo ya no está disponible.",
-    "drawingEmpty": "Este dibujo todavía está vacío."
+    "drawingEmpty": "Este dibujo todavía está vacío.",
+    "templateInfo": "Explicar la plantilla"
   }
 }

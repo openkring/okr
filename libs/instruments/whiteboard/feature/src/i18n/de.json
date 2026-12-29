@@ -50,6 +50,7 @@
     "itemOptions": "Element bearbeiten",
     "drawing": "Zeichnung",
     "drawingMissing": "Diese Zeichnung ist nicht mehr verfügbar.",
-    "drawingEmpty": "Diese Zeichnung ist noch leer."
+    "drawingEmpty": "Diese Zeichnung ist noch leer.",
+    "templateInfo": "Vorlage erklären"
   }
 }

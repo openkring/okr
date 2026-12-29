@@ -10,7 +10,11 @@
       "q1": "Oben links",
       "q2": "Oben rechts",
       "q3": "Unten links",
-      "q4": "Unten rechts"
+      "q4": "Unten rechts",
+      "q1Hint": "Zum Beispiel grosse Wirkung, kleiner Aufwand: zuerst angehen.",
+      "q2Hint": "Zum Beispiel grosse Wirkung, grosser Aufwand: gut planen.",
+      "q3Hint": "Zum Beispiel kleine Wirkung, kleiner Aufwand: nebenbei erledigen.",
+      "q4Hint": "Zum Beispiel kleine Wirkung, grosser Aufwand: eher weglassen."
     },
     "swot": {
       "label": "SWOT-Analyse",
@@ -18,7 +22,11 @@
       "strengths": "Stärken",
       "weaknesses": "Schwächen",
       "opportunities": "Chancen",
-      "threats": "Risiken"
+      "threats": "Risiken",
+      "strengthsHint": "Was könnt ihr gut? Was habt ihr anderen voraus?",
+      "weaknessesHint": "Was fehlt euch? Wo sind andere besser?",
+      "opportunitiesHint": "Welche Entwicklungen von aussen könnt ihr für euch nutzen?",
+      "threatsHint": "Was von aussen könnte euch schaden?"
     },
     "eisenhower": {
       "label": "Eisenhower-Matrix",
@@ -26,7 +34,27 @@
       "do": "Sofort erledigen",
       "schedule": "Terminieren",
       "delegate": "Delegieren",
-      "delete": "Weglassen"
+      "delete": "Weglassen",
+      "doHint": "Wichtig und dringend. Erledige diese Aufgaben selbst und gleich.",
+      "scheduleHint": "Wichtig, aber nicht dringend. Plane dafür einen festen Termin ein.",
+      "delegateHint": "Dringend, aber nicht wichtig. Gib diese Aufgaben weiter.",
+      "deleteHint": "Weder wichtig noch dringend. Diese Aufgaben kannst du streichen."
+    },
+    "bcg": {
+      "label": "BCG-Matrix",
+      "desc": "Ordne Angebote nach Marktanteil und Marktwachstum.",
+      "share": "Relativer Marktanteil",
+      "growth": "Marktwachstum",
+      "high": "Hoch",
+      "low": "Niedrig",
+      "stars": "Stars",
+      "starsHint": "Hohes Wachstum, hoher Anteil. In diese Angebote lohnt es sich, kräftig zu investieren.",
+      "questionMarks": "Fragezeichen",
+      "questionMarksHint": "Hohes Wachstum, niedriger Anteil. Investiere hier nur, wenn ein Angebot gute Chancen hat, ein Star zu werden.",
+      "cashCows": "Cash Cows",
+      "cashCowsHint": "Niedriges Wachstum, hoher Anteil. Diese Angebote bringen Geld ein. Nutze es für Stars und Fragezeichen.",
+      "dogs": "Arme Hunde",
+      "dogsHint": "Niedriges Wachstum, niedriger Anteil. Gib diese Angebote auf, verkaufe sie oder richte sie neu aus."
     }
   }
 }

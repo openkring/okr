@@ -50,6 +50,7 @@
     "itemOptions": "Edit item",
     "drawing": "Drawing",
     "drawingMissing": "This drawing is no longer available.",
-    "drawingEmpty": "This drawing is still empty."
+    "drawingEmpty": "This drawing is still empty.",
+    "templateInfo": "Explain the template"
   }
 }

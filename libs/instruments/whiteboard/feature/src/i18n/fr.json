@@ -50,6 +50,7 @@
     "itemOptions": "Modifier l'élément",
     "drawing": "Dessin",
     "drawingMissing": "Ce dessin n'est plus disponible.",
-    "drawingEmpty": "Ce dessin est encore vide."
+    "drawingEmpty": "Ce dessin est encore vide.",
+    "templateInfo": "Expliquer le modèle"
   }
 }

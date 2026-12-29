@@ -9,7 +9,7 @@ import { Color, ErrorNote, TextareaInput, TextareaInputI18n, TextInput, TextInpu
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { coerceBoolean } from '@okr/shared-util-core';
 
-import { WhiteboardI18n, whiteboardItemValidations } from '@okr/instruments-whiteboard-util';
+import { DEFAULT_NOTE_COLOR, WhiteboardI18n, whiteboardItemValidations } from '@okr/instruments-whiteboard-util';
 
 /**
  * Pure editor for one canvas item (note or label): its name (the only text on the canvas), description, link and
@@ -84,7 +84,6 @@ export class WhiteboardItemForm {
   }
 
   /** '' means "theme default"; the Color picker needs a concrete hex to display. */
-  private static readonly DEFAULT_NOTE_HEX = '#fff4b8';
   private static readonly DEFAULT_LABEL_HEX = '#000000';
 
   protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));
@@ -93,7 +92,7 @@ export class WhiteboardItemForm {
   protected readonly description = computed(() => this.item().description ?? '');
   protected readonly url = computed(() => this.item().url ?? '');
   protected readonly colorHex = computed(() => this.item().color
-    || (this.item().kind === 'label' ? WhiteboardItemForm.DEFAULT_LABEL_HEX : WhiteboardItemForm.DEFAULT_NOTE_HEX));
+    || (this.item().kind === 'label' ? WhiteboardItemForm.DEFAULT_LABEL_HEX : DEFAULT_NOTE_COLOR));
 
   protected readonly nameI18n = computed(() => ({
     name: 'text',

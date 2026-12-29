@@ -19,7 +19,7 @@ live cursors in v1 (last-write-wins per item on `pointerup`).
 
 | Field | Meaning |
 |-------|---------|
-| `templateKey` | references a **code-constant** `WhiteboardTemplate` (`@okr/instruments-whiteboard-util`); `''` = blank canvas; also `four-quadrant`, `swot`, `eisenhower`. The shape is code; the placed items are data. |
+| `templateKey` | references a **code-constant** `WhiteboardTemplate` (`@okr/instruments-whiteboard-util`); `''` = blank canvas; also `four-quadrant`, `swot`, `eisenhower`, `bcg` (with axis `captions` and zone `symbol`s). Each zone's `hintKey` explains what belongs there; the (i) button in the editor toolbar shows them (not on the blank canvas). The shape is code; the placed items are data. |
 | `items[]` | embedded `WhiteboardItem`s. `kind` = `sticker` (a **note**; the stored value kept its old name) \| `label` \| `drawing`; `text` = the name shown on the canvas; `description` = only in the edit dialog, `url` = shown as a link icon in the note's upper right corner (`getItemLink`), both absent on older items; `w`/`h` 0 = sized to its content (`isAutoSized`); `x/y/w/h` in **unscaled canvas coordinates** (pan/zoom lives on the viewport wrapper, not the item); `color` (note tint / label text colour, `''` = theme default); `ownerKey` (optional `Person`). |
 | `author` | `AvatarInfo` of the creator/owner. |
 | `visibility` | extends visibility beyond author + privileged. |
@@ -49,6 +49,7 @@ live, and turns canvas intents into single-document writes:
 | `WhiteboardEditorPage` | feature | full-page canvas host; reads `:whiteboardKey`, wires canvas → store. |
 | `WhiteboardEditModal` | feature | create/rename metadata (name, description, template, tags). |
 | `WhiteboardItemEditModal` | feature | per-item editor (name, description, link, colour, delete); read-only for viewers. |
+| `WhiteboardTemplateInfoModal` | feature | read-only: what the board's template is for and what belongs into each field. |
 | `WhiteboardCanvas` | ui | dumb pan/zoom renderer — hand-rolled DOM + CSS transform, native pointer drag; emits intents. |
 | `WhiteboardForm` / `WhiteboardItemForm` | ui | pure Signal-Forms field sets. |
 
@@ -56,6 +57,11 @@ live, and turns canvas intents into single-document writes:
 
 - `/whiteboard/:listId/:contextMenuName` → `WhiteboardList` (`isPrivilegedGuard`).
 - `/whiteboard/:whiteboardKey` → `WhiteboardEditorPage`.
+
+## Note colour
+
+A note without a colour is yellow (`DEFAULT_NOTE_COLOR`). Saving a note in its dialog remembers its
+colour on the device (`localStorage`), and the next new notes start with it, so everybody can write in their own colour.
 
 ## Library paths
 

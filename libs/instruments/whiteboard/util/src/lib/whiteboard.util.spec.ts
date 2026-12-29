@@ -34,7 +34,7 @@ import {
   zoneAtPoint,
   zoneOfItem,
 } from './whiteboard.util';
-import { FOUR_QUADRANT_WHITEBOARD, getWhiteboardTemplate, WHITEBOARD_TEMPLATES } from './whiteboard-templates';
+import { FOUR_QUADRANT_WHITEBOARD, getTemplateTextKeys, getWhiteboardTemplate, WHITEBOARD_TEMPLATES } from './whiteboard-templates';
 
 const TENANT = 'scs';
 
@@ -80,6 +80,13 @@ describe('createItem / createNote / createLabel', () => {
     expect(isAutoSized({ ...createNote(0, 0), w: 160, h: 120 })).toBe(true);
     expect(isAutoSized({ ...createLabel(0, 0), w: 220, h: 44 })).toBe(true);
     expect(isAutoSized(createItem('drawing', 0, 0))).toBe(false);
+  });
+
+  it('gives only a note the last used note colour', () => {
+    expect(createItem('sticker', 0, 0, '', '', '#03a9f4').color).toBe('#03a9f4');
+    expect(createItem('sticker', 0, 0).color).toBe('');
+    expect(createItem('label', 0, 0, '', '', '#03a9f4').color).toBe('');
+    expect(createItem('drawing', 0, 0, '', 'd1', '#03a9f4').color).toBe('');
   });
 
   it('gives every item a distinct key', () => {
@@ -166,6 +173,23 @@ describe('templates', () => {
   it('place SWOT and Eisenhower items in the right quadrant', () => {
     expect(zoneAtPoint(getWhiteboardTemplate('swot'), 900, 600)).toBe('swot-threats');
     expect(zoneAtPoint(getWhiteboardTemplate('eisenhower'), 900, 10)).toBe('eisenhower-schedule');
+  });
+
+  it('place BCG items by market share and growth, and nothing on the axes', () => {
+    const bcg = getWhiteboardTemplate('bcg');
+    expect(zoneAtPoint(bcg, 100, 100)).toBe('bcg-stars');
+    expect(zoneAtPoint(bcg, 700, 100)).toBe('bcg-question-marks');
+    expect(zoneAtPoint(bcg, 100, 600)).toBe('bcg-cash-cows');
+    expect(zoneAtPoint(bcg, 700, 600)).toBe('bcg-dogs');
+    expect(zoneAtPoint(bcg, 20, 300)).toBe('');
+  });
+
+  it('give every text on the canvas its own id', () => {
+    const count = WHITEBOARD_TEMPLATES.reduce((sum, t) => sum + (t.captions?.length ?? 0)
+      + t.zones.reduce((n, z) => n + 1 + (z.hintKey ? 1 : 0), 0), 0);
+    const keys = getTemplateTextKeys();
+    expect(Object.keys(keys).length).toBe(count);
+    expect(keys['bcg-stars.hint']).toBe('@instruments/whiteboard/util.template.bcg.starsHint');
   });
 });
 

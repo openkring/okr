@@ -11,12 +11,26 @@ import { WhiteboardItem } from '@okr/shared-models';
 export interface WhiteboardZone {
   id: string;        // stable zone key
   labelKey: string;  // i18n key for the zone caption (resolved via the store pattern, tenant-overridable)
-  hintKey: string;   // i18n key for an optional coaching hint; '' = none
+  hintKey: string;   // i18n key for an explanation of what belongs here, shown by the (i) button; '' = none
+  symbol?: string;   // emoji drawn large and faint in the zone, and next to its explanation
   x: number;         // zone rectangle, canvas coordinates
   y: number;
   w: number;
   h: number;
   color: string;     // zone tint; '' = no tint
+}
+
+/** Fixed text on the canvas outside the zones, e.g. an axis title or «high» / «low» along an axis. Centred in its box. */
+export interface WhiteboardCaption {
+  id: string;            // unique across all templates, like the zone ids
+  labelKey: string;      // i18n key
+  x: number;             // box, canvas coordinates
+  y: number;
+  w: number;
+  h: number;
+  isVertical?: boolean;  // reads from bottom to top
+  isAxis?: boolean;      // axis title: larger
+  arrow?: 'start' | 'end'; // the direction the axis grows in, seen in reading direction
 }
 
 /**
@@ -35,5 +49,6 @@ export interface WhiteboardTemplate {
   width: number;           // canvas width in canvas units
   height: number;          // canvas height in canvas units
   zones: WhiteboardZone[];
+  captions?: WhiteboardCaption[];
   defaultItems: WhiteboardItem[]; // starter notes/labels cloned onto a new board
 }

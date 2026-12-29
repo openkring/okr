@@ -10,7 +10,11 @@
       "q1": "En haut à gauche",
       "q2": "En haut à droite",
       "q3": "En bas à gauche",
-      "q4": "En bas à droite"
+      "q4": "En bas à droite",
+      "q1Hint": "Par exemple grand effet, petit effort : commence par là.",
+      "q2Hint": "Par exemple grand effet, grand effort : à bien planifier.",
+      "q3Hint": "Par exemple petit effet, petit effort : à faire en passant.",
+      "q4Hint": "Par exemple petit effet, grand effort : plutôt à laisser de côté."
     },
     "swot": {
       "label": "Analyse SWOT",
@@ -18,7 +22,11 @@
       "strengths": "Forces",
       "weaknesses": "Faiblesses",
       "opportunities": "Opportunités",
-      "threats": "Menaces"
+      "threats": "Menaces",
+      "strengthsHint": "Qu'est-ce que vous faites bien ? Où avez-vous de l'avance ?",
+      "weaknessesHint": "Qu'est-ce qui vous manque ? Où les autres sont-ils meilleurs ?",
+      "opportunitiesHint": "Quelles évolutions extérieures pouvez-vous mettre à profit ?",
+      "threatsHint": "Qu'est-ce qui, de l'extérieur, pourrait vous nuire ?"
     },
     "eisenhower": {
       "label": "Matrice d'Eisenhower",
@@ -26,7 +34,27 @@
       "do": "Faire immédiatement",
       "schedule": "Planifier",
       "delegate": "Déléguer",
-      "delete": "Éliminer"
+      "delete": "Éliminer",
+      "doHint": "Important et urgent. Fais ces tâches toi-même, tout de suite.",
+      "scheduleHint": "Important, mais pas urgent. Fixe une date pour ces tâches.",
+      "delegateHint": "Urgent, mais pas important. Confie ces tâches à quelqu'un.",
+      "deleteHint": "Ni important ni urgent. Tu peux abandonner ces tâches."
+    },
+    "bcg": {
+      "label": "Matrice BCG",
+      "desc": "Classe les offres selon la part de marché et la croissance du marché.",
+      "share": "Part de marché relative",
+      "growth": "Croissance du marché",
+      "high": "Élevée",
+      "low": "Faible",
+      "stars": "Vedettes",
+      "starsHint": "Croissance élevée, part élevée. Il vaut la peine d'investir fortement dans ces offres.",
+      "questionMarks": "Dilemmes",
+      "questionMarksHint": "Croissance élevée, part faible. N'investis ici que si une offre a de bonnes chances de devenir une vedette.",
+      "cashCows": "Vaches à lait",
+      "cashCowsHint": "Croissance faible, part élevée. Ces offres rapportent de l'argent. Utilise-le pour les vedettes et les dilemmes.",
+      "dogs": "Poids morts",
+      "dogsHint": "Croissance faible, part faible. Abandonne ces offres, vends-les ou repositionne-les."
     }
   }
 }

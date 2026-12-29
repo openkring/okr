@@ -21,6 +21,27 @@ import {
 
 import { WhiteboardEditModal } from './whiteboard-edit.modal';
 import { WhiteboardItemEditModal } from './whiteboard-item-edit.modal';
+import { WhiteboardTemplateInfoModal } from './whiteboard-template-info.modal';
+
+/** Per device: everybody keeps adding notes in their own colour, also the next time they open a board. */
+const NOTE_COLOR_KEY = 'okr.whiteboard.noteColor';
+
+/** localStorage can throw (private mode, blocked site data): new notes then start in the default colour. */
+function readNoteColor(): string {
+  try {
+    return localStorage.getItem(NOTE_COLOR_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function rememberNoteColor(color: string): void {
+  try {
+    localStorage.setItem(NOTE_COLOR_KEY, color);
+  } catch {
+    /* not remembered: the next note starts in the default colour */
+  }
+}
 
 export type WhiteboardState = {
   whiteboardKey: string;
@@ -158,6 +179,15 @@ export const WhiteboardStore = signalStore(
       await this.editMeta(whiteboard, false);
     },
 
+    /** The (i) button: what the open board's template is for. */
+    async showTemplateInfo(): Promise<void> {
+      const modal = await store.modalController.create({
+        component: WhiteboardTemplateInfoModal,
+        componentProps: { template: store.template() },
+      });
+      await modal.present();
+    },
+
     async editMeta(whiteboard: WhiteboardModel, readOnly = true): Promise<void> {
       const roles = store.appStore.getCategory('roles');
       const currentUser = store.currentUser();
@@ -208,7 +238,7 @@ export const WhiteboardStore = signalStore(
         board = store.whiteboard(); // re-read: may have changed while the picker was open
         if (!board) return;
       }
-      const item = createItem(kind, x, y, '', drawingKey);
+      const item = createItem(kind, x, y, '', drawingKey, readNoteColor());
       await store.whiteboardService.update({ ...board, items: [...board.items, item] }, store.currentUser());
     },
 
@@ -246,6 +276,7 @@ export const WhiteboardStore = signalStore(
       });
       modal.present();
       const { data, role } = await modal.onDidDismiss();
+      if (role === 'confirm' && data?.kind === 'sticker') rememberNoteColor(data.color); // the next new note gets it too
       const board = store.whiteboard(); // re-read: may have changed while the modal was open
       if (!board) return;
       if (role === 'confirm' && data) {

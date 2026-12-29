@@ -33,6 +33,7 @@ export const WHITEBOARD_I18N_KEYS = {
   addNote:                   F + 'editor.addNote',
   addLabel:                  F + 'editor.addLabel',
   chooseTemplate:            F + 'editor.chooseTemplate',
+  templateInfo:              F + 'editor.templateInfo',
   zoomIn:                    F + 'editor.zoomIn',
   zoomOut:                   F + 'editor.zoomOut',
   zoomReset:                 F + 'editor.zoomReset',

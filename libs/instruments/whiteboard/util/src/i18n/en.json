@@ -10,7 +10,11 @@
       "q1": "Top left",
       "q2": "Top right",
       "q3": "Bottom left",
-      "q4": "Bottom right"
+      "q4": "Bottom right",
+      "q1Hint": "For example high impact, low effort: start here.",
+      "q2Hint": "For example high impact, high effort: plan it well.",
+      "q3Hint": "For example low impact, low effort: do it on the side.",
+      "q4Hint": "For example low impact, high effort: better leave it out."
     },
     "swot": {
       "label": "SWOT analysis",
@@ -18,7 +22,11 @@
       "strengths": "Strengths",
       "weaknesses": "Weaknesses",
       "opportunities": "Opportunities",
-      "threats": "Threats"
+      "threats": "Threats",
+      "strengthsHint": "What are you good at? Where are you ahead of others?",
+      "weaknessesHint": "What are you missing? Where are others better?",
+      "opportunitiesHint": "Which developments from outside can you use?",
+      "threatsHint": "What from outside could harm you?"
     },
     "eisenhower": {
       "label": "Eisenhower matrix",
@@ -26,7 +34,27 @@
       "do": "Do immediately",
       "schedule": "Schedule",
       "delegate": "Delegate",
-      "delete": "Eliminate"
+      "delete": "Eliminate",
+      "doHint": "Important and urgent. Do these tasks yourself, right away.",
+      "scheduleHint": "Important, but not urgent. Set a fixed date for them.",
+      "delegateHint": "Urgent, but not important. Hand these tasks over.",
+      "deleteHint": "Neither important nor urgent. You can drop these tasks."
+    },
+    "bcg": {
+      "label": "BCG matrix",
+      "desc": "Arrange offers by market share and market growth.",
+      "share": "Relative market share",
+      "growth": "Market growth",
+      "high": "High",
+      "low": "Low",
+      "stars": "Stars",
+      "starsHint": "High growth, high share. It pays to invest heavily in these offers.",
+      "questionMarks": "Question marks",
+      "questionMarksHint": "High growth, low share. Invest here only if an offer has a good chance of becoming a star.",
+      "cashCows": "Cash cows",
+      "cashCowsHint": "Low growth, high share. These offers bring in money. Use it for stars and question marks.",
+      "dogs": "Dogs",
+      "dogsHint": "Low growth, low share. Give these offers up, sell them or reposition them."
     }
   }
 }

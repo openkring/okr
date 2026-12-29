@@ -10,6 +10,8 @@ import { getWhiteboardTemplate } from './whiteboard-templates';
 /*-------------------------- default item sizes --------------------------------*/
 
 /** Assumed size of a new note (canvas units), used to place it; the note itself is sized to its content. */
+/** the fill of a note without a colour of its own */
+export const DEFAULT_NOTE_COLOR = '#ffeb3b';
 export const DEFAULT_NOTE_WIDTH = 160;
 export const DEFAULT_NOTE_HEIGHT = 120;
 /** Assumed size of a new label, used to place it — a wide, short text line. */
@@ -72,10 +74,11 @@ export function createWhiteboard(tenantId: string, name = '', templateKey = ''):
 /**
  * A new canvas item of the given kind at (x, y). A drawing gets its default size, a note or label is sized to its content.
  * @param drawingKey the drawing a `drawing` item shows; ignored for the other kinds
+ * @param noteColor the fill of a new note, '' = `DEFAULT_NOTE_COLOR`; ignored for the other kinds
  */
-export function createItem(kind: WhiteboardItemKind, x: number, y: number, text = '', drawingKey = ''): WhiteboardItem {
+export function createItem(kind: WhiteboardItemKind, x: number, y: number, text = '', drawingKey = '', noteColor = ''): WhiteboardItem {
   const { w, h } = kind === 'drawing' ? itemFootprint(kind) : { w: 0, h: 0 };
-  const item: WhiteboardItem = { key: crypto.randomUUID(), kind, text, description: '', url: '', x, y, w, h, color: '', ownerKey: '' };
+  const item: WhiteboardItem = { key: crypto.randomUUID(), kind, text, description: '', url: '', x, y, w, h, color: kind === 'sticker' ? noteColor : '', ownerKey: '' };
   if (kind === 'drawing') item.drawingKey = drawingKey;
   return item;
 }
