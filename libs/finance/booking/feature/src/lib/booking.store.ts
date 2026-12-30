@@ -38,6 +38,7 @@ import {
   collectReceiptPayments,
   bookingWriteErrorReason,
   copyBooking,
+  currentYearZurich,
   JournalRow,
   journalLoadRange,
   journalYearOptions,
@@ -49,6 +50,7 @@ import {
   matchesJournalSearch,
   monthGroupKey,
   monthGroupLabel,
+  receiptMail,
   ReceiptParty,
   runningSaldoByBooking,
   toAccountJournalRows,
@@ -828,7 +830,8 @@ export const BookingStore = signalStore(
       // member-visible postal address from the address-directory projection instead.
       const parentKey = `${cp.modelType === 'org' ? OrgModelName : PersonModelName}.${cp.key}`;
       const readsVault = readsAddressVault(store.appStore.currentUser(), parentKey);
-      if (!readsVault) await store.appStore.loadDirectory([parentKey]);
+      // the directory also has the email address the receipt can be sent to
+      await store.appStore.loadDirectory([parentKey]);
       const address = readsVault
         ? await firstValueFrom(store.addressService.getFavoritePostalAddress(parentKey).pipe(take(1)))
         : getDirectoryPostalAddress(store.appStore.getDirectoryEntry(parentKey)?.entries, store.appStore.tenantId(), parentKey);
@@ -850,10 +853,8 @@ export const BookingStore = signalStore(
         return;
       }
 
-      const payload = {
-        ...(action.staticPayload ?? {}),
-        ...buildReceiptPayload(party, address, payments, year, (accountId) => this.receiptLabel(action, accountId)),
-      };
+      const recipient = buildReceiptPayload(party, address, payments, year, (accountId) => this.receiptLabel(action, accountId));
+      const payload = { ...(action.staticPayload ?? {}), ...recipient };
 
       try {
         const res = await store.docGenerationService.generate({
@@ -862,11 +863,28 @@ export const BookingStore = signalStore(
           options: {
             outputFormat: action.outputFormat ?? 'pdf',
             storageMode: 'persist',
+            ...(action.filename ? { filename: action.filename.replace('{year}', String(year)) } : {}),
             margin: { top: '0', right: '0', bottom: '0', left: '0' },
             metadata: { entityType: 'booking', entityId: booking.okey },
           },
         });
-        window.open(res.url, '_blank');
+        if (res.outputFormat !== 'pdf') { window.open(res.url, '_blank'); return; }
+        // dynamic: the preview brings the mail composer, only needed once somebody creates a receipt
+        const { PdfPreviewModal } = await import('@okr/content-pdf-template-ui');
+        const modal = await store.modalController.create({
+          component: PdfPreviewModal,
+          cssClass: ['modal-wide', 'modal-fixed-height'],
+          componentProps: {
+            url: res.url,
+            title: res.filename,
+            filename: res.filename,
+            outputFormat: res.outputFormat,
+            storagePath: res.storagePath,
+            recipientEmail: store.appStore.getDirectoryEntry(parentKey)?.favEmail ?? '',
+            mailDefaults: { ...receiptMail(action, year, currentYearZurich(new Date())), greeting: String(recipient['greeting'] ?? '') },
+          },
+        });
+        await modal.present();
       } catch {
         await this.toast(store.i18n.action_failed());
       }

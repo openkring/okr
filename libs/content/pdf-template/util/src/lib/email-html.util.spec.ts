@@ -1,6 +1,6 @@
 import '@angular/compiler';
 import { describe, it, expect } from 'vitest';
-import { emailBodyHasContent, emailDomainOf, isSenderDomainAllowed, MAIL_LAYOUT_SLOT_BODY, MAIL_LAYOUT_SLOT_ID, parseEmails, withLayoutSlot } from './email-html.util';
+import { emailBodyHasContent, emailDomainOf, isSenderDomainAllowed, MAIL_LAYOUT_SLOT_BODY, MAIL_LAYOUT_SLOT_ID, parseEmails, personalMailGreeting, withLayoutSlot } from './email-html.util';
 
 describe('parseEmails', () => {
   it('splits on comma and trims', () => {
@@ -82,4 +82,14 @@ describe('withLayoutSlot', () => {
   it('is undefined when the slot is not in the rendering', () => {
     expect(withLayoutSlot('<p>Hallo</p>')).toBeUndefined();
   });
+});
+
+describe('personalMailGreeting', () => {
+  it('greets the only recipient', () => expect(personalMailGreeting('Liebe Anna', 'a@x.ch', '')).toBe('Liebe Anna'));
+  it.each([
+    ['two recipients', 'Liebe Anna', 'a@x.ch, b@x.ch', ''],
+    ['a Bcc', 'Liebe Anna', 'a@x.ch', 'b@x.ch'],
+    ['no recipient', 'Liebe Anna', '', ''],
+    ['no greeting', '', 'a@x.ch', ''],
+  ])('gives none for %s', (_, greeting, to, bcc) => expect(personalMailGreeting(greeting, to, bcc)).toBeUndefined());
 });

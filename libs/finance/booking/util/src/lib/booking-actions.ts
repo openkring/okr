@@ -15,6 +15,8 @@ export const BOOKING_ACTIONS: BookingAction[] = [
     templateId: 'gss-spendenbestaetigung',
     accountLabels: { '3401': 'Mitgliederbeitrag', '3407': 'Spende' },
     outputFormat: 'pdf',
+    filename: 'Gönnerbestätigung {year}.pdf',
+    mail: { layoutKey: 'email-layout-gss-goennerbestaetigung_scs', subject: 'Deine definitive Gönnerbestätigung {year}' },
     staticPayload: { logoUrl: 'https://bkaiser.imgix.net/tenant/scs/logo/gss.png' },
     labelKey: '@finance/booking/feature.action.createReceipt',
     icon: 'document',

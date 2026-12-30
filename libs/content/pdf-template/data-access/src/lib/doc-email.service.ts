@@ -45,6 +45,8 @@ export interface SendDocumentByEmailRequest {
   filename: string;
   /** What the mail names as «Beilage»; without it, `filename`. */
   attachmentName?: string;
+  /** «Liebe Anna» for the template's `{{greeting}}`; only a mail to a single address, never a queued bulk send. */
+  greeting?: string;
   /** Additional user-picked files attached inline. */
   extraAttachments?: InlineAttachment[];
   /** Tenant the job belongs to — required for a queued bulk send. */
@@ -141,6 +143,8 @@ export interface RenderPreviewRequest {
   pageKey?: string;
   layout: EmailLayoutChoice;
   attachmentName?: string;
+  /** «Liebe Anna» for the template's `{{greeting}}`; only with `body` */
+  greeting?: string;
   /** the events of a Versand with answer links, to show the link block in the preview */
   answerEvents?: { name: string; when: string }[];
   /** a newsletter's Versand: the preview shows its unsubscribe line as an inactive sample (spec 1.176 §8.4) */
@@ -193,6 +197,7 @@ export class DocEmailService {
       ...(req.from ? { from: req.from } : {}),
       subject: req.subject,
       ...this.contentFields(req),
+      ...(req.greeting ? { greeting: req.greeting } : {}),
       appId: this.env.appId,
       attachments: this.attachmentRefs(req),
     });
@@ -236,6 +241,7 @@ export class DocEmailService {
       ...(req.body !== undefined ? { body: req.body } : {}),
       layout: req.layout,
       ...(req.attachmentName ? { attachmentName: req.attachmentName } : {}),
+      ...(req.greeting ? { greeting: req.greeting } : {}),
       ...(req.answerEvents?.length ? { answerEvents: req.answerEvents } : {}),
       ...(req.groupKey ? { groupKey: req.groupKey } : {}),
       ...(req.webVersion !== undefined ? { webVersion: req.webVersion } : {}),

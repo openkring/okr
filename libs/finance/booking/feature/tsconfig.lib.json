@@ -20,6 +20,7 @@
     { "path": "../../../cms/menu/feature/tsconfig.lib.json" },
     { "path": "../../../comment/feature/tsconfig.lib.json" },
     { "path": "../../../content/pdf-template/data-access/tsconfig.lib.json" },
+    { "path": "../../../content/pdf-template/ui/tsconfig.lib.json" },
     { "path": "../../account/data-access/tsconfig.lib.json" },
     { "path": "../../accounting/data-access/tsconfig.lib.json" },
     { "path": "../../accounting/feature/tsconfig.lib.json" },

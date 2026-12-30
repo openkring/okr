@@ -4,11 +4,18 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import {
   IonButton, IonCol, IonContent, IonGrid, IonIcon, IonRow, ModalController,
 } from '@ionic/angular';
+import type { EmailLayoutChoice } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Header } from '@okr/shared-ui';
 import { I18nService } from '@okr/shared-i18n';
 import { PDF_PREVIEW_I18N_KEYS, PdfPreviewI18n } from '@okr/content-pdf-template-util';
 import { EmailComposerModal } from './email-composer.modal';
+
+export interface DocumentMailDefaults {
+  subject?: string;
+  layout?: EmailLayoutChoice;
+  greeting?: string;
+}
 
 @Component({
   selector: 'okr-pdf-preview-modal',
@@ -72,6 +79,8 @@ export class PdfPreviewModal {
   public readonly storagePath = input<string>('');
   public readonly recipientEmail = input<string | undefined>(undefined);
   public readonly recipientName = input<string | undefined>(undefined);
+  /** What the mail starts with (subject, Vorlage, greeting of the recipient); without it the composer's own defaults. */
+  public readonly mailDefaults = input<DocumentMailDefaults>({});
 
   protected readonly titleText = computed(() => this.title() || this.i18n.title());
 
@@ -92,6 +101,9 @@ export class PdfPreviewModal {
         storagePath: this.storagePath(),
         filename: this.filename(),
         outputFormat: this.outputFormat(),
+        subjectDefault: this.mailDefaults().subject ?? '',
+        layoutDefault: this.mailDefaults().layout ?? 'standard',
+        greeting: this.mailDefaults().greeting ?? '',
       },
       cssClass: 'modal-wide',
     });
@@ -104,6 +116,9 @@ export class PdfPreviewModal {
     const a = document.createElement('a');
     a.href = u;
     a.download = this.filename();
+    // the file is on another origin, where browsers ignore `download`: without a new tab it would replace the app
+    a.target = '_blank';
+    a.rel = 'noopener';
     a.click();
   }
 }

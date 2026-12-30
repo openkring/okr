@@ -57,3 +57,11 @@ export function withLayoutSlot(rendered: string): string | undefined {
   if (rendered.includes(MAIL_LAYOUT_SLOT_ID)) return rendered.replace(MAIL_LAYOUT_SLOT_ID, marker);
   return undefined;
 }
+
+/**
+ * The greeting («Liebe Anna») a document mail hands to its template: only for a mail to a single address and
+ * without Bcc, as everybody else would read it too. Undefined = the template shows its own neutral greeting.
+ */
+export function personalMailGreeting(greeting: string, to: string, bcc: string): string | undefined {
+  return greeting && parseEmails(to).length === 1 && parseEmails(bcc).length === 0 ? greeting : undefined;
+}

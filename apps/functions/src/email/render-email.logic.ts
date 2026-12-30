@@ -161,3 +161,14 @@ export function sharedMailVariables(app: { appName: string; appDomain: string; c
     ...(includeContact ? { contact_email: app.contactEmail } : {}),
   };
 }
+
+/** Longest greeting a client may hand over: «Guten Tag» and a long first name. */
+const MAX_GREETING = 100;
+
+/**
+ * The greeting a client sent for the layout's `{{greeting}}`, as one line of text. Anything that is not text gives '',
+ * so the layout shows its own neutral greeting. The layout escapes it in the html half.
+ */
+export function mailGreetingOf(value: unknown): string {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, MAX_GREETING) : '';
+}

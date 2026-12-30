@@ -705,6 +705,7 @@ export function callerMaySendFor(userData: Record<string, unknown> | undefined, 
  * @param body              composer body: the server sanitises it and wraps it in `layout` (html and text halves)
  * @param layout            'standard' (default) or 'plain'; only with `body`
  * @param attachmentName    file name shown as the «Beilage» note; only with `body`
+ * @param greeting          greeting of the one recipient («Liebe Anna») for the layout's `{{greeting}}`; only with `body`
  * @param from              sender address (derived from app config for password reset)
  * @param subject           email subject line (derived from app config for password reset)
  * (the email provider is decided by the server from app-config/{appId}.emailProvider; a `provider` sent by the client is ignored)
@@ -719,7 +720,7 @@ export const sendEmail = onSecureCall('sendEmail',
     enforceAppCheck: true,
     secrets: ['MAILGUN_SMTP_PASSWORD', 'MAILTRAP_APIKEY', 'NETZONE_SMTP_PASSWORD', 'MAILTRAP_TEST_USER', 'MAILTRAP_TEST_PASS', 'SENTRY_FUNCTIONS_DSN'],
   },
-  async (request: CallableRequest<{ to: string[]; cc?: string[]; bcc?: string[]; appId: string; html?: string; body?: string; layout?: EmailLayoutChoice; attachmentName?: string; from?: string; subject?: string; provider?: string; template?: string; templateVariables?: Record<string, string>; attachments?: AttachmentRef[]; loginId?: string; tenantId?: string }>) => {
+  async (request: CallableRequest<{ to: string[]; cc?: string[]; bcc?: string[]; appId: string; html?: string; body?: string; layout?: EmailLayoutChoice; attachmentName?: string; greeting?: string; from?: string; subject?: string; provider?: string; template?: string; templateVariables?: Record<string, string>; attachments?: AttachmentRef[]; loginId?: string; tenantId?: string }>) => {
     const CF_NAME = 'sendEmail';
     checkAppCheckToken(request as any, CF_NAME);
 
@@ -800,6 +801,8 @@ export const sendEmail = onSecureCall('sendEmail',
           body: request.data.body,
           layout: asLayoutChoice(request.data.layout),
           attachmentName: request.data.attachmentName,
+          // one mail goes to every address: a personal greeting only fits a single one
+          greeting: recipients.length === 1 ? request.data.greeting : undefined,
         }));
       } catch (error) {
         // No address, no body in the log or the report: only what identifies the cause.

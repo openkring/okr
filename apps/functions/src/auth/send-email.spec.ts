@@ -158,6 +158,13 @@ describe('sendEmail: composer body', () => {
     expect(state.sent[0]['text']).toBe('wrapped text');
   });
 
+  it('hands over the greeting for a single recipient only', async () => {
+    await sendEmail.run(req({ ...composed, body: '<p>x</p>', greeting: 'Liebe Anna' }));
+    await sendEmail.run(req({ ...composed, to: ['a@x.ch', 'b@x.ch'], body: '<p>x</p>', greeting: 'Liebe Anna' }));
+    expect(state.composed[0][1]).toMatchObject({ greeting: 'Liebe Anna' });
+    expect((state.composed[1][1] as Record<string, unknown>)['greeting']).toBeUndefined();
+  });
+
   it('defaults the layout to standard', async () => {
     await sendEmail.run(req({ ...composed, body: '<p>x</p>' }));
     expect(state.composed[0][1]).toMatchObject({ layout: 'standard' });

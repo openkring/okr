@@ -1,4 +1,4 @@
-import { BookingAction } from './booking-action.model';
+import { BookingAction, GenerateDocumentAction } from './booking-action.model';
 import { AddressModel, AvatarInfo, BookingLineModel, BookingModel, OrgModel, PersonModel } from '@okr/shared-models';
 import { convertDateFormatToString, DateFormat, personGreeting } from '@okr/shared-util-core';
 
@@ -126,4 +126,13 @@ export function buildReceiptPayload(
     date: payments.length ? toViewDate(payments[payments.length - 1].date) : '',
     amount: formatChf(total),
   };
+}
+
+/**
+ * Subject and Vorlage of the mail that carries a receipt. Only a past year is definitive: the receipt of the running
+ * year gets neither, so the mail never calls it definitive.
+ */
+export function receiptMail(action: GenerateDocumentAction, year: number, currentYear: number): { subject?: string; layout?: string } {
+  if (!action.mail || year >= currentYear) return {};
+  return { subject: action.mail.subject.replace('{year}', String(year)), layout: action.mail.layoutKey };
 }

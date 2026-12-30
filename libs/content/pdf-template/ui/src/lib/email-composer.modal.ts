@@ -28,7 +28,7 @@ import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { I18nService } from '@okr/shared-i18n';
 import {
   ACTIVE_MAILING_CHANNELS, applyHouseholds, buildVersandRows, EMAIL_ONLY_MAILING_CHANNELS, emailBodyHasContent, emailLayoutOptions, emailOnlyDeliveries,
-  GROUP_ADMIN_MAILING_CHANNELS, groupReachWarnings, hasPostDelivery, isSenderDomainAllowed,
+  personalMailGreeting, GROUP_ADMIN_MAILING_CHANNELS, groupReachWarnings, hasPostDelivery, isSenderDomainAllowed,
   nonPdfAttachmentNames, parseEmails, sharedEmailCount, untickEmailAddress, withLinksInNewTab, toggleDelivery, versandBcc, versandDeliveries,
   EmailComposerFormModel, emailComposerValidations, VersandDeliveries, VersandEvent, VersandRow,
   EMAIL_COMPOSER_I18N_KEYS, EMAIL_COMPOSER_MSG_KEYS, EmailComposerI18n, isLetterPictureRefusal, mailEditorWanted, MailPageMeta, mailPageRefusalBlockId,
@@ -622,6 +622,10 @@ export class EmailComposerModal {
   public readonly fromDefault    = input<string>('');
   public readonly subjectDefault = input<string>('');
   public readonly bodyDefault    = input<string>('');
+  /** Preselected Vorlage (key of an email layout); without effect while the tenant does not offer it. */
+  public readonly layoutDefault  = input<EmailLayoutChoice>('standard');
+  /** Greeting of the one recipient («Liebe Anna»), shown by a Vorlage that has a place for it. */
+  public readonly greeting       = input<string>('');
   /** Prefilled blocks of a Versand mail (e.g. a news article sent as it is); win over `bodyDefault`. Empty = the composer's own. */
   public readonly blocksDefault  = input<MailBlock[]>([]);
   /** The server decides the sender (a group admin's mail): show it, but don't let it be changed. */
@@ -802,10 +806,12 @@ export class EmailComposerModal {
       .map((row) => row.personKey);
     return groupReachWarnings(this.chosenEvents(), emailKeys, this.membersByGroup());
   });
-  /** The Senden toolbar appears once something changed and the mail can go out (canSend). */
+  /** The caller's Vorlage already holds the whole text (e.g. a Gönnerbestätigung): the mail can go out without a change. */
+  private readonly isReadyMade = computed(() => this.layoutDefault() !== 'standard' && this.layout() === this.layoutDefault());
+  /** The Senden toolbar appears once something changed (or the mail came ready-made) and the mail can go out (canSend). */
   protected readonly showConfirmation = computed(() => this.showSendHints() && this.canSend());
   /** After the first change the reach and post hints explain how (or why not yet) the mail is sent. */
-  protected readonly showSendHints = computed(() => this.isDirty() && !this.isSending() && !this.letters());
+  protected readonly showSendHints = computed(() => (this.isDirty() || this.isReadyMade()) && !this.isSending() && !this.letters());
   /** A valid form; a Versand also needs its Zustellung loaded and at least one ticked recipient. */
   protected readonly canSend = computed(() =>
     this.composerForm().valid()
@@ -826,6 +832,7 @@ export class EmailComposerModal {
   protected readonly postNeedsSubject = computed(() => this.subject().trim().length === 0);
   protected readonly body     = computed(() => this.formData().body);
   protected readonly layout   = computed(() => this.formData().layout);
+  private readonly mailGreeting = computed(() => personalMailGreeting(this.greeting(), this.formData().to, this.formData().bcc));
 
   /** Vorlage: standard and plain first, then the tenant's further email layouts by name (spec 1.145). */
   private readonly emailTemplates = toSignal(this.templateService.listEmailTemplates(), { initialValue: [] });
@@ -1036,6 +1043,13 @@ export class EmailComposerModal {
         this.formData.update((vm) => ({ ...vm, subject: `${prefix} ${this.filename()}` }));
       });
     });
+    // The tenant's layouts arrive after the form is built: preselect the wanted one then, while the form is still pristine.
+    effect(() => {
+      const layout = this.initialLayout();
+      untracked(() => {
+        if (!this.isDirty() && layout !== this.layout()) this.formData.update((vm) => ({ ...vm, layout }));
+      });
+    });
     // A Versand: the template's head and foot for the editor, again whenever another template is chosen; the editor gets them as they come.
     effect(() => {
       if (!this.isVersand()) return;
@@ -1054,6 +1068,7 @@ export class EmailComposerModal {
       const body = this.body();
       const layout = this.layout();
       const attachmentName = this.attachmentName();
+      const greeting = this.mailGreeting();
       const events = this.chosenEvents();
       // only a Versand shows the newsletter's unsubscribe line and the web version: no other composer asks again for them
       const groupKey = this.isVersand() ? this.groupKey() : '';
@@ -1061,7 +1076,7 @@ export class EmailComposerModal {
       this.pageVersion();
       untracked(() => {
         if (open && this.hasContent()) {
-          void this.loadPreview(body, layout, attachmentName, events, { groupKey, webVersion });
+          void this.loadPreview(body, layout, attachmentName, events, { groupKey, webVersion, greeting });
         } else {
           this.previewRequest++;       // leaving the preview (or nothing to show): a late response is stale
           this.previewLoading.set(false);
@@ -1424,6 +1439,11 @@ export class EmailComposerModal {
     return domain ? `app@${domain}` : '';
   }
 
+  private initialLayout(): EmailLayoutChoice {
+    const wanted = this.layoutDefault();
+    return this.layoutChoices().includes(wanted) ? wanted : 'standard';
+  }
+
   private buildInitial(): EmailComposerFormModel {
     const fallback = this.defaultAddress();
     const prefix = untracked(() => this.i18n.subject_prefix());
@@ -1436,7 +1456,7 @@ export class EmailComposerModal {
       bcc: this.isVersand() ? untracked(() => versandBcc(this.versandRows(), this.initialDeliveries)).join(', ') : this.bcc(),
       subject: this.subjectDefault() || this.initialSubject(prefix),
       body: this.bodyDefault() || '<p></p>',
-      layout: 'standard',
+      layout: untracked(() => this.initialLayout()),
     };
   }
 
@@ -1492,7 +1512,7 @@ export class EmailComposerModal {
    * only the latest request may write its result: an older response is dropped.
    */
   private async loadPreview(
-    body: string, layout: EmailLayoutChoice, attachmentName: string, events: VersandEvent[], page: { groupKey: string; webVersion: boolean },
+    body: string, layout: EmailLayoutChoice, attachmentName: string, events: VersandEvent[], page: { groupKey: string; webVersion: boolean; greeting?: string },
   ): Promise<void> {
     const request = ++this.previewRequest;
     this.previewLoading.set(true);
@@ -1511,7 +1531,7 @@ export class EmailComposerModal {
       if (request !== this.previewRequest) return;
       // a Versand's preview also shows the unsubscribe line of a newsletter and «Im Browser ansehen», as inactive samples (spec 1.176 §8.4)
       const rendered = await this.docEmailService.renderPreview({
-        ...(this.isVersand() ? { pageKey: this.draft.pageKey() } : { body }), layout, attachmentName,
+        ...(this.isVersand() ? { pageKey: this.draft.pageKey() } : { body, greeting: page.greeting }), layout, attachmentName,
         ...(events.length > 0 ? { answerEvents: events.map((e) => ({ name: e.name, when: e.when })) } : {}),
         ...(this.isVersand() && page.groupKey ? { groupKey: page.groupKey } : {}),
         ...(this.isVersand() ? { webVersion: page.webVersion } : {}),
@@ -2116,6 +2136,7 @@ export class EmailComposerModal {
         storagePath: this.storagePath(),
         filename: this.filename(),
         attachmentName: this.attachmentName(),
+        greeting: this.mailGreeting(),
         extraAttachments: this.extraAttachments(),
       };
       // A Versand goes through `sendMailing`, which checks the sender and fans out by delivery type

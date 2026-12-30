@@ -15,7 +15,7 @@ import { getAppEmailConfig } from '../auth/email-templates';
 import { sanitizeEmailBody, sanitizeResetMail } from '../pdf/sanitize';
 import { reportToSentry } from '../srv/sentry';
 import { htmlToText } from './html-to-text';
-import { keepsItsNesting, layoutHasContent, layoutTargetFor, layoutWidthVariables, placeResetLink, sharedMailVariables, SHARED_TEMPLATE_OWNER } from './render-email.logic';
+import { keepsItsNesting, layoutHasContent, layoutTargetFor, layoutWidthVariables, mailGreetingOf, placeResetLink, sharedMailVariables, SHARED_TEMPLATE_OWNER } from './render-email.logic';
 import { RenderedFooter, renderFooter, reportFooterFault } from './render-footer';
 import { compiled, firestoreTemplateReader, readOwned, Resolved, resolvedFrom, TemplateReader } from './template-reader';
 
@@ -45,6 +45,8 @@ export interface RenderEmailRequest {
   /** For the text template only: the layout, also tenant-editable, sees the shared variables and the content. */
   variables?: Record<string, string>;
   attachmentName?: string;
+  /** Fills `{{greeting}}` of the layout, e.g. «Liebe Anna» (a mail to one person only). Without it the variable is empty. */
+  greeting?: string;
   /** Passes `contact_email` to the layout (composer mail only). */
   includeContact?: boolean;
   /** Do not drop to the plain layout when the tenant has no standard layout. */
@@ -164,15 +166,15 @@ async function prepareEmail(req: RenderEmailRequest, read: TemplateReader): Prom
   if (!layoutHasContent(layout.html) || !layoutHasContent(layout.text)) {
     throw new EmailTemplateError('The email layout has no content slot', 'layout-without-content');
   }
-  const widths = layoutWidthVariables(layout.mailWidth);
+  const own = { ...shared, ...layoutWidthVariables(layout.mailWidth), greeting: req.greeting ?? '' };
   return {
     footerKey: layout.footerKey,
     // never sees the content or a caller's variable: `renderFooter` fills it with the shared ones only
     footer: await renderFooter(req.tenantId, layout.footerKey, read),
     framed: async (footer) => ({
       subject,
-      html: (await compiled(layout, 'html'))({ ...shared, ...widths, content: contentHtml, footer: footer?.html ?? '' }),
-      text: (await compiled(layout, 'text'))({ ...shared, ...widths, content: contentText, footer: footer?.text ?? '' }),
+      html: (await compiled(layout, 'html'))({ ...own, content: contentHtml, footer: footer?.html ?? '' }),
+      text: (await compiled(layout, 'text'))({ ...own, content: contentText, footer: footer?.text ?? '' }),
     }),
   };
 }
@@ -184,7 +186,7 @@ async function prepareEmail(req: RenderEmailRequest, read: TemplateReader): Prom
  */
 export async function composeBody(
   tenantId: string,
-  input: { body: string; layout?: EmailLayoutChoice; attachmentName?: unknown },
+  input: { body: string; layout?: EmailLayoutChoice; attachmentName?: unknown; greeting?: unknown },
   read: TemplateReader = firestoreTemplateReader
 ): Promise<RenderedEmail> {
   const body = await sanitizeEmailBody(input.body);
@@ -194,7 +196,7 @@ export async function composeBody(
   // unless the attachment note gives it content.
   if (!attachmentName && !htmlToText(body) && !/<img\s[^>]*\bsrc=/i.test(body)) throw new EmailTemplateError('The mail body is empty', 'no-content');
   return renderEmail(
-    { tenantId, layout: input.layout ?? 'standard', body, attachmentName: attachmentName || undefined, includeContact: true },
+    { tenantId, layout: input.layout ?? 'standard', body, attachmentName: attachmentName || undefined, greeting: mailGreetingOf(input.greeting), includeContact: true },
     read
   );
 }

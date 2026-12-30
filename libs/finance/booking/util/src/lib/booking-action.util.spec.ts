@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { matchActions, buildReceiptPayload, collectReceiptPayments, ReceiptPayment } from './booking-action.util';
-import { BookingAction } from './booking-action.model';
+import { matchActions, buildReceiptPayload, collectReceiptPayments, receiptMail, ReceiptPayment } from './booking-action.util';
+import { BookingAction, GenerateDocumentAction } from './booking-action.model';
 import * as utilCore from '@okr/shared-util-core';
 import { AddressModel, OrgModel, PersonModel, BookingModel, BookingLineModel, AvatarInfo } from '@okr/shared-models';
 
@@ -172,4 +172,13 @@ describe('collectReceiptPayments', () => {
     refund.set('gift', [line('gift', 'k3407', 25000), line('gift', 'k3407', 0, 25000)]);
     expect(collectReceiptPayments(ANNA, 2026, ['3407'], bookings, refund, ACCOUNT_IDS).map((p) => p.date)).toEqual(['20260801']);
   });
+});
+
+describe('receiptMail', () => {
+  const action = { mail: { layoutKey: 'layout-x', subject: 'Bestätigung {year}' } } as GenerateDocumentAction;
+
+  it('gives a past year its Vorlage and subject', () =>
+    expect(receiptMail(action, 2026, 2027)).toEqual({ subject: 'Bestätigung 2026', layout: 'layout-x' }));
+  it('never calls the receipt of the running year definitive', () => expect(receiptMail(action, 2026, 2026)).toEqual({}));
+  it('is empty for an action without a mail', () => expect(receiptMail({} as GenerateDocumentAction, 2025, 2026)).toEqual({}));
 });

@@ -19,6 +19,10 @@ export interface GenerateDocumentAction extends BaseBookingAction {
   staticPayload?: Record<string, unknown>;  // merged into the built payload (e.g. logoUrl)
   /** Row label per trigger account on the generated document, e.g. { '3407': 'Spende' }. Falls back to the account name. */
   accountLabels?: Record<string, string>;
+  /** File name of the document, also named in the mail; `{year}` = the year of the receipt. */
+  filename?: string;
+  /** The mail of a definitive receipt (a past year), in the language of the document: Vorlage and subject (`{year}`). */
+  mail?: { layoutKey: string; subject: string };
 }
 
 /** Future variant — open a task to a responsible person. Not dispatched yet. */

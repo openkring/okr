@@ -757,3 +757,27 @@ describe('composeBody', () => {
     await expect(composeBody('scs', { body: '<img src="http://a.ch/a.png">' }, readerOf(base))).rejects.toMatchObject({ code: 'no-content' });
   });
 });
+
+describe('composeBody: the greeting of the recipient', () => {
+  const slot = '{{#if greeting}}{{greeting}}{{else}}Hallo zusammen{{/if}}';
+  const entries = {
+    ...base,
+    'gruss_scs': { doc: layoutDoc('scs'), version: { html: `<p>${slot}</p>{{{content}}}`, text: `${slot}\n{{{content}}}` } },
+  };
+  const compose = (greeting?: unknown) => composeBody('scs', { body: '<p>x</p>', layout: 'gruss_scs', greeting }, readerOf(entries));
+
+  it('fills both halves of the layout', async () => {
+    const mail = await compose(' Liebe\n Anna ');
+    expect(mail.html).toContain('<p>Liebe Anna</p>');
+    expect(mail.text).toContain('Liebe Anna\n');
+  });
+
+  it('escapes markup in the html half', async () => {
+    const mail = await compose('<a href="https://a.ch">Anna</a>');
+    expect(mail.html).not.toContain('<a href');
+  });
+
+  it.each([undefined, '', '  ', 5, null, { a: 1 }])('leaves the neutral greeting for %j', async (greeting) => {
+    expect((await compose(greeting)).html).toContain('Hallo zusammen');
+  });
+});
