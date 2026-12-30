@@ -1,5 +1,5 @@
 import { MembershipModel } from '@okr/shared-models';
-import { fill, getAgeFromBirthYear, getFullName, isOngoing, ReportFinding } from '@okr/shared-util-core';
+import { fill, getAgeFromBirthYear, getFullName, getYearFromDate, isOngoing, ReportFinding } from '@okr/shared-util-core';
 
 import { getMembershipCategoryChanges } from './membership.util';
 
@@ -76,23 +76,28 @@ function memberUrl(memberKey: string): string {
 }
 
 /**
- * Juniors of the given org that are older than `age` (or have no known birth year).
+ * Juniors of the given org that are older than `age` at `refDate` (or have no known birth year).
+ * The age counts by birth year, so only the year of `refDate` matters for it.
  * Reads the year-precision replica `memberBirthYear` (spec 1.19 D-P4-9): never pad a year into a date.
  * The memberships must already be tenant-scoped by the caller's query.
  */
 export function oldJuniorFindings(
   memberships: MembershipModel[],
   orgKey: string,
-  refYear: number,
+  /** the day of the reassignment (StoreDate) */
+  refDate: string,
+  /** StoreDate; whoever has left by today needs no reassignment, even with an earlier `refDate` */
+  today: string,
   texts: OldJuniorTexts,
   age = 18,
 ): ReportFinding[] {
+  const refYear = getYearFromDate(refDate);
+  const openFrom = refDate > today ? refDate : today;
   const findings: ReportFinding[] = [];
   for (const m of memberships) {
     if (m.category !== 'junior' || m.orgKey !== orgKey || m.relIsLast !== true) continue;
-    // only memberships that are still open: no exit date recorded (empty/undefined), or an exit on/after 31 Dec of the reference year.
-    // isOngoing alone would drop a junior leaving exactly at year end.
-    if (m.dateOfExit && !isOngoing(m.dateOfExit) && m.dateOfExit < `${refYear}1231`) continue;
+    // only memberships that are still open: no exit date recorded (empty/undefined), or an exit on/after both the reference date and today.
+    if (m.dateOfExit && !isOngoing(m.dateOfExit) && m.dateOfExit < openFrom) continue;
     const memberAge = getAgeFromBirthYear(m.memberBirthYear, refYear);
     if (memberAge >= 0 && memberAge <= age) continue;
     findings.push({

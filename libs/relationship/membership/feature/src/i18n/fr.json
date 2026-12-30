@@ -616,7 +616,12 @@
       "title": "Juniors à réaffecter",
       "explanation": "Affiche les juniors de cette organisation qui ont plus de 18 ans ou dont l'année de naissance manque. Ils doivent passer dans une autre catégorie de membres.",
       "detail": "Né en {birthYear}, {age} ans",
-      "nodob": "Aucune année de naissance saisie"
+      "nodob": "Aucune année de naissance saisie",
+      "refDate": {
+        "label": "Date de référence de la réaffectation",
+        "placeholder": "dd.mm.yyyy",
+        "helper": "L'âge est calculé d'après l'année de naissance. Les personnes qui partent avant cette date n'apparaissent pas."
+      }
     },
     "noTeam": {
       "title": "Membres sans équipe",

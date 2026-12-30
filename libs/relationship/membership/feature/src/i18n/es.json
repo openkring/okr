@@ -616,7 +616,12 @@
       "title": "Juveniles por reasignar",
       "explanation": "Muestra los juveniles de esta organización que tienen más de 18 años o cuyo año de nacimiento falta. Deben pasar a otra categoría de socios.",
       "detail": "Nacido en {birthYear}, {age} años",
-      "nodob": "Sin año de nacimiento registrado"
+      "nodob": "Sin año de nacimiento registrado",
+      "refDate": {
+        "label": "Fecha de referencia de la reasignación",
+        "placeholder": "dd.mm.yyyy",
+        "helper": "La edad se calcula según el año de nacimiento. Quien se da de baja antes de esta fecha no aparece."
+      }
     },
     "noTeam": {
       "title": "Miembros sin equipo",

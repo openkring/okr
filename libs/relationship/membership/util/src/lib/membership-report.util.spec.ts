@@ -29,7 +29,7 @@ function membership(over: Partial<MembershipModel>): MembershipModel {
 
 describe('oldJuniorFindings', () => {
   it('reports a too old junior with name, birth year and age', () => {
-    const result = oldJuniorFindings([membership({})], 'scs', 2026, juniorTexts);
+    const result = oldJuniorFindings([membership({})], 'scs', '20260101', '20260615', juniorTexts);
     expect(result).toHaveLength(1);
     expect(result[0].id).toBe('ms-1');
     expect(result[0].title).toBe('Anna Muster');
@@ -38,41 +38,58 @@ describe('oldJuniorFindings', () => {
   });
 
   it('ignores juniors of another org', () => {
-    expect(oldJuniorFindings([membership({ orgKey: 'srv' })], 'scs', 2026, juniorTexts)).toEqual([]);
+    expect(oldJuniorFindings([membership({ orgKey: 'srv' })], 'scs', '20260101', '20260615', juniorTexts)).toEqual([]);
   });
 
   it('ignores juniors that are not old enough', () => {
-    expect(oldJuniorFindings([membership({ memberBirthYear: '2012' })], 'scs', 2026, juniorTexts)).toEqual([]);
+    expect(oldJuniorFindings([membership({ memberBirthYear: '2012' })], 'scs', '20260101', '20260615', juniorTexts)).toEqual([]);
   });
 
   it('reports a missing birth year with the nodob text', () => {
-    const result = oldJuniorFindings([membership({ memberBirthYear: '' })], 'scs', 2026, juniorTexts);
+    const result = oldJuniorFindings([membership({ memberBirthYear: '' })], 'scs', '20260101', '20260615', juniorTexts);
     expect(result).toHaveLength(1);
     expect(result[0].detail).toBe('Kein Geburtsjahr');
   });
 
   it('returns [] for no memberships', () => {
-    expect(oldJuniorFindings([], 'scs', 2026, juniorTexts)).toEqual([]);
+    expect(oldJuniorFindings([], 'scs', '20260101', '20260615', juniorTexts)).toEqual([]);
   });
 
   it('ignores juniors that already left', () => {
-    expect(oldJuniorFindings([membership({ dateOfExit: '20200630' })], 'scs', 2026, juniorTexts)).toEqual([]);
+    expect(oldJuniorFindings([membership({ dateOfExit: '20200630' })], 'scs', '20260101', '20260615', juniorTexts)).toEqual([]);
   });
 
-  it('lists a junior leaving on 31 Dec of the reference year', () => {
-    expect(oldJuniorFindings([membership({ dateOfExit: '20261231' })], 'scs', 2026, juniorTexts)).toHaveLength(1);
+  it('lists a junior leaving after today', () => {
+    expect(oldJuniorFindings([membership({ dateOfExit: '20261231' })], 'scs', '20260101', '20260615', juniorTexts)).toHaveLength(1);
   });
 
   it('lists a junior with an empty exit date (none recorded)', () => {
-    expect(oldJuniorFindings([membership({ dateOfExit: '' })], 'scs', 2026, juniorTexts)).toHaveLength(1);
+    expect(oldJuniorFindings([membership({ dateOfExit: '' })], 'scs', '20260101', '20260615', juniorTexts)).toHaveLength(1);
   });
 
   it('lists a junior with an undefined exit date (legacy doc)', () => {
-    expect(oldJuniorFindings([membership({ dateOfExit: undefined as unknown as string })], 'scs', 2026, juniorTexts)).toHaveLength(1);
+    expect(oldJuniorFindings([membership({ dateOfExit: undefined as unknown as string })], 'scs', '20260101', '20260615', juniorTexts)).toHaveLength(1);
+  });
+
+  it('counts the age by the year of the reference date', () => {
+    const turns19In2027 = [membership({ memberBirthYear: '2008' })];
+    expect(oldJuniorFindings(turns19In2027, 'scs', '20261231', '20260615', juniorTexts)).toEqual([]);
+    const result = oldJuniorFindings(turns19In2027, 'scs', '20270101', '20260615', juniorTexts);
+    expect(result.map(f => f.detail)).toEqual(['Jahrgang 2008, 19 Jahre']);
+  });
+
+  it('ignores a junior leaving before a later reference date, but not on that day', () => {
+    const leaving = [membership({ dateOfExit: '20261231' })];
+    expect(oldJuniorFindings(leaving, 'scs', '20270101', '20260615', juniorTexts)).toEqual([]);
+    expect(oldJuniorFindings(leaving, 'scs', '20261231', '20260615', juniorTexts)).toHaveLength(1);
+  });
+
+  it('ignores a junior who left between the reference date and today', () => {
+    expect(oldJuniorFindings([membership({ dateOfExit: '20260331' })], 'scs', '20260101', '20260615', juniorTexts)).toEqual([]);
   });
 
   it('lists a junior with an open exit', () => {
-    expect(oldJuniorFindings([membership({ dateOfExit: END_FUTURE_DATE_STR })], 'scs', 2026, juniorTexts)).toHaveLength(1);
+    expect(oldJuniorFindings([membership({ dateOfExit: END_FUTURE_DATE_STR })], 'scs', '20260101', '20260615', juniorTexts)).toHaveLength(1);
   });
 });
 

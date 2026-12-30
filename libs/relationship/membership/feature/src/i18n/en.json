@@ -616,7 +616,12 @@
       "title": "Juniors to be reassigned",
       "explanation": "Shows the juniors of this organisation who are older than 18 or have no birth year. They need to move to another member category.",
       "detail": "Born {birthYear}, {age} years old",
-      "nodob": "No birth year recorded"
+      "nodob": "No birth year recorded",
+      "refDate": {
+        "label": "Reference date of the reassignment",
+        "placeholder": "dd.mm.yyyy",
+        "helper": "The age is calculated from the birth year. Anyone leaving before this date is not listed."
+      }
     },
     "noTeam": {
       "title": "Members without a team",

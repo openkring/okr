@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import {
   IonButton, IonContent, IonIcon, IonItem, IonLabel, IonList, IonNote, ModalController
@@ -8,10 +8,11 @@ import {
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { dismissOverlay } from '@okr/shared-util-angular';
-import { ReportAction, ReportFinding, ReportKind, ReportResult } from '@okr/shared-util-core';
+import { isRenderableStoreDate, ReportAction, ReportFinding, ReportKind, ReportResult } from '@okr/shared-util-core';
 
 import { ChangeConfirmation } from './change-confirmation';
 import { Chips } from './chips';
+import { DateInput, DateInputI18n } from './date-input';
 import { Header } from './header';
 import { PFX } from './scope';
 
@@ -20,13 +21,14 @@ import { PFX } from './scope';
  * the findings (a tap on a finding with a `url` navigates there, an action button returns the
  * action to the caller), the time of the run and an optional «apply» action on the change-confirmation bar.
  * A finding with `chips` shows an editable chip list; each change goes to `onChipsChange` while the
- * modal stays open. Has no form, so it is not a form modal.
+ * modal stays open. With a `refDate` a date field sits above the findings, and picking another date
+ * recomputes them in place. The date is a view filter, nothing is stored. Has no form, so it is not a form modal.
  */
 @Component({
   selector: 'okr-report-modal',
   standalone: true,
   imports: [
-    DatePipe, SvgIconPipe, Header, Chips, ChangeConfirmation,
+    DatePipe, SvgIconPipe, Header, Chips, ChangeConfirmation, DateInput,
     IonContent, IonList, IonItem, IonLabel, IonNote, IonButton, IonIcon
   ],
   styles: [`
@@ -46,11 +48,15 @@ import { PFX } from './scope';
     <ion-content class="ion-padding">
       <span class="badge">{{ kindLabel() }}</span>
       <p class="explanation">{{ explanation() }}</p>
-      @if (findings().length === 0) {
+      @if (refDate(); as refDate) {
+        <okr-date-input [i18n]="refDate.i18n" [storeDate]="refDateValue()" (storeDateChange)="refDateChanged($event)"
+          [readOnly]="false" [clearInput]="false" />
+      }
+      @if (shownFindings().length === 0) {
         <p class="empty">{{ labels.empty() }}</p>
       } @else {
         <ion-list lines="full">
-          @for (finding of findings(); track finding.id) {
+          @for (finding of shownFindings(); track finding.id) {
             <ion-item [button]="!!finding.url" [detail]="!!finding.url" (click)="open(finding)">
               <ion-label class="ion-text-wrap">
                 <h3>{{ finding.title }}</h3>
@@ -90,6 +96,11 @@ export class ReportModal {
   public readonly ranAt = input.required<Date>();
   public readonly applyLabel = input<string | undefined>(undefined);
   public readonly onChipsChange = input<OpenReportOptions['onChipsChange']>(undefined);
+  public readonly refDate = input<ReportRefDate | undefined>(undefined);
+
+  /** the last complete date; starts with the caller's default */
+  protected readonly refDateValue = linkedSignal(() => this.refDate()?.value ?? '');
+  protected readonly shownFindings = computed(() => this.refDate()?.findingsAt(this.refDateValue()) ?? this.findings());
 
   /** the chips as edited, by finding id */
   protected readonly shownChips = signal<Record<string, string>>({});
@@ -106,6 +117,11 @@ export class ReportModal {
     ranAt: PFX + 'report.ranAt',
   });
   protected readonly kindLabel = computed(() => this.labels[this.kind()]());
+
+  /** An incomplete or emptied date keeps the findings of the last complete one. */
+  protected refDateChanged(storeDate: string): void {
+    if (isRenderableStoreDate(storeDate)) this.refDateValue.set(storeDate);
+  }
 
   protected async open(finding: ReportFinding): Promise<void> {
     if (!finding.url) return;
@@ -139,6 +155,15 @@ export class ReportModal {
   }
 }
 
+/** A reference date the user can change inside the report. */
+export interface ReportRefDate {
+  /** the default (StoreDate) */
+  value: string;
+  i18n: DateInputI18n;
+  /** the findings as of `storeDate`; replaces `findings` */
+  findingsAt: (storeDate: string) => ReportFinding[];
+}
+
 export interface OpenReportOptions {
   title: string;
   kind: ReportKind;
@@ -146,6 +171,8 @@ export interface OpenReportOptions {
   findings: ReportFinding[];
   ranAt: Date;
   applyLabel?: string;
+  /** shows a date field; its `findingsAt` then supplies the findings instead of `findings` */
+  refDate?: ReportRefDate;
   /** saves a finding's edited chips (comma-separated) and may return the chips to show instead; without it chips are read-only */
   onChipsChange?: (findingId: string, value: string) => Promise<string | undefined> | undefined;
 }

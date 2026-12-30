@@ -616,7 +616,12 @@
       "title": "Giovani da riassegnare",
       "explanation": "Mostra i giovani di questa organizzazione che hanno più di 18 anni o di cui manca l'anno di nascita. Devono passare a un'altra categoria di soci.",
       "detail": "Nato nel {birthYear}, {age} anni",
-      "nodob": "Nessun anno di nascita registrato"
+      "nodob": "Nessun anno di nascita registrato",
+      "refDate": {
+        "label": "Data di riferimento della riassegnazione",
+        "placeholder": "dd.mm.yyyy",
+        "helper": "L'età è calcolata in base all'anno di nascita. Chi esce prima di questa data non compare."
+      }
     },
     "noTeam": {
       "title": "Membri senza squadra",

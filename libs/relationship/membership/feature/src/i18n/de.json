@@ -616,7 +616,12 @@
       "title": "Umzuteilende Jugendliche",
       "explanation": "Zeigt die Jugendlichen dieser Organisation, die älter als 18 sind oder bei denen das Geburtsjahr fehlt. Sie müssen in eine andere Mitgliederkategorie wechseln.",
       "detail": "Jahrgang {birthYear}, {age} Jahre alt",
-      "nodob": "Kein Geburtsjahr erfasst"
+      "nodob": "Kein Geburtsjahr erfasst",
+      "refDate": {
+        "label": "Stichtag der Umteilung",
+        "placeholder": "dd.mm.yyyy",
+        "helper": "Das Alter wird nach Jahrgang berechnet. Wer vor dem Stichtag austritt, erscheint nicht."
+      }
     },
     "noTeam": {
       "title": "Mitglieder ohne Team",

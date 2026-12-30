@@ -11,7 +11,7 @@ import { ExportFormats, memberTypeMatches, yearMatches } from '@okr/shared-categ
 import { FirestoreService, ChatStatusService } from '@okr/shared-data-access';
 import { AppStore, ModelSelectService, PersonSelectModal, PersonSelectResult } from '@okr/shared-feature';
 import { AddressCollection, AddressModel, CategoryListModel, ExportFormat, GroupCollection, GroupModel, GroupModelName, MembershipCollection, MembershipModel, OrgModel, OrgModelName, OwnershipCollection, OwnershipModel, PersonModel, PersonModelName } from '@okr/shared-models';
-import { groupNewsletterKey, chipMatches, convertDateFormatToString, pickCurrentFavoritePostal, DateFormat, debugListLoaded, fill, generateRandomString, getAvatarInfo, getBirthYear, getCatAbbreviation, getDataRow, getFullName, getSystemQuery, getTodayStr, getYear, hasRole, isAfterDate, isAfterOrEqualDate, isChatOnlyMembership, isMembership, isOngoing, isPerson, nameMatches, warn, chatBlockedAlertMessage, isChatBlockedError, ReportFinding } from '@okr/shared-util-core';
+import { groupNewsletterKey, chipMatches, convertDateFormatToString, pickCurrentFavoritePostal, DateFormat, debugListLoaded, fill, generateRandomString, getAvatarInfo, getBirthYear, getCatAbbreviation, getDataRow, getFullName, getStartOfYear, getSystemQuery, getTodayStr, hasRole, isAfterDate, isAfterOrEqualDate, isChatOnlyMembership, isMembership, isOngoing, isPerson, nameMatches, warn, chatBlockedAlertMessage, isChatBlockedError, ReportFinding } from '@okr/shared-util-core';
 import { confirm, copyToClipboardWithConfirmation, exportCsv, getCcEmailAddresses, getMainEmailAddresses, lazyService, navigateByUrl, showToast, notify } from '@okr/shared-util-angular';
 import { END_FUTURE_DATE_STR } from '@okr/shared-constants';
 import { I18nService } from '@okr/shared-i18n';
@@ -585,7 +585,7 @@ export const _MembershipStore = signalStore(
         }
       },
 
-      /** Report «Umzuteilende Jugendliche» of the given org: juniors over 18 or without a birth year. */
+      /** Report «Umzuteilende Jugendliche» of the given org: juniors over 18 or without a birth year, as of a date picked in the report (default 1 January). */
       async oldJuniors(orgId: string): Promise<void> {
         if (!hasRole('memberAdmin', store.currentUser())) return;
         const memberships = await this.readOrgMemberships(orgId);
@@ -594,10 +594,20 @@ export const _MembershipStore = signalStore(
           title: store.i18n.old_juniors_title(),
           kind: 'report',
           explanation: store.i18n.old_juniors_explanation(),
-          findings: oldJuniorFindings(memberships, orgId, getYear(), {
-            detail: store.i18n.old_juniors_detail(),
-            nodob: store.i18n.old_juniors_nodob(),
-          }),
+          findings: [],
+          refDate: {
+            value: String(getStartOfYear()),
+            i18n: {
+              name: 'refDate',
+              label: store.i18n.old_juniors_ref_date_label(),
+              placeholder: store.i18n.old_juniors_ref_date_placeholder(),
+              helper: store.i18n.old_juniors_ref_date_helper(),
+            },
+            findingsAt: (refDate) => oldJuniorFindings(memberships, orgId, refDate, getTodayStr(), {
+              detail: store.i18n.old_juniors_detail(),
+              nodob: store.i18n.old_juniors_nodob(),
+            }),
+          },
           ranAt: new Date(),
         });
       },
