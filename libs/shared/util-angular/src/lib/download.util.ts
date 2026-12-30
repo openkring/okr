@@ -49,11 +49,13 @@ import { recoverFromStaleChunk } from './chunk-load-error-handler';
         // CSV has no sheets; ~14 callers still pass one, so the parameter stays.
         _sheetName?: string,
         audit?: ExportAudit): Promise<void> {
-      // Leading BOM (U+FEFF) makes Excel read it as UTF-8 (correct umlauts).
-      const bom = String.fromCharCode(0xfeff);
-      const blob = new Blob([bom + rowsToCsv(data)], { type: 'text/csv;charset=utf-8' });
-      saveAs(blob, toCsvFileName(fileName));
+      saveAs(toCsvBlob(data), toCsvFileName(fileName));
       auditExport('csv', audit, Math.max(data.length - 1, 0));
+    }
+
+    /** The rows as a CSV file. The leading BOM (U+FEFF) makes Excel read it as UTF-8 (correct umlauts). */
+    export function toCsvBlob(rows: string[][]): Blob {
+      return new Blob([String.fromCharCode(0xfeff) + rowsToCsv(rows)], { type: 'text/csv;charset=utf-8' });
     }
 
     /**
@@ -320,6 +322,34 @@ export function downloadFileAndStore(file: File) {
 
     // Desktop browsers (and mobile web without file-share support) → file-saver.
     saveAs(blob, name);
+  }
+
+/**
+ * True where a file is saved through the share sheet (native app, phone, tablet). iOS only opens it from a fresh tap,
+ * so after a longer preparation the user has to tap once more; a computer can start the download by itself.
+ */
+  export function needsFreshTap(): boolean {
+    return Capacitor.isNativePlatform() || matchMedia('(pointer: coarse)').matches;
+  }
+
+/**
+ * Save a file that was built in the browser and report the export (spec 1.228).
+ * On a computer it goes straight to disk: desktop Safari and Chrome can share files too, and `downloadFile` would open
+ * their share sheet instead of downloading.
+ * @param kind the format for the activity audit, e.g. `json`
+ */
+  export async function saveExportFile(blob: Blob, fileName: string, kind: string, audit: Required<ExportAudit>): Promise<void> {
+    if (needsFreshTap()) {
+      const url = URL.createObjectURL(blob);
+      try {
+        await downloadFile(url, fileName);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    } else {
+      saveAs(blob, fileName);
+    }
+    auditExport(kind, audit, audit.rows);
   }
 
 /**

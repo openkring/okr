@@ -17,6 +17,7 @@ export * from './lib/date.util';
 export * from './lib/date-format';
 export * from './lib/residence.util';
 export * from './lib/debug.util';
+export * from './lib/csv.util';
 export * from './lib/dencrypt.util';
 export * from './lib/email.util';
 export * from './lib/delivery-channel.util';
