@@ -54,6 +54,10 @@ const card = (o) => ({
   date: '20270102', createdAt: '20261229120000', title: 'T', text: '', design: 'confetti', sound: 'none', linkUrl: '', linkLabel: '',
   filePath: '', fileName: '', fileType: '', delivered: false, shownAt: '', sharedWith: [], sharedTenant: '', ...o,
 });
+const template = (o) => ({
+  tenants: ['t1'], isArchived: false, occasion: 'birthday', isActive: false, senderName: 'Club', title: 'T', text: '', design: 'confetti',
+  sound: 'none', linkUrl: '', linkLabel: '', files: {}, lastRun: '', ...o,
+});
 const SEED = {
   'users/uAuthor': user('pAuthor', { contentAdmin: true }),
   'users/uEx': user('pEx', {}),                                 // wrote a card, lost the role since
@@ -70,9 +74,13 @@ const SEED = {
   'congrats/friend': card({ delivered: true, sharedWith: ['pFriend'] }),
   'congrats/team': card({ delivered: true, sharedTenant: 't1' }),
   'congrats/noRecipient': card({ delivered: true, recipientKey: '' }),
+  'congrats/birthday': card({ authorUid: '', authorKey: '', delivered: true, templateKey: 't1_birthday', showUntil: '20270109' }),
+  'congratsTemplates/t1_birthday': template({}),
 };
 const seed = async () => {
   await del('owner', 'congrats/new');
+  await del('owner', 'congratsTemplates/t2_birthday');
+  await del('owner', 'congratsTemplates/t1_other');
   for (const [path, data] of Object.entries(SEED)) {
     const r = await set('owner', path, data);
     if (r.status !== 200) throw new Error(`seed ${path}: ${r.status} ${r.text}`);
@@ -87,6 +95,8 @@ const list = (uid, ...filters) => req(uid, 'POST', '', {
 
 const S = 'congrats/secret';
 const M = 'congrats/mine';
+const T = 'congratsTemplates/t1_birthday';
+const fresh = async (uid, o, path = T) => { await del('owner', T); return create(uid, path, template(o)); };
 const CASES = [
   // before delivery
   ['author reads', 200, () => get('uAuthor', S)],
@@ -138,6 +148,34 @@ const CASES = [
   ['member lists cards shared with the app', 200, () => list('uFriend', eq('sharedTenant', 't1'))],
   ['other app does not', 403, () => get('uOther', 'congrats/team')],
   ['an empty person key matches nothing', 403, () => get('uNoPerson', 'congrats/noRecipient')],
+  // fields only the birthday job writes
+  ['no card with a template from a client', 403, () => create('uAuthor', 'congrats/new', card({ templateKey: 'x' }))],
+  ['no card with a last day from a client', 403, () => create('uAuthor', 'congrats/new', card({ showUntil: '20270109' }))],
+  ['a card with both fields empty is created', 200, () => create('uAuthor', 'congrats/new', card({ templateKey: '', showUntil: '' }))],
+  ['author does not set the template', 403, () => patch('uAuthor', S, { templateKey: 'x' })],
+  ['author does not set the last day', 403, () => patch('uAuthor', S, { showUntil: '20270109' })],
+  ['recipient reads the birthday card', 200, () => get('uRec', 'congrats/birthday')],
+  ['recipient shares the birthday card', 200, () => patch('uRec', 'congrats/birthday', { sharedWith: ['pFriend'] })],
+  ['content admin does not read the birthday card', 403, () => get('uCA', 'congrats/birthday')],
+  // the template
+  ['content admin reads the template', 200, () => get('uCA', T)],
+  ['admin reads the template', 200, () => get('uAdmin', T)],
+  ['content admin reads the free id', 404, async () => { await del('owner', T); return get('uCA', T); }],
+  ...['uRec', 'uOther', null, 'uCA#uAdmin'].map((u) => [`${u ?? 'signed out'} does not read the template`, 403, () => get(u, T)]),
+  ['content admin creates the template', 200, () => fresh('uCA', {})],
+  ['member does not create the template', 403, () => fresh('uRec', {})],
+  ['no template of another app', 403, () => fresh('uCA', { tenants: ['t2'] }, 'congratsTemplates/t2_birthday')],
+  ['no template of two apps', 403, () => fresh('uCA', { tenants: ['t1', 't2'] })],
+  ['no template with another id', 403, () => fresh('uCA', {}, 'congratsTemplates/t1_other')],
+  ['no template with files from a client', 403, () => fresh('uCA', { files: { default: { filePath: 'x' } } })],
+  ['no template with a last run from a client', 403, () => fresh('uCA', { lastRun: '20270101' })],
+  ['content admin changes the template', 200, () => patch('uCA', T, { text: 'x', isActive: true })],
+  ['member does not change the template', 403, () => patch('uRec', T, { text: 'x' })],
+  ['files stay with the server', 403, () => patch('uCA', T, { files: { default: { filePath: 'x' } } })],
+  ['last run stays with the server', 403, () => patch('uCA', T, { lastRun: '20270101' })],
+  ['the app of a template stays', 403, () => patch('uCA', T, { tenants: ['t2'] })],
+  ['the occasion of a template stays', 403, () => patch('uCA', T, { occasion: 'x' })],
+  ['nobody deletes the template', 403, () => del('uAdmin', T)],
 ];
 let bad = 0;
 for (const [name, want, run] of CASES) {

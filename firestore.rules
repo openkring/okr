@@ -3402,7 +3402,7 @@ service cloud.firestore {
     // `delivered` check and stays provable for its list queries. Rules are not filters: the queries carry
     // authorUid; recipientKey + delivered; sharedWith; sharedTenant. An impersonation session sees nothing.
     function congratsServerFields() {
-      return ['filePath', 'fileName', 'fileType', 'delivered', 'shownAt'];
+      return ['filePath', 'fileName', 'fileType', 'delivered', 'shownAt', 'templateKey', 'showUntil'];
     }
     function isCongratsRecipient(d, pk) {
       return pk != '' && d.recipientKey == pk && d.delivered == true;
@@ -3423,6 +3423,7 @@ service cloud.firestore {
                        && request.resource.data.tenants.hasAny(callerTenants())
                        && request.resource.data.delivered == false
                        && request.resource.data.filePath == '' && request.resource.data.shownAt == ''
+                       && request.resource.data.get('templateKey', '') == '' && request.resource.data.get('showUntil', '') == '' // older apps lack both
                        && request.resource.data.sharedWith == [] && request.resource.data.sharedTenant == '') && writesOpen();
       allow update: if (signedIn() && notImpersonated()
                        && ((resource.data.authorUid == request.auth.uid && resource.data.delivered == false
@@ -3436,6 +3437,21 @@ service cloud.firestore {
       allow delete: if (signedIn() && notImpersonated()
                        && ((resource.data.authorUid == request.auth.uid && resource.data.delivered == false)
                            || isCongratsRecipient(resource.data, callerPersonKey()))) && writesOpen();
+    }
+
+    // The birthday card of an app (spec 1.251 §9), one per tenant. The functions write files and lastRun.
+    match /congratsTemplates/{id} {
+      function editsCongratsTemplate(data) {
+        return signedIn() && notImpersonated() && isContentAdminOrAdmin()
+          && data.tenants.size() == 1 && data.tenants.hasAny(callerTenants()) && id == data.tenants[0] + '_birthday';
+      }
+      // resource == null: createModel reads the free id in its transaction before it writes.
+      allow read:   if resource == null ? (signedIn() && notImpersonated() && isContentAdminOrAdmin()) : editsCongratsTemplate(resource.data);
+      allow create: if editsCongratsTemplate(request.resource.data) && request.resource.data.occasion == 'birthday'
+                       && request.resource.data.files == {} && request.resource.data.lastRun == '' && writesOpen();
+      allow update: if editsCongratsTemplate(resource.data)
+                       && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['files', 'lastRun', 'tenants', 'occasion']) && writesOpen();
+      allow delete: if false;
     }
     // mailingWeb/{token} (spec 1.172): the server-rendered web version of a sent mail, written and served by
     // Cloud Functions (Admin SDK) only. The token is the capability; no client reads or writes it.
