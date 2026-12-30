@@ -119,7 +119,8 @@ async function readDatesOfBirth(db: Firestore): Promise<Map<string, string>> {
   const dates = new Map<string, string>();
   for (const doc of snap.docs) {
     const [type, key] = String(doc.get('parentKey') ?? '').split('.');
-    if (type === 'person' && key && doc.get('isArchived') !== true) dates.set(key, String(doc.get('dob') ?? ''));
+    const dob = String(doc.get('dob') ?? '');
+    if (type === 'person' && key && dob && doc.get('isArchived') !== true) dates.set(key, dob); // an empty entry hides no date
   }
   return dates;
 }

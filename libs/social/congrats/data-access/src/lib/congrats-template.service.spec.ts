@@ -36,3 +36,44 @@ describe('CongratsTemplateService.save', () => {
     await expect(service.save(template(), true)).rejects.toThrow();
   });
 });
+
+describe('CongratsTemplateService.saveAll', () => {
+  const file = new File(['x'], 'woman.html', { type: 'text/html' });
+  const setupAll = (failing = '') => {
+    const { service } = setup();
+    const steps: string[] = [];
+    const step = (name: string) => { steps.push(name); return name === failing ? Promise.reject(new Error(name)) : Promise.resolve(); };
+    vi.spyOn(service, 'save').mockImplementation((t, isNew) => step(`${isNew ? 'create' : 'save'} ${t.isActive ? 'on' : 'off'}`));
+    vi.spyOn(service, 'uploadFile').mockImplementation((_, variant) => step(`upload ${variant}`));
+    vi.spyOn(service, 'removeFile').mockImplementation((_, variant) => step(`remove ${variant}`));
+    return { service, steps };
+  };
+  const on = template();
+  const off = { ...template(), isActive: false };
+
+  it('switches a new template on after its drawings', async () => {
+    const { service, steps } = setupAll();
+    await service.saveAll(on, undefined, { female: file });
+    expect(steps).toEqual(['create off', 'upload female', 'save on']);
+  });
+  it('writes a new template once when it stays off', async () => {
+    const { service, steps } = setupAll();
+    await service.saveAll(off, undefined, {});
+    expect(steps).toEqual(['create off']);
+  });
+  it('switches off and keeps the text even when a drawing fails', async () => {
+    const { service, steps } = setupAll('upload female');
+    await expect(service.saveAll(off, on, { female: file })).rejects.toThrow();
+    expect(steps).toEqual(['save off', 'upload female']);
+  });
+  it('stays off when a drawing fails while switching on', async () => {
+    const { service, steps } = setupAll('upload female');
+    await expect(service.saveAll(on, off, { female: file })).rejects.toThrow();
+    expect(steps).toEqual(['save off', 'upload female']);
+  });
+  it('stays on while the drawings of an active template change', async () => {
+    const { service, steps } = setupAll();
+    await service.saveAll(on, on, { female: file, male: null, default: null });
+    expect(steps).toEqual(['save on', 'upload female', 'remove default']);
+  });
+});

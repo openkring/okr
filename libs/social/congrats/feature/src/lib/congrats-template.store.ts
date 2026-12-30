@@ -5,11 +5,11 @@ import { signalStore, withMethods, withProps } from '@ngrx/signals';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { CONGRATS_VARIANTS, CongratsTemplateModel, CongratsVariant } from '@okr/shared-models';
+import { CongratsTemplateModel, CongratsVariant } from '@okr/shared-models';
 import { AlertService, resourceParams } from '@okr/shared-util-angular';
 
 import { CongratsTemplateService } from '@okr/social-congrats-data-access';
-import { CONGRATS_I18N_KEYS, congratsFileType } from '@okr/social-congrats-util';
+import { CONGRATS_I18N_KEYS } from '@okr/social-congrats-util';
 
 import type { CongratsTemplateEdit } from './congrats-template-edit.modal';
 
@@ -39,14 +39,7 @@ export const CongratsTemplateStore = signalStore(
       const { data, role } = await modal.onDidDismiss<CongratsTemplateEdit>();
       if (role !== 'confirm' || !data) return;
       try {
-        // the switch comes last: no card goes out while a drawing is missing
-        if (!stored) await store.templateService.save({ ...data.template, isActive: false }, true);
-        for (const variant of CONGRATS_VARIANTS) {
-          const file = data.files[variant];
-          if (file) await store.templateService.uploadFile(template.okey, variant, file, congratsFileType(file));
-          else if (file === null && stored?.files?.[variant]) await store.templateService.removeFile(template.okey, variant);
-        }
-        await store.templateService.save(data.template, false);
+        await store.templateService.saveAll(data.template, stored, data.files);
         void store.alertService.showToast(store.i18n.template_save_conf());
       } catch (e) {
         console.error('CongratsTemplateStore.edit', e);

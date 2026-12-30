@@ -7,16 +7,13 @@ import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-
 import { AlertService, dismissOverlay } from '@okr/shared-util-angular';
 import { fillCongratsText, safeStructuredClone } from '@okr/shared-util-core';
 
-import { cardFileOf, CongratsTemplateService, fileToBase64 } from '@okr/social-congrats-data-access';
+import { cardFileOf, CongratsTemplateFiles, CongratsTemplateService, fileToBase64 } from '@okr/social-congrats-data-access';
 import { CongratsTemplateForm } from '@okr/social-congrats-ui';
 import { CardFile, CONGRATS_I18N_KEYS, congratsFileType } from '@okr/social-congrats-util';
 
 import { CongratsFilePicker } from './congrats-file-picker';
 import { CongratsTipsModal } from './congrats-tips.modal';
 import { CongratsViewModal } from './congrats-view.modal';
-
-/** The drawings that changed: a new one, or null = removed. */
-export type CongratsTemplateFiles = Partial<Record<CongratsVariant, File | null>>;
 
 export interface CongratsTemplateEdit {
   template: CongratsTemplateModel;

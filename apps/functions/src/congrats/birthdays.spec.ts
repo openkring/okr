@@ -112,6 +112,15 @@ describe('runCongratsBirthdays', () => {
     expect(lastRun()).toBe('20270110');
   });
 
+  it.each([['first', 'addresses/0'], ['last', 'addresses/z']])('finds the date of birth when an empty second entry comes %s', async (_, path) => {
+    const own = store.docs.get('addresses/a-p1') as Record<string, unknown>;
+    store.docs.delete('addresses/a-p1');
+    const entries: [string, Record<string, unknown>][] = [['addresses/m', own], [path, { ...own, dob: '' }]];
+    for (const [key, data] of entries.sort(([a], [b]) => a.localeCompare(b))) store.docs.set(key, data);
+    await run();
+    expect(cards()).toHaveLength(1);
+  });
+
   it('comes back when one card failed, and logs no person', async () => {
     const logged = [vi.spyOn(logger, 'error'), vi.spyOn(logger, 'info')].map(spy => spy.mockImplementation(() => undefined));
     member('p2');

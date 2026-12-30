@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { logger } from 'firebase-functions/v2';
 import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentDeleted } from 'firebase-functions/v2/firestore';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -12,6 +11,7 @@ import { isImpersonated } from '../_shared/impersonation';
 import { onSecureCall } from '../_shared/secure-call';
 import { privateBucket } from '../_storage/private-bucket';
 import { CongratsCaller, congratsFolder, isCongratsOwner, mayReadCongrats, mayUploadCongrats, parseCongratsUpload } from './access';
+import { removeCardFiles, withoutDetails } from './files';
 import { CongratsFileResponse, CongratsTemplateOp, handleTemplateOp } from './template-ops';
 
 const CF_NAME = 'congratsFile';
@@ -59,11 +59,11 @@ export const congratsFile = onSecureCall(CF_NAME,
     switch (input.op) {
       case 'read': {
         if (!card.filePath) return none;
-        const [bytes] = await privateBucket().file(card.filePath).download();
+        const [bytes] = await withoutDetails(() => privateBucket().file(card.filePath).download());
         return { fileType: card.fileType, data: bytes.toString('base64') };
       }
       case 'seen':
-        if (isCongratsOwner(card, caller) && !card.shownAt) await ref.update({ shownAt: zurichStoreDateTime() });
+        if (isCongratsOwner(card, caller) && !card.shownAt) await withoutDetails(() => ref.update({ shownAt: zurichStoreDateTime() }));
         return none;
       case 'upload':
       case 'removeFile': {
@@ -99,6 +99,5 @@ export const congratsFile = onSecureCall(CF_NAME,
 export const onCongratsDeleted = onDocumentDeleted({ region: REGION, document: `${CongratsCollection}/{id}`, retry: true }, async (event) => {
   const tenantId: unknown = event.data?.data()?.['tenants']?.[0];
   if (typeof tenantId !== 'string' || tenantId === '') return;
-  await privateBucket().deleteFiles({ prefix: congratsFolder(tenantId, event.params['id']) });
-  logger.info(`onCongratsDeleted: removed the files of ${event.params['id']}`);
+  await removeCardFiles(tenantId, event.params['id']);
 });
