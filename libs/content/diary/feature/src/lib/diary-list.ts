@@ -17,6 +17,7 @@ import {
   diaryListLocations, diaryLocationAvatarKey, DIARY_TEXT_LOCATION_ICON, diaryLocationLabel, diaryStateOf, diaryWeatherLine, formatDiaryDateShort, formatDiaryMonthHeader, hasDiaryWeather, isWideDiaryRange, segmentDiaryGroupsByYear,
   DiaryStateFilter,
 } from '@okr/content-diary-util';
+import { DiaryMonthSelect } from './diary-month-select';
 import { DiaryRangeSelect } from './diary-range-select';
 import { DiaryTripMap } from './diary-trip-map';
 import { DiaryStore } from './diary.store';
@@ -26,8 +27,8 @@ import { contextMenuId } from '@okr/shared-util-core';
 const DIARY_STATE_I18N_SCOPE = '@content/diary/feature';
 
 /**
- * The author's own diary — one entry per day (or month/year aggregate), filterable by year and
- * state. `listId` is `all` for the year range, or an album filter over all years (spec 1.114 §5):
+ * The author's own diary — one entry per day (or month/year aggregate), filterable by year, month
+ * and state. `listId` is `all` for the year range, or an album filter over all years (spec 1.114 §5):
  * `person.<okey>`, `location.<okey>`, `event.<slug>`, `tag.<tag>` or `trip.<okey>` — so a filtered
  * list is linkable. A date filter from «Alben» has no listId and stays in the store.
  * Filtered by a travel trip, the list opens with the trip's route map (`okr-diary-trip-map`, spec 1.34).
@@ -36,7 +37,7 @@ const DIARY_STATE_I18N_SCOPE = '@content/diary/feature';
   selector: 'okr-diary-list',
   standalone: true,
   imports: [
-    NgTemplateOutlet, SvgIconPipe, AvatarPipe, ImgDirective, Spinner, EmptyList, ListFilter, Menu, DiaryRangeSelect, DiaryTripMap,
+    NgTemplateOutlet, SvgIconPipe, AvatarPipe, ImgDirective, Spinner, EmptyList, ListFilter, Menu, DiaryRangeSelect, DiaryMonthSelect, DiaryTripMap,
     IonHeader, IonToolbar, IonButtons, IonButton, IonTitle, IonMenuButton, IonIcon, IonPopover,
     IonContent, IonList, IonItem, IonLabel, IonNote, IonBadge, IonAvatar, IonAccordionGroup, IonAccordion, IonChip,
   ],
@@ -79,6 +80,9 @@ const DIARY_STATE_I18N_SCOPE = '@content/diary/feature';
             <okr-diary-range-select [tree]="store.rangeTree()" [selected]="store.selectedRange()"
               [allLabel]="store.i18n.list_all_years()" [label]="store.i18n.list_period()"
               (selectedChange)="store.setSelectedRange($event)" />
+            <okr-diary-month-select [selected]="store.selectedMonth()" [lang]="store.lang()"
+              [allLabel]="store.i18n.list_all_months()" [label]="store.i18n.list_month()"
+              (selectedChange)="store.setSelectedMonth($event)" />
           }
         </ion-buttons>
         <okr-list-filter

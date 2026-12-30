@@ -52,6 +52,20 @@ export function diaryDateMatchesScope(date: string, scope: DiaryScope): boolean 
   }
 }
 
+/**
+ * Does the entry fall into `month` (1–12), whatever its year? 0 = every month. A month aggregate
+ * belongs to its month; a year aggregate belongs to none and only shows without a month.
+ */
+export function diaryMonthMatches(date: string, month: number): boolean {
+  return month === 0 || splitDiaryDate(date)?.month === month;
+}
+
+/** The twelve month names in `lang`, January first. */
+export function diaryMonthNames(lang: string, style: 'long' | 'short' = 'long'): string[] {
+  const format = new Intl.DateTimeFormat(lang, { month: style, timeZone: 'UTC' });
+  return Array.from({ length: 12 }, (_, i) => format.format(new Date(Date.UTC(2026, i, 1))));
+}
+
 export function diaryYearOf(date: string): number | undefined {
   return splitDiaryDate(date)?.year;
 }

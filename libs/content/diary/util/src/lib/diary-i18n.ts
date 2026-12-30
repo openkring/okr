@@ -53,6 +53,8 @@ export const DIARY_I18N_KEYS = {
   list_all_years_hint:    PFX + 'list.allYearsHint',
   list_period:            PFX + 'list.period',
   list_all_years:         PFX + 'list.allYears',
+  list_month:             PFX + 'list.month',
+  list_all_months:        PFX + 'list.allMonths',
   add:                    PFX + 'actions.add',
   view:                   PFX + 'actions.view',
   edit:                   PFX + 'actions.edit',
