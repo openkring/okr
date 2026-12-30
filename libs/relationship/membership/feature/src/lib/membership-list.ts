@@ -209,8 +209,6 @@ export class MembershipList {
   protected groupsOfMember = computed(() => this.store.groupsOfMember())
   protected filteredMemberships = computed(() => {
     switch (this.listId()) {
-      case 'memberships': return this.store.filteredMembers() ?? [];
-      case 'persons': return this.store.filteredPersons() ?? [];
       case 'orgs': return this.store.filteredOrgs() ?? [];
       case 'active': return this.store.filteredActive();
       case 'applied': return this.store.filteredApplied();
@@ -220,13 +218,13 @@ export class MembershipList {
       case 'entries': return this.store.filteredEntries();
       case 'exits': return this.store.filteredExits();
       case 'all':
-      default: return this.store.filteredMembers() ?? [];
+      case 'memberships':
+      case 'persons':
+      default: return this.store.filteredPersons() ?? [];
     }
   });
   protected membershipsCount = computed(() => {
     switch (this.listId()) {
-      case 'memberships': return this.store.membersCount();
-      case 'persons': return this.store.personsCount();
       case 'orgs': return this.store.orgsCount();
       case 'active': return this.store.activeCount();
       case 'applied': return this.store.appliedCount();
@@ -236,7 +234,9 @@ export class MembershipList {
       case 'entries': return this.store.entriesCount();
       case 'exits': return this.store.exitsCount();
       case 'all':
-      default: return this.store.membersCount() ?? [];
+      case 'memberships':
+      case 'persons':
+      default: return this.store.personsCount();
     }
   });
   /** the listId whose title is shown; an unknown route param falls back to the memberships list */

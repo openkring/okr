@@ -12,7 +12,7 @@ import { OwnershipService } from '@okr/relationship-ownership-data-access';
 import { ChatStatusService, FirestoreService } from '@okr/shared-data-access';
 import { AppStore, ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { GroupModel, MembershipModel, OrgModel, PersonModel } from '@okr/shared-models';
+import { GroupModel, MembershipModel, OrgModel, PersonModel, UserModel } from '@okr/shared-models';
 import { AddressService } from '@okr/subject-address-data-access';
 import { PersonService } from '@okr/subject-person-data-access';
 import { FeatureStore } from '@okr/tenant-feature';
@@ -34,7 +34,7 @@ const org = (okey: string): OrgModel => Object.assign(new OrgModel('bkg'), { oke
 const person = Object.assign(new PersonModel('bkg'), { okey: 'p1', firstName: 'Anna', lastName: 'Muster' });
 
 /** @param defaultOrg the org of the tenant itself; bka and bkg have none */
-function makeStore(defaultOrg: OrgModel | undefined, pickedOrg?: OrgModel, defaultGroup?: GroupModel) {
+function makeStore(defaultOrg: OrgModel | undefined, pickedOrg?: OrgModel, defaultGroup?: GroupModel, memberships: MembershipModel[] = []) {
   const orgs = [defaultOrg, pickedOrg].filter((o): o is OrgModel => !!o);
   const selectOrg = vi.fn().mockResolvedValue(pickedOrg);
   const createModal = vi.fn().mockResolvedValue({
@@ -43,7 +43,7 @@ function makeStore(defaultOrg: OrgModel | undefined, pickedOrg?: OrgModel, defau
   });
   const appStore = {
     tenantId: signal('bkg'),
-    currentUser: signal(undefined),
+    currentUser: signal(memberships.length > 0 ? new UserModel('bkg') : undefined),
     currentPerson: signal(undefined),
     defaultOrg: signal(defaultOrg),
     defaultGroup: signal(defaultGroup),
@@ -59,7 +59,7 @@ function makeStore(defaultOrg: OrgModel | undefined, pickedOrg?: OrgModel, defau
       { provide: AppStore, useValue: appStore },
       { provide: ModelSelectService, useValue: { selectOrg } },
       { provide: ModalController, useValue: { create: createModal } },
-      { provide: FirestoreService, useValue: { searchData: vi.fn(() => of([])) } },
+      { provide: FirestoreService, useValue: { searchData: vi.fn(() => of(memberships)) } },
       { provide: I18nService, useValue: { translateAll: () => ({}) } },
       ...[MembershipService, ToastController, AlertController, ChatStatusService, Router, PersonService, AddressService,
         OwnershipService, NewsletterSubscriptionService, FeatureStore, ActivityService, VcardExportService]
@@ -120,5 +120,35 @@ describe('MembershipStore.add', () => {
     store.setOrgId();
     await store.add(false);
     expect(proposed()).toMatchObject({ memberKey: 'swico', memberModelType: 'org', orgKey: 'bkg' });
+  });
+});
+
+describe('MembershipStore lists', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  const nextYear = new Date().getFullYear() + 1;
+  const membership = (okey: string, over: Partial<MembershipModel>): MembershipModel => Object.assign(new MembershipModel('bkg'), {
+    okey, memberKey: okey, memberModelType: 'person', orgKey: 'bkg', orgModelType: 'org', state: 'active',
+    dateOfEntry: '20200101', dateOfExit: '99991231', relIsLast: true,
+  }, over);
+
+  it('counts persons only, each from the entry date on, and keeps future applications', async () => {
+    const { store } = makeStore(org('bkg'), undefined, undefined, [
+      membership('old', { memberKey: 'p1', dateOfExit: `${nextYear - 1}1231`, relIsLast: false }),
+      membership('new', { memberKey: 'p1', state: 'passive', dateOfEntry: `${nextYear}0101` }),
+      membership('passive', { state: 'passive' }),
+      membership('group', { memberModelType: 'group' }),
+      membership('applied', { state: 'applied', dateOfEntry: `${nextYear}0101` }),
+    ]);
+    store.setOrgId();
+    TestBed.tick();
+    await vi.waitFor(() => expect(store.personsCount()).toBeGreaterThan(0));
+
+    const keys = (listId: string) => store.getFilteredMemberships(listId).map(m => m.okey);
+    expect(keys('memberships')).toEqual(['old', 'passive']);
+    expect(store.personsCount()).toBe(store.activeCount() + store.passiveCount());
+    expect(keys('active')).toEqual(['old']);
+    expect(keys('passive')).toEqual(['passive']);
+    expect(keys('applied')).toEqual(['applied']);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { CategoryItemModel, CategoryListModel, GroupModel, MembershipModel, PersonModel } from '@okr/shared-models';
 import * as coreUtils from '@okr/shared-util-core';
-import { addPersonInfoToMembership, createNewMemberFormModel, convertToClubdeskImportRow, convertToSrvDataRow, createGroupMembership, getMembershipIndex, getMembershipIndexInfo, getSortOrderChanges, matchCategoryItem, newMembershipForPerson, sortMembersBySortOrder } from './membership.util';
+import { addPersonInfoToMembership, createNewMemberFormModel, convertToClubdeskImportRow, convertToSrvDataRow, createGroupMembership, getMembershipIndex, getMembershipIndexInfo, getSortOrderChanges, hasMembershipEnded, hasMembershipStarted, matchCategoryItem, newMembershipForPerson, sortMembersBySortOrder } from './membership.util';
 
 // Mock shared utility functions
 vi.mock('@okr/shared-util-core', async importOriginal => {
@@ -163,5 +163,35 @@ describe('convertToSrvDataRow', () => {
     vi.setSystemTime(new Date(2027, 0, 15));
     const row = convertToSrvDataRow(new PersonModel('scs'), { email: '', phone: '', dateOfBirth: '19800101' }, new MembershipModel('scs'));
     expect(row[row.length - 1]).toBe('Eintritt per 1.1.2027: neu erfassen');
+  });
+});
+
+describe('hasMembershipEnded', () => {
+  it('ends a last membership on its exit day', () => {
+    expect(hasMembershipEnded({ dateOfExit: '20261231', relIsLast: true }, '20261230')).toBe(false);
+    expect(hasMembershipEnded({ dateOfExit: '20261231', relIsLast: true }, '20261231')).toBe(true);
+    expect(hasMembershipEnded({ dateOfExit: '99991231', relIsLast: true }, '20261231')).toBe(false);
+  });
+
+  it('counts exactly one membership on every day of a category change', () => {
+    const before = { dateOfEntry: '20200101', dateOfExit: '20261231', relIsLast: false };
+    const after = { dateOfEntry: '20270101', dateOfExit: '99991231', relIsLast: true };
+    const counted = (today: string) => [before, after].filter(m => hasMembershipStarted(m, today) && !hasMembershipEnded(m, today));
+    expect(counted('20261230')).toEqual([before]);
+    expect(counted('20261231')).toEqual([before]);
+    expect(counted('20270101')).toEqual([after]);
+  });
+});
+
+describe('hasMembershipStarted', () => {
+  it('counts from the entry date on', () => {
+    expect(hasMembershipStarted({ dateOfEntry: '20270101' }, '20261231')).toBe(false);
+    expect(hasMembershipStarted({ dateOfEntry: '20270101' }, '20270101')).toBe(true);
+    expect(hasMembershipStarted({ dateOfEntry: '20200101' }, '20261231')).toBe(true);
+  });
+
+  it('counts a membership without an entry date (legacy doc)', () => {
+    expect(hasMembershipStarted({ dateOfEntry: '' }, '20261231')).toBe(true);
+    expect(hasMembershipStarted({ dateOfEntry: undefined as unknown as string }, '20261231')).toBe(true);
   });
 });

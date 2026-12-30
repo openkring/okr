@@ -11,7 +11,7 @@ import { ExportFormats, memberTypeMatches, yearMatches } from '@okr/shared-categ
 import { FirestoreService, ChatStatusService } from '@okr/shared-data-access';
 import { AppStore, ModelSelectService, PersonSelectModal, PersonSelectResult } from '@okr/shared-feature';
 import { AddressCollection, AddressModel, CategoryListModel, ExportFormat, GroupCollection, GroupModel, GroupModelName, MembershipCollection, MembershipModel, OrgModel, OrgModelName, OwnershipCollection, OwnershipModel, PersonModel, PersonModelName } from '@okr/shared-models';
-import { groupNewsletterKey, chipMatches, convertDateFormatToString, pickCurrentFavoritePostal, DateFormat, debugListLoaded, fill, generateRandomString, getAvatarInfo, getBirthYear, getCatAbbreviation, getDataRow, getFullName, getStartOfYear, getSystemQuery, getTodayStr, hasRole, isAfterDate, isAfterOrEqualDate, isChatOnlyMembership, isMembership, isOngoing, isPerson, nameMatches, warn, chatBlockedAlertMessage, isChatBlockedError, ReportFinding } from '@okr/shared-util-core';
+import { groupNewsletterKey, chipMatches, convertDateFormatToString, pickCurrentFavoritePostal, DateFormat, debugListLoaded, fill, generateRandomString, getAvatarInfo, getBirthYear, getCatAbbreviation, getDataRow, getFullName, getStartOfYear, getSystemQuery, getTodayStr, hasRole, isAfterOrEqualDate, isChatOnlyMembership, isMembership, isOngoing, isPerson, nameMatches, warn, chatBlockedAlertMessage, isChatBlockedError, ReportFinding } from '@okr/shared-util-core';
 import { confirm, copyToClipboardWithConfirmation, exportCsv, getCcEmailAddresses, getMainEmailAddresses, lazyService, navigateByUrl, showToast, notify } from '@okr/shared-util-angular';
 import { END_FUTURE_DATE_STR } from '@okr/shared-constants';
 import { I18nService } from '@okr/shared-i18n';
@@ -23,7 +23,7 @@ import { NewsletterSubscriptionService } from '@okr/relationship-newsletter-data
 import { isActiveSubscription } from '@okr/relationship-newsletter-util';
 import { FeatureStore } from '@okr/tenant-feature';
 import { MembershipService } from '@okr/relationship-membership-data-access';
-import { newsletterQuestionFor, type MembershipNewsletterEvent, convertFormToNewPerson, convertMemberAndOrgToMembership, convertNewMemberFormToEmailAddress, convertNewMemberFormToMembership, convertNewMemberFormToPhoneAddress, convertNewMemberFormToPostalAddress, convertNewMemberFormToWebAddress, convertToAddressDataRow, convertToClubdeskImportRow, categoryChangeFindings, convertToSrvDataRow, exitYears, getGroupsOfMember, oldJuniorFindings, getRelLogEntry, matchCategoryItem, noTeamFindings, teamGroupKeys, getSortOrderChanges, sortMembersBySortOrder, MemberContact, MemberNewFormModel, MEMBERSHIP_I18N_KEYS } from '@okr/relationship-membership-util';
+import { newsletterQuestionFor, type MembershipNewsletterEvent, convertFormToNewPerson, convertMemberAndOrgToMembership, convertNewMemberFormToEmailAddress, convertNewMemberFormToMembership, convertNewMemberFormToPhoneAddress, convertNewMemberFormToPostalAddress, convertNewMemberFormToWebAddress, convertToAddressDataRow, convertToClubdeskImportRow, categoryChangeFindings, convertToSrvDataRow, exitYears, getGroupsOfMember, oldJuniorFindings, getRelLogEntry, hasMembershipEnded, hasMembershipStarted, matchCategoryItem, noTeamFindings, teamGroupKeys, getSortOrderChanges, sortMembersBySortOrder, MemberContact, MemberNewFormModel, MEMBERSHIP_I18N_KEYS } from '@okr/relationship-membership-util';
 import { AddressService } from '@okr/subject-address-data-access';
 import { PersonService } from '@okr/subject-person-data-access';
 import { PERSON_EDIT_MODAL } from '@okr/subject-person-ui';
@@ -173,7 +173,7 @@ export const _MembershipStore = signalStore(
     return {
       // all memberships, either only the current ones or all that ever existed (based on showOnlyCurrent)
       allMemberships: computed(() => state.showOnlyCurrent() ? 
-        state.allMembershipsResource.value()?.filter(m => isAfterDate(m.dateOfExit, getTodayStr(DateFormat.StoreDate))) ?? [] : 
+        state.allMembershipsResource.value()?.filter(m => !hasMembershipEnded(m)) ?? [] : 
         state.allMembershipsResource.value()?.filter(m => m.relIsLast === true) ?? []),
       defaultMcat: computed(() => state.appStore.tryGetCategory('mcat')),
       ownershipsOfMember: computed(() => state.ownershipsOfMemberResource.value() ?? []),
@@ -183,11 +183,15 @@ export const _MembershipStore = signalStore(
   withComputed((state) => {
     return {
       // members of a given org or group (if orgId is set), otherwise []
+      // while only the current ones are shown, a membership counts from its entry date: a planned category change
+      // would otherwise list the person twice (old and new membership)
       // a group's members in their manual order (sortOrder, set by dragging the group's member list); orgs by name
       members: computed(() => { 
+        const today = getTodayStr(DateFormat.StoreDate);
         const members = state.allMemberships()?.filter((membership: MembershipModel) => 
           membership.orgKey === state.orgId() &&
-          membership.orgModelType === state.orgType()
+          membership.orgModelType === state.orgType() &&
+          (!state.showOnlyCurrent() || hasMembershipStarted(membership, today))
         ) ?? [];
         return state.orgType() === 'group' ? sortMembersBySortOrder(members) : members;
       }),
@@ -229,7 +233,10 @@ export const _MembershipStore = signalStore(
       orgMembers: computed(() => state.members().filter((membership: MembershipModel) =>
         membership.memberModelType === 'org') ?? []),
 
-      appliedMembers: computed(() => state.members()?.filter((membership: MembershipModel) => 
+      // from allMemberships: an application stays visible even when its entry date is still to come
+      appliedMembers: computed(() => state.allMemberships()?.filter((membership: MembershipModel) => 
+        membership.orgKey === state.orgId() &&
+        membership.orgModelType === state.orgType() &&
         membership.memberModelType === 'person' && membership.state === "applied") ?? []),
 
       activeMembers: computed(() => state.members()?.filter((membership: MembershipModel) => 
@@ -284,15 +291,7 @@ export const _MembershipStore = signalStore(
         state.appStore.categoriesResource.isLoading()
       ),
 
-      // all members (= orgs and persons)
-      membersCount: computed(() => state.members().length), 
-      filteredMembers: computed(() => 
-        state.members()?.filter((membership: MembershipModel) => 
-          nameMatches(membership.index, state.searchTerm()) &&
-          chipMatches(membership.tags, state.selectedTag()))
-      ),
-
-      // person members
+      // person members; also the list «Mitgliedschaften» (groups and orgs that are members are not counted there)
       personsCount: computed(() => state.personMembers().length), 
       filteredPersons: computed(() => {
         return state.personMembers()?.filter((membership: MembershipModel) => 
@@ -1165,7 +1164,6 @@ export const _MembershipStore = signalStore(
       /** The memberships currently shown by the given list tab. */
       getFilteredMemberships(listId: string): MembershipModel[] {
         switch (listId) {
-          case 'persons': return store.filteredPersons() ?? [];
           case 'orgs': return store.filteredOrgs() ?? [];
           case 'active': return store.filteredActive();
           case 'applied': return store.filteredApplied();
@@ -1175,7 +1173,8 @@ export const _MembershipStore = signalStore(
           case 'entries': return store.filteredEntries();
           case 'exits': return store.filteredExits();
           case 'all':
-          case 'memberships': return store.filteredMembers() ?? [];
+          case 'memberships':
+          case 'persons': return store.filteredPersons() ?? [];
           default: return [];
         }
       },
