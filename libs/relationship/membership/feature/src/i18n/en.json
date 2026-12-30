@@ -612,6 +612,29 @@
     "doneToast": "The exit has been settled."
   },
   "reports": {
+    "dateAnalysis": {
+      "title": "Date analysis",
+      "from": "From",
+      "to": "To",
+      "kind": "Date",
+      "birth": "Date of birth",
+      "death": "Date of death",
+      "entry": "Entry",
+      "exit": "Exit",
+      "firstName": "First name",
+      "lastName": "Last name",
+      "count": "Members: {count}",
+      "empty": "There are no entries in this period.",
+      "rangeError": "The end date is before the start date.",
+      "withoutDate": "Without a complete date and therefore not listed: {count}",
+      "hint": {
+        "birth": "Shows the current members born in this period.",
+        "death": "Shows current and former members who died in this period.",
+        "entry": "Shows who joined in this period. A change of category does not count as an entry.",
+        "exit": "Shows who left in this period. A change of category does not count as an exit."
+      },
+      "placeholder": "dd.mm.yyyy"
+    },
     "oldJuniors": {
       "title": "Juniors to be reassigned",
       "explanation": "Shows the juniors of this organisation who are older than 18 or have no birth year. They need to move to another member category.",

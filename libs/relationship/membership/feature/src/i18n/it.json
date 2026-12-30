@@ -612,6 +612,29 @@
     "doneToast": "L'uscita è stata conteggiata."
   },
   "reports": {
+    "dateAnalysis": {
+      "title": "Analisi delle date",
+      "from": "Dal",
+      "to": "Al",
+      "kind": "Data",
+      "birth": "Data di nascita",
+      "death": "Data di morte",
+      "entry": "Entrata",
+      "exit": "Uscita",
+      "firstName": "Nome",
+      "lastName": "Cognome",
+      "count": "Membri: {count}",
+      "empty": "Non ci sono voci in questo periodo.",
+      "rangeError": "La data finale è precedente alla data iniziale.",
+      "withoutDate": "Senza data completa e quindi non in elenco: {count}",
+      "hint": {
+        "birth": "Mostra i membri attuali nati in questo periodo.",
+        "death": "Mostra i membri attuali ed ex membri deceduti in questo periodo.",
+        "entry": "Mostra chi è entrato in questo periodo. Un cambio di categoria non conta come entrata.",
+        "exit": "Mostra chi è uscito in questo periodo. Un cambio di categoria non conta come uscita."
+      },
+      "placeholder": "dd.mm.yyyy"
+    },
     "oldJuniors": {
       "title": "Giovani da riassegnare",
       "explanation": "Mostra i giovani di questa organizzazione che hanno più di 18 anni o di cui manca l'anno di nascita. Devono passare a un'altra categoria di soci.",

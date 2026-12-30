@@ -1350,6 +1350,8 @@ const relationship: FeatureBlock = {
       // the single export rows; `scripts/migrate-membership-menus.mjs` brings the live docs in line.
       { key: 'membership-export', name: 'membership-export', url: 'export', action: 'call', roleNeeded: 'registered', icon: 'download', label: '@item.membership-export' },
       { key: 'maint-divider-member', name: 'maint-divider-member', url: '', action: 'divider', roleNeeded: 'memberAdmin', icon: 'help-circle', label: '@item.maint-divider-member' },
+      // «Datumsanalyse»: members by date of birth, death, entry or exit; `scripts/seed-date-analysis-menu.mjs` adds it to the live docs.
+      { key: 'membership-date-analysis', name: 'membership-date-analysis', url: 'dateAnalysis', action: 'call', roleNeeded: 'memberAdmin', icon: 'calendar', label: '@item.membership-date-analysis' },
       { key: 'membership-old-juniors', name: 'membership-old-juniors', url: 'oldJuniors', action: 'call', roleNeeded: 'memberAdmin', icon: 'checkbox-circle-double', label: '@item.membership-old-juniors' },
       // «Mitglieder ohne Team» (2.133): active members in no group tagged `team`; `scripts/seed-no-team-menu.mjs` adds it to the live docs.
       { key: 'membership-no-team', name: 'membership-no-team', url: 'noTeam', action: 'call', roleNeeded: 'memberAdmin', icon: 'checkbox-circle-double', label: '@item.membership-no-team' },

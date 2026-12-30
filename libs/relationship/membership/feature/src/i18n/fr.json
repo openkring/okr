@@ -612,6 +612,29 @@
     "doneToast": "Le départ est décompté."
   },
   "reports": {
+    "dateAnalysis": {
+      "title": "Analyse des dates",
+      "from": "Du",
+      "to": "Au",
+      "kind": "Date",
+      "birth": "Date de naissance",
+      "death": "Date de décès",
+      "entry": "Entrée",
+      "exit": "Sortie",
+      "firstName": "Prénom",
+      "lastName": "Nom",
+      "count": "Membres : {count}",
+      "empty": "Il n'y a aucune entrée pour cette période.",
+      "rangeError": "La date de fin est antérieure à la date de début.",
+      "withoutDate": "Sans date complète et donc absents de la liste : {count}",
+      "hint": {
+        "birth": "Affiche les membres actuels nés pendant cette période.",
+        "death": "Affiche les membres actuels et anciens décédés pendant cette période.",
+        "entry": "Affiche les personnes entrées pendant cette période. Un changement de catégorie ne compte pas comme une entrée.",
+        "exit": "Affiche les personnes sorties pendant cette période. Un changement de catégorie ne compte pas comme une sortie."
+      },
+      "placeholder": "dd.mm.yyyy"
+    },
     "oldJuniors": {
       "title": "Juniors à réaffecter",
       "explanation": "Affiche les juniors de cette organisation qui ont plus de 18 ans ou dont l'année de naissance manque. Ils doivent passer dans une autre catégorie de membres.",

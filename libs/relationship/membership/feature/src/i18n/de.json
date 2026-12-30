@@ -612,6 +612,29 @@
     "doneToast": "Der Austritt ist abgerechnet."
   },
   "reports": {
+    "dateAnalysis": {
+      "title": "Datumsanalyse",
+      "from": "Von",
+      "to": "Bis",
+      "kind": "Datum",
+      "birth": "Geburtsdatum",
+      "death": "Todesdatum",
+      "entry": "Eintritt",
+      "exit": "Austritt",
+      "firstName": "Vorname",
+      "lastName": "Nachname",
+      "count": "Mitglieder: {count}",
+      "empty": "In diesem Zeitraum gibt es keine Einträge.",
+      "rangeError": "Das Bis-Datum liegt vor dem Von-Datum.",
+      "withoutDate": "Ohne vollständiges Datum und darum nicht in der Liste: {count}",
+      "hint": {
+        "birth": "Zeigt die aktuellen Mitglieder, die in diesem Zeitraum geboren sind.",
+        "death": "Zeigt aktuelle und ehemalige Mitglieder, die in diesem Zeitraum gestorben sind.",
+        "entry": "Zeigt, wer in diesem Zeitraum eingetreten ist. Ein Wechsel der Kategorie zählt nicht als Eintritt.",
+        "exit": "Zeigt, wer in diesem Zeitraum ausgetreten ist. Ein Wechsel der Kategorie zählt nicht als Austritt."
+      },
+      "placeholder": "dd.mm.yyyy"
+    },
     "oldJuniors": {
       "title": "Umzuteilende Jugendliche",
       "explanation": "Zeigt die Jugendlichen dieser Organisation, die älter als 18 sind oder bei denen das Geburtsjahr fehlt. Sie müssen in eine andere Mitgliederkategorie wechseln.",

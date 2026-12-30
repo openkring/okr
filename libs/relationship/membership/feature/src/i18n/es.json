@@ -612,6 +612,29 @@
     "doneToast": "La baja está liquidada."
   },
   "reports": {
+    "dateAnalysis": {
+      "title": "Análisis de fechas",
+      "from": "Desde",
+      "to": "Hasta",
+      "kind": "Fecha",
+      "birth": "Fecha de nacimiento",
+      "death": "Fecha de fallecimiento",
+      "entry": "Alta",
+      "exit": "Baja",
+      "firstName": "Nombre",
+      "lastName": "Apellido",
+      "count": "Miembros: {count}",
+      "empty": "No hay entradas en este período.",
+      "rangeError": "La fecha final es anterior a la fecha inicial.",
+      "withoutDate": "Sin fecha completa y por eso fuera de la lista: {count}",
+      "hint": {
+        "birth": "Muestra los miembros actuales nacidos en este período.",
+        "death": "Muestra los miembros actuales y antiguos fallecidos en este período.",
+        "entry": "Muestra quién se dio de alta en este período. Un cambio de categoría no cuenta como alta.",
+        "exit": "Muestra quién se dio de baja en este período. Un cambio de categoría no cuenta como baja."
+      },
+      "placeholder": "dd.mm.yyyy"
+    },
     "oldJuniors": {
       "title": "Juveniles por reasignar",
       "explanation": "Muestra los juveniles de esta organización que tienen más de 18 años o cuyo año de nacimiento falta. Deben pasar a otra categoría de socios.",

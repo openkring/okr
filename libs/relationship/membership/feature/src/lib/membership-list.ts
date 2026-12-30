@@ -369,6 +369,7 @@ export class MembershipList {
       // 'sendEmailToList': the pre-migration menu row (scripts/migrate-comm-center-menu.mjs), kept until every app is released
       case 'sendEmailToList':
       case 'commCenter': await this.store.openCommCenter(this.listId()); break;
+      case 'dateAnalysis': await this.store.dateAnalysis(this.orgId()); break;
       case 'oldJuniors': await this.store.oldJuniors(this.orgId()); break;
       case 'noTeam': await this.store.noTeam(this.orgId()); break;
       case 'categoryChanges': await this.store.categoryChanges(this.orgId()); break;
