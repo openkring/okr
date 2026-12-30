@@ -43,15 +43,15 @@ export function tripsToCsvRows(trips: TripModel[], lookup: TripExportLookup, h: 
     return [
       formatDate(trip.startDate, DateFormat.ViewDate), formatTripTime(trip.startTime),
       formatDate(trip.endDate, DateFormat.ViewDate), formatTripTime(trip.endTime),
-      neutralizeCsvFormula(boat?.name ?? ''),
-      neutralizeCsvFormula(boatTypeLabel(boat?.type ?? '', lookup)),
-      neutralizeCsvFormula((trip.participants ?? []).map((p) => personName(p, lookup)).join(', ')),
-      neutralizeCsvFormula(trip.cox ? personName(trip.cox, lookup) : ''),
-      neutralizeCsvFormula(destinationOf(trip)),
-      trip.distance === undefined ? '' : String(trip.distance),
-      neutralizeCsvFormula(trip.state ? lookup.state(trip.state) : ''),
-      neutralizeCsvFormula(trip.notes ?? '')
-    ];
+      boat?.name ?? '',
+      boatTypeLabel(boat?.type ?? '', lookup),
+      (trip.participants ?? []).map((p) => personName(p, lookup)).join(', '),
+      trip.cox ? personName(trip.cox, lookup) : '',
+      destinationOf(trip),
+      kmOf(trip) === null ? '' : String(kmOf(trip)),
+      trip.state ? lookup.state(trip.state) : '',
+      trip.notes ?? ''
+    ].map(neutralizeCsvFormula); // the whole row: every member can write trips, also a date that is none
   })];
 }
 
@@ -100,7 +100,7 @@ function tripToJson(trip: TripModel, lookup: TripExportLookup): Record<string, u
     crew: (trip.participants ?? []).map(person),
     cox: trip.cox ? person(trip.cox) : null,
     destination: destinationOf(trip),
-    km: trip.distance ?? null,
+    km: kmOf(trip),
     state: trip.state ?? '',
     notes: trip.notes ?? ''
   };
@@ -127,6 +127,12 @@ function personName(person: AvatarInfo, lookup: TripExportLookup): string {
 
 function destinationOf(trip: TripModel): string {
   return [...(trip.locations ?? []).map((l) => l.name2 || l.name1), trip.customLocationLabel].filter(Boolean).join(', ');
+}
+
+/** null for a distance that is missing or not a number */
+function kmOf(trip: TripModel): number | null {
+  const km = Number(trip.distance ?? NaN);
+  return Number.isFinite(km) ? km : null;
 }
 
 /** '' for a missing date; a mistyped one stays as stored, one bad trip must not stop the export */

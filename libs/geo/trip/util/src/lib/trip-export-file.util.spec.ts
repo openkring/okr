@@ -84,6 +84,13 @@ describe('tripsToCsvRows', () => {
     const cells = tripsToCsvRows([{ ...trip, startDate: '20260231', endDate: '2026' }], lookup, h)[1];
     expect([cells[0], cells[2]]).toEqual(['20260231', '2026']);
   });
+  it('guards every text cell, also a date, time or distance that is not one', () => {
+    const crafted = {
+      ...trip, startDate: '=A1', startTime: '=A2', endDate: '+A3', endTime: '@A4', distance: '=A5' as unknown as number
+    };
+    const cells = tripsToCsvRows([crafted], lookup, h)[1];
+    expect([cells[0], cells[1], cells[2], cells[3], cells[9]]).toEqual(["'=A1", "'=A2", "'+A3", "'@A4", '']);
+  });
   it('leaves the missing fields of a legacy trip empty', () => {
     expect(tripsToCsvRows([legacy], lookup, h)[1]).toEqual(['04.05.2026', '', '', '', '', '', '', '', '', '', 'open', '']);
   });
