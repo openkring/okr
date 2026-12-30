@@ -20,7 +20,7 @@ import { ChangeConfirmation, ChangeConfirmationI18n } from '@okr/shared-ui';
 import { fill, MAIL_LAYOUT_WIDTH, MAIL_WIDE_LAYOUT_WIDTH, mailLayoutWidth, safeStructuredClone, SYSTEM_TENANT, withFrameZoomGuard } from '@okr/shared-util-core';
 import {
   checkTemplateFields, DRAFT_CONTENT, emailPublishProblem, footerChoices, hasTextHalf, HbsParse, insertAt, isSameDraft, newTemplateField, newTemplateVersion, passesFieldCheck, prettifyJson, previewPayload, renameInTexts,
-  runPublish, starterEmailLayoutVersion, starterFooterVersion, TemplateFinding, withFieldOrder,
+  runPublish, starterEmailLayoutVersion, starterFooterVersion, storedPreviewVersion, TemplateFinding, withFieldOrder,
 } from '@okr/content-pdf-template-util';
 import { TemplateService } from '@okr/content-pdf-template-data-access';
 
@@ -644,12 +644,15 @@ export class TemplateEditPage implements OnDestroy {
       // status/currentVersion belong to publish/discard/rollback, not to the editor: take
       // them from the live document. The local copy is seeded once, so after a publish it
       // still said draft/v0, and the next save reset the published template to unpublished.
+      // updatedAt/updatedBy are written by publish too, and would go back to the older ones.
       const live = this._templateResource.value();
       updated = {
         ...tmpl,
         status: live?.status ?? tmpl.status,
         currentVersion: live?.currentVersion ?? tmpl.currentVersion,
         draftVersion: draft.version,
+        updatedAt: live?.updatedAt ?? tmpl.updatedAt,
+        updatedBy: live?.updatedBy ?? tmpl.updatedBy,
       };
       this._localTemplate.set(updated);
       await this.store.updateTemplate(updated);
@@ -735,20 +738,21 @@ export class TemplateEditPage implements OnDestroy {
   }
 
   protected async refreshPreview(): Promise<void> {
-    // The renderer reads the version from Firestore, so the current draft must be
-    // persisted first. save() also records draftVersion, so the version number
-    // stays stable (no orphan/incrementing drafts). Read-only views the published
-    // version, which already exists — no save needed.
-    if (!this.readOnly() && (this.dirty() || !this.hasSavedDraft())) {
-      if (!await this.save()) return;
-    }
+    // The renderer reads the version from Firestore, so edits must be persisted first.
+    // save() also records draftVersion, so the version number stays stable (no
+    // orphan/incrementing drafts). Without edits a stored version is shown and nothing
+    // is written: a preview right after publishing must not start the next draft.
+    const version = this.readOnly() ? this.editorVersion() : storedPreviewVersion(
+      this._versions.value() ?? [], this.draftVersion().version, this._templateResource.value()?.currentVersion, this.dirty(),
+    ) ?? await this.save();
+    if (!version) return;
     if (this.isTextTemplate()) {
-      await this.store.generateEmailPreview(this.templateKey(), this.editorVersion().version, this.isFooter());
+      await this.store.generateEmailPreview(this.templateKey(), version.version, this.isFooter());
       return;
     }
     await this.store.generatePreview(
       this.templateKey(),
-      this.editorVersion(),
+      version,
       previewPayload(this.fields(), this.template()?.sampleData ?? '', this.template()?.language ?? 'de'),
       false,
       this.addressWindow(),

@@ -4,7 +4,7 @@ import type { Field, FieldType } from '@okr/shared-models';
 import { newTemplateVersion } from './pdf-template.util';
 import { newTemplateField, withFieldOrder } from './template-editor.util';
 import { checkTemplateFields, type TemplateFinding } from './template-fields.util';
-import { DRAFT_CONTENT, isSameDraft, passesFieldCheck, type PublishSteps, runPublish } from './template-publish.util';
+import { DRAFT_CONTENT, isSameDraft, passesFieldCheck, type PublishSteps, runPublish, storedPreviewVersion } from './template-publish.util';
 
 const parse = Handlebars.parse;
 const field = (key: string, type: FieldType = 'text', extra: object = {}) =>
@@ -147,5 +147,28 @@ describe('runPublish', () => {
     }
     const { steps } = setup({ publish: async () => false });
     expect(await runPublish(steps)).toBeUndefined();
+  });
+});
+
+describe('storedPreviewVersion', () => {
+  const v1 = newTemplateVersion(1);
+  const v2 = newTemplateVersion(2);
+  const v3 = newTemplateVersion(3);
+
+  it('shows the published version right after publishing, so that no new draft is stored', () => {
+    expect(storedPreviewVersion([v2, v1], 3, 2, false)).toBe(v2);
+  });
+
+  it('shows the stored draft when there is one', () => {
+    expect(storedPreviewVersion([v3, v2, v1], 3, 2, false)).toBe(v3);
+  });
+
+  it('shows the published version after a rollback, not the newer one', () => {
+    expect(storedPreviewVersion([v3, v2, v1], 4, 2, false)).toBe(v2);
+  });
+
+  it('asks to store the draft when it was edited or nothing is stored yet', () => {
+    expect(storedPreviewVersion([v3, v2, v1], 3, 2, true)).toBeUndefined();
+    expect(storedPreviewVersion([], 1, 0, false)).toBeUndefined();
   });
 });

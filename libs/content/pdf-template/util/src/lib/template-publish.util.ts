@@ -32,6 +32,18 @@ function canonical(value: unknown): string {
   return ['""', '{}', '[]', 'null'].includes(json) ? '' : json;
 }
 
+/**
+ * The stored version a preview can render as it is, or `undefined` when the draft must be stored first.
+ * Without edits and without a stored draft (right after publishing, or on opening a published template) the
+ * draft only repeats the published version. Storing it would leave a new draft nobody asked for.
+ */
+export function storedPreviewVersion<T extends Pick<TemplateVersionModel, 'version'>>(
+  versions: T[], draftNo: number, currentNo: number | undefined, isDirty: boolean,
+): T | undefined {
+  if (isDirty) return undefined;
+  return versions.find((v) => v.version === draftNo) ?? versions.find((v) => v.version === currentNo);
+}
+
 // ──────────────────────────────────────────
 // Publishing
 // ──────────────────────────────────────────
