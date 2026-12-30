@@ -8,3 +8,4 @@ export * from './lib/trip-stats.util';
 export * from './lib/trip-range.util';
 export * from './lib/trip-export.util';
 export * from './lib/trip-export.validations';
+export * from './lib/trip-export-file.util';
