@@ -6,8 +6,8 @@ import { OFFLINE_ROOT_DIR, offlineAreaPath } from '@okr/shared-util-core';
 export const SHARED_FILES_DIR = 'shared-files';
 
 /**
- * Deletes the files handed to the native share sheet. Called a minute after a share, before the next one
- * and at logout, not right after a share: the receiving app may still be reading the file. No-op off native; never throws.
+ * Deletes the files handed to the native share sheet. Called a minute after a share, before the next one,
+ * at app start (the app may have been closed within that minute) and at logout, not right after a share: the receiving app may still be reading the file. No-op off native; never throws.
  */
 export async function clearSharedFiles(): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;

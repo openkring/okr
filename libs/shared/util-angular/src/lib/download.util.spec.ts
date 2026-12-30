@@ -195,6 +195,7 @@ describe('download.util', () => {
         vi.mocked(Share.share).mockRejectedValue(new Error('Share canceled'));
         await expect(exportCsv([['A'], ['1']], 'test.csv', undefined, audit)).resolves.toBeUndefined();
         expect(activities).toHaveLength(0);
+        expect(Filesystem.rmdir).toHaveBeenCalledTimes(2); // before the share and right after it was closed
       });
 
       it('Android cannot tell a closed sheet from a share, so the export is logged', async () => {

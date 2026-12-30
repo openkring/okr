@@ -392,7 +392,11 @@ export function downloadFileAndStore(file: File) {
     } catch (ex) {
       // Closing the share sheet rejects with exactly this message: the normal way to leave it. Android also sends it
       // when a target was picked that never left the app, so there it counts as handed over (and is audited).
-      if ((ex instanceof Error ? ex.message : String(ex)) === 'Share canceled') return Capacitor.getPlatform() === 'android';
+      if ((ex instanceof Error ? ex.message : String(ex)) === 'Share canceled') {
+        if (Capacitor.getPlatform() === 'android') return true;
+        await clearSharedFiles(); // nobody reads the file
+        return false;
+      }
       throw ex;
     }
   }
