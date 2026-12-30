@@ -18,7 +18,8 @@ import {
     rowsToCsv,
     saveExportFile,
     toCsvBlob,
-    toCsvFileName
+    toCsvFileName,
+    toSafeFileName
 } from './download.util';
 
 vi.mock('file-saver', () => ({
@@ -118,6 +119,20 @@ describe('download.util', () => {
     });
   });
 
+  describe('toSafeFileName', () => {
+    it.each([
+      ['Mitglieder Zürich.csv', 'Mitglieder Zürich.csv'],
+      ['../../offline/a.pdf', '__.._offline_a.pdf'],
+      ['..%2F..%5Ca.pdf', '__2F.._5Ca.pdf'],
+      ['..', '_'],
+      ['', 'download'],
+    ])('%s → %s', (name, safe) => expect(toSafeFileName(name)).toBe(safe));
+
+    it('keeps the extension of a name that is too long', () => {
+      expect(toSafeFileName('a'.repeat(300) + '.pdf')).toMatch(/^a{146}\.pdf$/);
+    });
+  });
+
   describe('exportCsv', () => {
     it('downloads a .csv file via saveAs', async () => {
       const saveAs = (await import('file-saver')).saveAs;
@@ -151,6 +166,12 @@ describe('download.util', () => {
         expect(Share.share).toHaveBeenCalledWith({ url: 'file:///cache/test.csv', title: 'test.csv' });
         expect(saveAs).not.toHaveBeenCalled();
         expect(activities).toHaveLength(1);
+      });
+
+      it('a name with a path stays in the folder of the shared files', async () => {
+        vi.mocked(Share.share).mockResolvedValue({ activityType: '' });
+        await exportCsv([['A']], '../../x.csv', undefined, audit);
+        expect(Filesystem.writeFile).toHaveBeenCalledWith(expect.objectContaining({ path: 'shared-files/__.._x.csv' }));
       });
 
       it('closing the share sheet is no error and is not logged as an export', async () => {

@@ -397,12 +397,21 @@ export function downloadFileAndStore(file: File) {
     }
   }
 
+/**
+ * One safe path segment: a name can come from another user (a chat attachment), so it must not leave its folder.
+ * `%` goes too, as the native layer may decode `%2F`. The end is kept when it is too long: it holds the extension.
+ */
+  export function toSafeFileName(fileName: string): string {
+    // eslint-disable-next-line no-control-regex
+    return fileName.replace(/[\\/:%\u0000-\u001f]/g, '_').replace(/^\.+/, '_').slice(-150) || 'download';
+  }
+
 /** Write the file to the app's cache and open the native share sheet with it. Rejects when the sheet is closed. */
   async function shareNatively(blob: Blob, fileName: string): Promise<void> {
     const data = await blobToBase64(blob);
     await clearSharedFiles();
     const written = await Filesystem.writeFile({
-      path: `${SHARED_FILES_DIR}/${fileName}`, data, directory: Directory.Cache, recursive: true,
+      path: `${SHARED_FILES_DIR}/${toSafeFileName(fileName)}`, data, directory: Directory.Cache, recursive: true,
     });
     await Share.share({ url: written.uri, title: fileName });
   }
