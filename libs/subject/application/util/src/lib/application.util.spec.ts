@@ -12,7 +12,6 @@ import {
   buildApplicationExportRows,
   compareApplicationsBySubmitted,
   matchesKindFilter,
-  neutralizeCsvFormula,
   newApplication,
   getApplicationIndex,
   needsGuardian,
@@ -621,15 +620,7 @@ describe('buildApplicationExportRows', () => {
   });
 });
 
-describe('neutralizeCsvFormula', () => {
-  it('prefixes cells a spreadsheet would evaluate', () => {
-    for (const v of ['=HYPERLINK("http://x")', '+1', '-2+3', '@SUM(A1)', '\tx', '\rx']) {
-      expect(neutralizeCsvFormula(v)).toBe(`'${v}`);
-    }
-  });
-  it('leaves ordinary values alone', () => {
-    for (const v of ['', 'Anna', 'Müller-Meier', 'a=b', '8712']) expect(neutralizeCsvFormula(v)).toBe(v);
-  });
+describe('formula guard of the export', () => {
   it('is applied to the user-supplied cells of the export', () => {
     const app = Object.assign(newApplication('scs'), { firstName: '=cmd|"/c calc"!A1', city: '@x' });
     const labels = { submitted: '', firstName: '', lastName: '', type: '', dateOfBirth: '', email: '', phone: '',

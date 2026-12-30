@@ -50,7 +50,9 @@
     "empty": "Kein Eintrag in diesem Zeitraum.",
     "allYearsHint": "Viele Jahre auf einmal zu laden dauert einen Moment.",
     "period": "Zeitraum",
-    "allYears": "Alle Jahre"
+    "allYears": "Alle Jahre",
+    "month": "Monat",
+    "allMonths": "Alle Monate"
   },
   "actions": {
     "add": "Neuer Eintrag",

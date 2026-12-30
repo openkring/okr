@@ -2,6 +2,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 import type { ToastController } from '@ionic/angular/lazy';
 import { captureException } from '@sentry/angular';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setActivityAuditor, type AuditActivity } from '@okr/shared-util-core';
 import { showToast } from './alert.util';
 import {
     downloadFilesAsZip,
@@ -10,7 +11,10 @@ import {
     exportCsv,
     generateDownloadURI,
     getExportFileName,
+    needsFreshTap,
     rowsToCsv,
+    saveExportFile,
+    toCsvBlob,
     toCsvFileName
 } from './download.util';
 
@@ -43,9 +47,9 @@ vi.mock('@okr/shared-config', () => ({
   STORAGE: {}
 }));
 
-vi.mock('@okr/shared-util-core', () => ({
+vi.mock('@okr/shared-util-core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@okr/shared-util-core')>()),
   getTodayStr: vi.fn(() => '20240117'),
-  auditExport: vi.fn(),
   DateFormat: { StoreDate: 'YYYYMMDD' }
 }));
 
@@ -109,6 +113,73 @@ describe('download.util', () => {
       expect(saveAs).toHaveBeenCalledTimes(1);
       const [, name] = (saveAs as unknown as { mock: { calls: unknown[][] } }).mock.calls[0];
       expect(name).toBe('test.csv');
+    });
+  });
+
+  describe('saveExportFile', () => {
+    const audit = { feature: 'trip', pii: true, rows: 3 };
+    let activities: AuditActivity[];
+
+    beforeEach(() => {
+      activities = [];
+      setActivityAuditor((a) => activities.push(a));
+    });
+    afterEach(() => {
+      setActivityAuditor(undefined);
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    it('toCsvBlob starts with the BOM Excel needs', async () => {
+      const reader = new FileReader(); // jsdom has no Blob.arrayBuffer
+      const loaded = new Promise((resolve) => (reader.onload = resolve));
+      reader.readAsArrayBuffer(toCsvBlob([['Boot'], ['Zürisee']]));
+      await loaded;
+      const bytes = new Uint8Array(reader.result as ArrayBuffer);
+      expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    });
+
+    it('saves directly with a mouse, even when the browser can share files', async () => {
+      const saveAs = (await import('file-saver')).saveAs;
+      vi.stubGlobal('matchMedia', () => ({ matches: false }));
+      const share = vi.fn();
+      vi.stubGlobal('navigator', { ...navigator, share, canShare: () => true });
+      await saveExportFile(new Blob(['x']), 'a.json', 'json', audit);
+      expect(saveAs).toHaveBeenCalledWith(expect.any(Blob), 'a.json');
+      expect(share).not.toHaveBeenCalled();
+      expect(activities).toEqual([{ type: 'export', kind: 'json', feature: 'trip', pii: true, rows: 3 }]);
+    });
+
+    it('opens the share sheet on a touch device and releases the object url', async () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true }));
+      const share = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { ...navigator, share, canShare: () => true });
+      const blob = new Blob(['x'], { type: 'application/json' });
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, blob: () => Promise.resolve(blob) }));
+      const revoke = vi.fn();
+      vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: revoke });
+      await saveExportFile(blob, 'a.json', 'json', audit);
+      expect(share.mock.calls[0][0].files[0].name).toBe('a.json');
+      expect(revoke).toHaveBeenCalledWith('blob:x');
+    });
+
+    it.each([
+      ['closed', new DOMException('Abort', 'AbortError'), false, 0],
+      ['used', undefined, true, 1],
+    ])('a share sheet that was %s: reports whether the file was handed over, and logs only that', async (_, failure, saved, logged) => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true }));
+      const share = failure ? vi.fn().mockRejectedValue(failure) : vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { ...navigator, share, canShare: () => true });
+      const blob = new Blob(['x']);
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, blob: () => Promise.resolve(blob) }));
+      vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: vi.fn() });
+      expect(await saveExportFile(blob, 'a.json', 'json', audit)).toBe(saved);
+      expect(activities).toHaveLength(logged);
+    });
+
+    it('needsFreshTap is true on a touch device', () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true }));
+      expect(needsFreshTap()).toBe(true);
     });
   });
 

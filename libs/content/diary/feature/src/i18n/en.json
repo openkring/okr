@@ -50,7 +50,9 @@
     "empty": "No entry in this period.",
     "allYearsHint": "Loading many years at once takes a moment.",
     "period": "Period",
-    "allYears": "All years"
+    "allYears": "All years",
+    "month": "Month",
+    "allMonths": "All months"
   },
   "actions": {
     "add": "New entry",

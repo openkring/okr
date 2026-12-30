@@ -35,7 +35,7 @@ export interface RadioGroupI18n {
     <ion-radio-group [name]="i18n().name" [value]="selectedString()" (ionChange)="selectedString.set($event.detail.value)">
       @for (value of stringList(); track value; let i = $index) {
         <ion-item lines="none" class="option">
-          <ion-radio [value]="value" labelPlacement="end" justify="start" [disabled]="isReadOnly()">
+          <ion-radio [value]="value" labelPlacement="end" justify="start" [disabled]="isReadOnly() || disabledValues().includes(value)">
             <span class="ion-text-wrap">
               {{ labels()[i] || value }}
               @if (notes()[i]) {
@@ -67,6 +67,8 @@ export class RadioGroup {
   public readonly labels = input<string[]>([]);
   /** optional small notes under each option, parallel to stringList; an empty entry shows none */
   public readonly notes = input<string[]>([]);
+  /** options that cannot be chosen right now; say why in `notes` */
+  public readonly disabledValues = input<string[]>([]);
   public readonly readOnly = input.required<boolean>();
 
   // coerced boolean inputs

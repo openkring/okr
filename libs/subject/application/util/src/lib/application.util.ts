@@ -1,6 +1,6 @@
 import { DEFAULT_COUNTRY } from '@okr/shared-constants';
 import { APPLICATION_STATE_VALUES, ApplicationCourseState, ApplicationKind, ApplicationModel, ApplicationState, BaseType, CategoryItemModel, CategoryListModel, PersonModel, TypedProperty } from '@okr/shared-models';
-import { addIndexElement, convertDateFormatToString, DateFormat, getAge, isActiveApplicationState, isClosedApplicationState, normalizeApplicationState } from '@okr/shared-util-core';
+import { addIndexElement, convertDateFormatToString, DateFormat, getAge, isActiveApplicationState, isClosedApplicationState, neutralizeCsvFormula, normalizeApplicationState } from '@okr/shared-util-core';
 
 export function newApplication(tenantId: string): ApplicationModel {
   const app = new ApplicationModel(tenantId);
@@ -289,15 +289,6 @@ export function buildApplicationExportRows(
     cell(a.email), cell(a.phone), cell(a.streetName), cell(a.streetNumber), cell(a.zipCode), cell(a.city),
     stateLabel(a), cell(courseName(a)),
   ])];
-}
-
-/**
- * CSV/formula injection guard: applications are written by anonymous website visitors and the export is opened in
- * Excel, which evaluates a cell starting with `=`, `+`, `-`, `@`, tab or CR as a formula. Such a cell gets a leading
- * `'`, so the spreadsheet shows it as text. Phone numbers like `+41 …` are affected too; that is the accepted cost.
- */
-export function neutralizeCsvFormula(value: string): string {
-  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
 }
 
 function normName(s: string | undefined | null): string {

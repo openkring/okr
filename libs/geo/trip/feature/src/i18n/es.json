@@ -31,7 +31,61 @@
     "label": "Ver salida"
   },
   "export": {
-    "raw": "Exportar datos en bruto"
+    "title": "Exportar el cuaderno de bitácora",
+    "period": {
+      "year": "Un año",
+      "comparison": "Comparación anual"
+    },
+    "year": "Año",
+    "listType": {
+      "label": "Tipo de lista",
+      "boats": "Estadística de barcos",
+      "members": "Estadística de personas",
+      "trips": "Salidas",
+      "trips_hint": "Solo para un único año"
+    },
+    "filter": {
+      "all_boats": "Todos los barcos",
+      "all_persons": "Todas las personas",
+      "select": "Elegir",
+      "select_boat": "Elegir un barco",
+      "clear": "Quitar la selección"
+    },
+    "format": {
+      "label": "Formato",
+      "csv": "Excel (CSV)",
+      "json": "JSON",
+      "png": "Gráfico (PNG)",
+      "png_hint": "Solo en la comparación anual"
+    },
+    "file": "Archivo",
+    "download": "Descargar",
+    "result": {
+      "preparing": "Se están preparando los datos",
+      "ready": "La descarga está lista",
+      "save": "Guardar el archivo",
+      "empty": "No hay salidas para esta selección.",
+      "error": "No se pudieron cargar los datos. Comprueba tu conexión e inténtalo de nuevo.",
+      "failed": "La exportación no ha funcionado. Vuelve a cargar la aplicación e inténtalo de nuevo."
+    },
+    "chart_title_suffix": "km por año",
+    "col": {
+      "boat": "Barco",
+      "boatType": "Tipo de barco",
+      "person": "Persona",
+      "km": "km",
+      "trips": "Salidas",
+      "total": "Total",
+      "startDate": "Fecha de inicio",
+      "startTime": "Hora de inicio",
+      "endDate": "Fecha de fin",
+      "endTime": "Hora de fin",
+      "crew": "Tripulación",
+      "cox": "Timonel",
+      "destination": "Destino",
+      "state": "Estado",
+      "notes": "Observaciones"
+    }
   },
   "report": {
     "damage": {

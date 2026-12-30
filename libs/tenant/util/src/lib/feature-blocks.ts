@@ -1006,7 +1006,9 @@ const trip: FeatureBlock = {
       { key: 'trip-callsupport', name: 'trip-callsupport', url: 'callSupport', action: 'call', roleNeeded: 'kiosk', icon: 'video', label: '@item.trip-callsupport' },
       { key: 'trip-boatstats', name: 'trip-boatstats', url: 'showBoatStatistics', action: 'call', roleNeeded: 'registered', icon: 'chart', label: '@item.trip-boatstats' },
       { key: 'trip-personstats', name: 'trip-personstats', url: 'showPersonStatistics', action: 'call', roleNeeded: 'registered', icon: 'chart', label: '@item.trip-personstats' },
-      { key: 'trip-exportraw', name: 'trip-exportraw', url: 'exportRaw', action: 'call', roleNeeded: 'admin', icon: 'download', label: '@item.trip-exportraw' },
+      // 'registered', but only privileged, resourceAdmin and admin see it: a row holds one role, so TripList
+      // narrows it (canExportTrips, spec 1.252)
+      { key: 'trip-exportraw', name: 'trip-exportraw', url: 'exportRaw', action: 'call', roleNeeded: 'registered', icon: 'download', label: '@item.trip-exportraw' },
       // remote read-only switch: writes `locked` to every kiosk-status doc of the tenant (see the `trips` skill)
       { key: 'trip-togglelock', name: 'trip-togglelock', url: 'toggleLock', action: 'call', roleNeeded: 'admin', icon: 'lock-closed', label: '@item.trip-togglelock' },
       { key: 'maint-divider-trip', name: 'maint-divider-trip', url: '', action: 'divider', roleNeeded: 'tripAdmin', icon: 'help-circle', label: '@item.maint-divider-trip' },

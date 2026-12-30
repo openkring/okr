@@ -50,7 +50,9 @@
     "empty": "Nessuna voce in questo periodo.",
     "allYearsHint": "Caricare molti anni insieme richiede un momento.",
     "period": "Periodo",
-    "allYears": "Tutti gli anni"
+    "allYears": "Tutti gli anni",
+    "month": "Mese",
+    "allMonths": "Tutti i mesi"
   },
   "actions": {
     "add": "Nuova voce",

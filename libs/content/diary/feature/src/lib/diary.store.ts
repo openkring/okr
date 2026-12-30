@@ -11,7 +11,7 @@ import { DiaryAlbumService, DiaryArchiveService, DiaryAutomationService, DiaryMe
 import {
   addDiaryBacklogResults, diaryAutomationOf, diaryBacklogParams, DiaryBacklogResult, EMPTY_DIARY_BACKLOG_RESULT, parseDiaryExportYear,
   DIARY_I18N_KEYS, DiarySectionRoute, DiaryTrackCard, DiaryTrackChange, toDiaryTrackCards, customLocationAvatar, locationAvatar, mainLocation, DiaryFilter, DiaryMediaResult, DiaryRange, DiaryStateFilter, albumKey, albumRefOf,
-  decodeDiaryFilter, diaryFilterLabel, diaryListUrl, diaryRangeOfYear, diaryRangeTree, diaryStateMatches, encodeDiaryFilter,
+  decodeDiaryFilter, diaryFilterLabel, diaryListUrl, diaryMonthMatches, diaryRangeOfYear, diaryRangeTree, diaryStateMatches, encodeDiaryFilter,
   diaryTrackModeLabel, formatDiaryDate, getDiaryIndex, groupDiariesByMonth, hasDiaryWeather, inDiaryDateRange, newDiary, trackFilterDates, trackFilterTitle,
   diaryAvatarId, diariesWithLocationReference, sharedPlaceForHit, diaryLocationLabel, inChunks, linkLocationInDiary, locationLinkTargets,
 } from '@okr/content-diary-util';
@@ -31,6 +31,8 @@ export type DiaryStoreState = {
   searchTerm: string;
   /** a year, decade or century (spec 1.106 §1.2); undefined = every year (deliberately expensive) */
   selectedRange: DiaryRange | undefined;
+  /** 1–12 narrows the selected range to that month of every year in it; 0 = all months */
+  selectedMonth: number;
   selectedState: DiaryStateFilter;
   /** month accordions on/off — remembered per device (spec 1.106 §1.1) */
   groupByMonth: boolean;
@@ -61,6 +63,7 @@ function writeGroupByMonth(value: boolean): void {
 const initialState = (): DiaryStoreState => ({
   searchTerm: '',
   selectedRange: diaryRangeOfYear(new Date().getFullYear()),
+  selectedMonth: 0,
   selectedState: 'all',
   groupByMonth: readGroupByMonth(),
   filter: undefined,
@@ -233,6 +236,8 @@ export const DiaryStore = signalStore(
     }),
     filteredDiaries: computed(() => store.diaries().filter(diary =>
       diaryStateMatches(diary, store.selectedState())
+      // like the year range, the month is not shown while a filter is active, so it does not apply either
+      && (!!store.filter() || diaryMonthMatches(diary.date, store.selectedMonth()))
       && nameMatches(diary.index || getDiaryIndex(diary), store.searchTerm()))),
   })),
   withComputed(store => ({
@@ -736,6 +741,7 @@ export const DiaryStore = signalStore(
 
       setSearchTerm(searchTerm: string) { patchState(store, { searchTerm }); },
       setSelectedRange(selectedRange: DiaryRange | undefined) { patchState(store, { selectedRange }); },
+      setSelectedMonth(selectedMonth: number) { patchState(store, { selectedMonth }); },
       toggleGroupByMonth() {
         const groupByMonth = !store.groupByMonth();
         writeGroupByMonth(groupByMonth);

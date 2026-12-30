@@ -31,7 +31,61 @@
     "label": "Fahrt ansehen"
   },
   "export": {
-    "raw": "Rohdaten exportieren"
+    "title": "Logbuch exportieren",
+    "period": {
+      "year": "Ein Jahr",
+      "comparison": "Jahresvergleich"
+    },
+    "year": "Jahr",
+    "listType": {
+      "label": "Listenart",
+      "boats": "Bootsstatistik",
+      "members": "Personenstatistik",
+      "trips": "Ausfahrten",
+      "trips_hint": "Nur für ein einzelnes Jahr"
+    },
+    "filter": {
+      "all_boats": "Alle Boote",
+      "all_persons": "Alle Personen",
+      "select": "Wählen",
+      "select_boat": "Boot wählen",
+      "clear": "Auswahl aufheben"
+    },
+    "format": {
+      "label": "Format",
+      "csv": "Excel (CSV)",
+      "json": "JSON",
+      "png": "Grafik (PNG)",
+      "png_hint": "Nur beim Jahresvergleich"
+    },
+    "file": "Datei",
+    "download": "Herunterladen",
+    "result": {
+      "preparing": "Die Daten werden vorbereitet",
+      "ready": "Der Download ist bereit",
+      "save": "Datei sichern",
+      "empty": "Für diese Auswahl gibt es keine Ausfahrten.",
+      "error": "Die Daten konnten nicht geladen werden. Prüfe deine Verbindung und versuche es noch einmal.",
+      "failed": "Der Export hat nicht geklappt. Lade die App neu und versuche es noch einmal."
+    },
+    "chart_title_suffix": "km pro Jahr",
+    "col": {
+      "boat": "Boot",
+      "boatType": "Bootstyp",
+      "person": "Person",
+      "km": "km",
+      "trips": "Ausfahrten",
+      "total": "Total",
+      "startDate": "Startdatum",
+      "startTime": "Startzeit",
+      "endDate": "Enddatum",
+      "endTime": "Endzeit",
+      "crew": "Mannschaft",
+      "cox": "Steuerperson",
+      "destination": "Ziel",
+      "state": "Status",
+      "notes": "Bemerkungen"
+    }
   },
   "report": {
     "damage": {

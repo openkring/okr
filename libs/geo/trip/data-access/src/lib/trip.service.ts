@@ -86,6 +86,21 @@ export class TripService {
     ], 'none');
   }
 
+  /**
+   * The trips of one year, or all of them, once and from the server: an export must be complete, and a failed read must
+   * reach the user instead of looking like an empty Logbuch (searchData turns errors into an empty list).
+   */
+  public readForExport(year?: number): Promise<TripModel[]> {
+    return this.firestoreService.getDataFromServerStrict<TripModel>(TripCollection, [
+      ...getSystemQuery(this.env.tenantId),
+      { key: 'type', operator: 'in', value: NON_TRACKER_TRIP_TYPES },
+      ...(year === undefined ? [] : [
+        { key: 'startDate', operator: '>=' as const, value: `${year}0101` },
+        { key: 'startDate', operator: '<=' as const, value: `${year}1231` },
+      ]),
+    ], 'startDate', 'desc');
+  }
+
   /** Re-open the live trip queries on screen (see FirestoreService.refreshCollection). */
   public refresh(): Promise<boolean> {
     return this.firestoreService.refreshCollection(TripCollection);

@@ -160,6 +160,14 @@ export function findOpenTripForBoat(trips: TripModel[], resourceKey: string, exc
   return trips.find(trip => isTripOpen(trip) && trip.resource?.key === resourceKey && trip.okey !== excludeTripKey);
 }
 
+/**
+ * A trip that is gone from the lists: soft-deleted ('deleted') or purged by «Logbuch aufräumen»
+ * ('deleted.permanent'). 'deleted.corr' is a correction and stays: it counts in the statistics.
+ */
+export function isTripDeleted(state?: string): boolean {
+  return state === 'deleted' || state === 'deleted.permanent';
+}
+
 export function matchesStateFilter(state: string, filter: string): boolean {
   if (filter === 'all') return true;
   if (filter === 'revised') return state.endsWith('.rev');

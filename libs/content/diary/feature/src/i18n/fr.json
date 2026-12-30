@@ -50,7 +50,9 @@
     "empty": "Aucune entrée pour cette période.",
     "allYearsHint": "Charger beaucoup d'années à la fois prend un moment.",
     "period": "Période",
-    "allYears": "Toutes les années"
+    "allYears": "Toutes les années",
+    "month": "Mois",
+    "allMonths": "Tous les mois"
   },
   "actions": {
     "add": "Nouvelle entrée",

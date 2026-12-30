@@ -49,11 +49,13 @@ import { recoverFromStaleChunk } from './chunk-load-error-handler';
         // CSV has no sheets; ~14 callers still pass one, so the parameter stays.
         _sheetName?: string,
         audit?: ExportAudit): Promise<void> {
-      // Leading BOM (U+FEFF) makes Excel read it as UTF-8 (correct umlauts).
-      const bom = String.fromCharCode(0xfeff);
-      const blob = new Blob([bom + rowsToCsv(data)], { type: 'text/csv;charset=utf-8' });
-      saveAs(blob, toCsvFileName(fileName));
+      saveAs(toCsvBlob(data), toCsvFileName(fileName));
       auditExport('csv', audit, Math.max(data.length - 1, 0));
+    }
+
+    /** The rows as a CSV file. The leading BOM (U+FEFF) makes Excel read it as UTF-8 (correct umlauts). */
+    export function toCsvBlob(rows: string[][]): Blob {
+      return new Blob([String.fromCharCode(0xfeff) + rowsToCsv(rows)], { type: 'text/csv;charset=utf-8' });
     }
 
     /**
@@ -286,10 +288,11 @@ export function downloadFileAndStore(file: File) {
  *
  * @param fetchableUrl a `blob:` or already-authenticated `http(s)` URL.
  * @param fileName     the file name to save as (e.g. the Matrix message `body`).
- * @returns A promise that resolves once the download/share has been triggered.
+ * @returns false when there was nothing to download or the web share sheet was closed without sharing, otherwise true once
+ *          the download/share has been triggered. The native share sheet rejects when it is closed.
  */
-  export async function downloadFile(fetchableUrl?: string, fileName?: string): Promise<void> {
-    if (!fetchableUrl) return;
+  export async function downloadFile(fetchableUrl?: string, fileName?: string): Promise<boolean> {
+    if (!fetchableUrl) return false;
     const name = fileName?.trim() || 'download';
     const response = await fetch(fetchableUrl);
     if (!response.ok) throw new Error(`downloadFile: fetch failed (${response.status})`);
@@ -300,7 +303,7 @@ export function downloadFileAndStore(file: File) {
       const base64 = await blobToBase64(blob);
       const written = await Filesystem.writeFile({ path: name, data: base64, directory: Directory.Cache });
       await Share.share({ url: written.uri, title: name });
-      return;
+      return true;
     }
 
     // Mobile web (PWA / browser tab) → Web Share API with the actual file, when supported.
@@ -310,16 +313,47 @@ export function downloadFileAndStore(file: File) {
     if (typeof nav.share === 'function' && nav.canShare?.({ files: [file] })) {
       try {
         await nav.share({ files: [file], title: name });
-        return;
+        return true;
       } catch (error) {
         // User cancelled the share sheet — don't fall through to a surprise download.
-        if (error instanceof DOMException && error.name === 'AbortError') return;
+        if (error instanceof DOMException && error.name === 'AbortError') return false;
         // Any other share failure → fall back to saveAs below.
       }
     }
 
     // Desktop browsers (and mobile web without file-share support) → file-saver.
     saveAs(blob, name);
+    return true;
+  }
+
+/**
+ * True where a file is saved through the share sheet (native app, phone, tablet). iOS only opens it from a fresh tap,
+ * so after a longer preparation the user has to tap once more; a computer can start the download by itself.
+ */
+  export function needsFreshTap(): boolean {
+    return Capacitor.isNativePlatform() || matchMedia('(pointer: coarse)').matches;
+  }
+
+/**
+ * Save a file that was built in the browser and report the export (spec 1.228).
+ * On a computer it goes straight to disk: desktop Safari and Chrome can share files too, and `downloadFile` would open
+ * their share sheet instead of downloading.
+ * @param kind the format for the activity audit, e.g. `json`
+ * @returns false when the share sheet was closed without sharing: nothing was exported, so nothing is reported
+ */
+  export async function saveExportFile(blob: Blob, fileName: string, kind: string, audit: Required<ExportAudit>): Promise<boolean> {
+    if (needsFreshTap()) {
+      const url = URL.createObjectURL(blob);
+      try {
+        if (!await downloadFile(url, fileName)) return false;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    } else {
+      saveAs(blob, fileName);
+    }
+    auditExport(kind, audit, audit.rows);
+    return true;
   }
 
 /**
