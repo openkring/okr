@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { signal } from '@angular/core';
 
 import type { PlanEntry } from './apply-preview.types';
-import { FEATURE_PICKER_I18N_KEYS, planConsequence, type FeaturePickerI18n } from './feature-picker-i18n';
+import { FEATURE_PICKER_I18N_KEYS, planConsequence, withheldNoteKey, type FeaturePickerI18n } from './feature-picker-i18n';
 
 /** A stand-in store resolution: every key resolves to the key itself, so the test can see WHICH. */
 const i18n = Object.fromEntries(
@@ -42,5 +42,18 @@ describe('planConsequence', () => {
     for (const key of keys) {
       expect(planConsequence(entry({ consequenceKey: key }), i18n)).toBe(`«plan_${key}»`);
     }
+  });
+});
+
+describe('withheldNoteKey', () => {
+  it('names the reason by rollout stage', () => {
+    expect(withheldNoteKey('beta')).toBe('withheld_beta');
+    expect(withheldNoteKey('disabled')).toBe('withheld_disabled');
+  });
+
+  it('uses the general sentence for internal, deny-listed and unknown blocks', () => {
+    expect(withheldNoteKey('internal')).toBe('withheld_other');
+    expect(withheldNoteKey('ga')).toBe('withheld_other');
+    expect(withheldNoteKey(undefined)).toBe('withheld_other');
   });
 });

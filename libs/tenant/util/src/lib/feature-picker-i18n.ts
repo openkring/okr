@@ -1,6 +1,7 @@
 import type { Signal } from '@angular/core';
 
 import type { PlanConsequence, PlanEntry } from './apply-preview.types';
+import type { Availability } from './feature-catalogue.types';
 import { HIDDEN_GROUP_NAME_I18N_KEYS } from './hidden-group-i18n';
 
 /**
@@ -60,17 +61,14 @@ export const FEATURE_PICKER_I18N_KEYS = {
    */
   profile_highlight_note: PFX + 'picker.profile_highlight_note',
   core_note: PFX + 'picker.core_note',
-  /**
-   * Shown INSTEAD of «Ausschalten» on a block another running block depends on. The holders
-   * are rendered as a bullet list between these two lines (intro → `<ul>` → outro), which is
-   * why there is no `{blocks}` placeholder any more: a sentence naming eight blocks wrapped
-   * into an unreadable run and, sitting in the item's `end` slot, pushed the label out of
-   * the row (7.31.0 screenshots).
-   */
+  /** `BlockInfoModal`: why a block has no switch. The holders are listed between intro and outro. */
+  block_info_button: PFX + 'picker.block_info_button',
   required_intro: PFX + 'picker.required_intro',
   required_outro: PFX + 'picker.required_outro',
   details_no_menu: PFX + 'picker.details_no_menu',
-  unavailable_reason_fallback: PFX + 'picker.unavailable_reason_fallback',
+  withheld_beta: PFX + 'picker.withheld_beta',
+  withheld_disabled: PFX + 'picker.withheld_disabled',
+  withheld_other: PFX + 'picker.withheld_other',
   // Guards/toasts that name what a write actually changed. Resolved through
   // `translateOnce(key, params)` (`FeaturePicker.translateOrFallback`), so these use
   // Transloco's own `{{...}}` interpolation — unlike the store-driven keys, which must use
@@ -293,4 +291,15 @@ const PLAN_CONSEQUENCE_I18N: Record<PlanConsequence, keyof FeaturePickerI18n> = 
 export function planConsequence(entry: PlanEntry, i18n: FeaturePickerI18n): string {
   const key = entry.consequenceKey ? PLAN_CONSEQUENCE_I18N[entry.consequenceKey] : undefined;
   return key ? i18n[key]() : entry.consequence;
+}
+
+/** The sentence that explains why a block is not offered, by its rollout stage. */
+export function withheldNoteKey(
+  availability: Availability | undefined,
+): 'withheld_beta' | 'withheld_disabled' | 'withheld_other' {
+  switch (availability) {
+    case 'beta': return 'withheld_beta';
+    case 'disabled': return 'withheld_disabled';
+    default: return 'withheld_other'; // internal, or a deny-listed tenant
+  }
 }

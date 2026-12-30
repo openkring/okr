@@ -4,7 +4,7 @@ import { resolveWithDeps } from './feature-deps.util';
 export interface AvailabilityVerdict {
   offered: boolean;
   availability: Availability;
-  /** Operator-authored explanation, shown in the picker when `offered` is false. */
+  /** Operator-authored note. The picker's info modal shows it for a `disabled` block only. */
   reason: string;
 }
 

@@ -18,7 +18,7 @@ import {
   FEATURE_BLOCKS, FEATURE_BUNDLES, FEATURE_PICKER_I18N_KEYS, FEATURE_PROFILES, effectiveFeatures,
   addsMenuRows, entriesOfKind, needsBooksSetup, findStructuralDrift, hiddenKeySet, holdersOf, indexMenuDocsByName, isEmptyPlan, menuOutlineOf,
   pinnedFieldsOf, resolveAvailability, resolveWithDeps, summarizePlanConsequences, withHiddenKey,
-  withoutHiddenKey,
+  withheldNoteKey, withoutHiddenKey,
 } from '@okr/tenant-util';
 import type {
   ApplyFeatureResponse, ApplyPlanPreview, BooksSetupInput, AvailabilityVerdict, FeatureBlock, FeatureProfile,
@@ -28,7 +28,7 @@ import { FeatureRolloutService, FeatureSelectionService } from '@okr/tenant-data
 import { MenuService } from '@okr/cms-menu-data-access';
 import { exceedsBarLimit } from '@okr/cms-menu-util';
 import type { BlockEnableResult } from '@okr/tenant-ui';
-import { BlockEnableModal, BooksSetupModal, MenuCompareModal, PickerHelpModal } from '@okr/tenant-ui';
+import { BlockEnableModal, BlockInfoModal, BooksSetupModal, MenuCompareModal, PickerHelpModal } from '@okr/tenant-ui';
 
 import { buildMenuTree, filterMenuRows, foldMenuRows, foldableMenuRows } from './menu-tree.util';
 import type { MenuTreeRow } from './menu-tree.util';
@@ -158,16 +158,10 @@ type PickerSegment = 'blocks' | 'rows' | 'customize';
                     <ion-label class="ion-text-wrap">
                       {{ blockLabels[block.id]?.() || block.id }}
                       <p>{{ metaOf(block) }}</p>
-                      @if (blockState(block) === 'required') {
-                        <p>{{ i18n.required_intro() }}</p>
-                        <ul class="holders">
-                          @for (holder of holderLabels(block); track holder) {
-                            <li>{{ holder }}</li>
-                          }
-                        </ul>
-                        <p>{{ i18n.required_outro() }}</p>
-                      } @else if (detailOf(block); as detail) {
-                        <p>{{ detail }}</p>
+                      @if (blockState(block) === 'on' || blockState(block) === 'off') {
+                        @if (blockRemarks[block.id]?.(); as remark) {
+                          <p>{{ remark }}</p>
+                        }
                       }
                       @if (block.id === 'finance' && booksMissing() && blockState(block) === 'on') {
                         <p>{{ i18n.books_missing_note() }}</p>
@@ -212,6 +206,12 @@ type PickerSegment = 'blocks' | 'rows' | 'customize';
                           </ion-button>
                         }
                       }
+                    }
+                    @if (hasInfo(block)) {
+                      <ion-button slot="end" fill="clear" (click)="onBlockInfo(block)"
+                        title="{{ i18n.block_info_button() }}" [attr.aria-label]="i18n.block_info_button()">
+                        <ion-icon slot="icon-only" src="{{ 'info-circle' | svgIcon }}" />
+                      </ion-button>
                     }
                   </ion-item>
                 }
@@ -363,18 +363,9 @@ type PickerSegment = 'blocks' | 'rows' | 'customize';
     }
     .active { --background: var(--ion-color-light-shade); }
 
-    /* Everything a block has to say lives UNDER its label as secondary lines, never in the
-       item's end slot: a wrapping ion-note in the end slot grows into a block that pushes
-       the label out of the row and leaves a screen of whitespace (7.31.0 screenshots). The
-       holder list is a real list so eight block names read as eight items, not one run. */
+    /* Secondary lines live UNDER the label, never in the item's end slot: a wrapping ion-note
+       there pushes the label out of the row (7.31.0 screenshots). */
     ion-label p { white-space: normal; }
-    .holders {
-      margin: 2px 0 2px 1.2em;
-      padding: 0;
-      font-size: 0.875rem;
-      color: var(--ion-color-medium);
-    }
-    .holders li { line-height: 1.4; }
 
     /* Segment 2 renders a three-column table. Below the md breakpoint the columns stack, and a
        plain stack of untitled cells is unreadable — every row becomes an anonymous run of words
@@ -684,7 +675,7 @@ export class FeaturePicker {
    *
    * `'required'` is checked BEFORE the stored/live question and outranks both: as long as a
    * running block depends on this one, switching it off cannot take effect, so the row must
-   * not offer «Ausschalten» at all. It says who holds it instead (`noteOf`), which is the one
+   * not offer «Ausschalten» at all. It says who holds it instead (`onBlockInfo`), which is the one
    * piece of information that turns the dead end into a next step.
    */
   protected blockState(block: FeatureBlock): 'on' | 'off' | 'withheld' | 'core' | 'required' {
@@ -700,28 +691,39 @@ export class FeaturePicker {
     return `${this.bundleLabels[block.bundle]?.() || block.bundle} · ${block.id}`;
   }
 
-  /** The running blocks that hold this one, as labels — the bullet list of a `required` row. */
+  /** The running blocks that hold this one, as labels — the list in a `required` block's info modal. */
   protected holderLabels(block: FeatureBlock): string[] {
     return this.holders(block).map(id => this.blockLabels[id]?.() || id);
   }
 
-  /**
-   * The one sentence a row adds below its meta line, or `''` when it has nothing to say:
-   * why a block has no button at all (`core`, `withheld`) or the catalogue's remark on it.
-   * A `required` row is rendered by the template as intro → holder list → outro instead.
-   */
-  protected detailOf(block: FeatureBlock): string {
+  /** A row that cannot be switched on or off explains why behind an (i) button. */
+  protected hasInfo(block: FeatureBlock): boolean {
+    const state = this.blockState(block);
+    return state === 'core' || state === 'withheld' || state === 'required';
+  }
+
+  /** «(i)» on a block: why it has no «Einschalten» or «Ausschalten». */
+  protected async onBlockInfo(block: FeatureBlock): Promise<void> {
+    const modal = await this.modalController.create({
+      component: BlockInfoModal,
+      componentProps: { name: this.blockLabels[block.id]?.() || block.id, ...this.infoOf(block) },
+    });
+    await modal.present();
+  }
+
+  private infoOf(block: FeatureBlock): { intro: string; holders?: string[]; outro?: string } {
     switch (this.blockState(block)) {
       case 'core':
-        return this.i18n.core_note();
-      case 'withheld': {
-        const verdict = this.availability().get(block.id);
-        return verdict && verdict.reason.length > 0 ? verdict.reason : this.i18n.unavailable_reason_fallback();
-      }
+        return { intro: this.i18n.core_note() };
       case 'required':
-        return '';
-      default:
-        return this.blockRemarks[block.id]?.() || '';
+        return { intro: this.i18n.required_intro(), holders: this.holderLabels(block), outro: this.i18n.required_outro() };
+      default: {
+        const verdict = this.availability().get(block.id);
+        // Beta and internal reasons are the operator's own notes (other tenants, spec numbers); only a
+        // kill-switch reason is written for the admin who misses the block.
+        const outro = verdict?.availability === 'disabled' ? verdict.reason : '';
+        return { intro: this.i18n[withheldNoteKey(verdict?.availability)](), outro };
+      }
     }
   }
 

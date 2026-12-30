@@ -6,3 +6,4 @@ export * from './lib/books-setup.form';
 export * from './lib/books-setup.modal';
 export * from './lib/settings-cards';
 export * from './lib/settings-edit.modal';
+export * from './lib/block-info.modal';
