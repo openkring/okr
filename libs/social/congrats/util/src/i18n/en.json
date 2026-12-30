@@ -111,5 +111,67 @@
     "musicbox": "Music box",
     "fanfare": "Fanfare",
     "none": "No music"
+  },
+  "template": {
+    "title": "Card templates",
+    "birthday": "Birthday card",
+    "on": "switched on",
+    "off": "switched off",
+    "edit": "Edit template",
+    "test_female": "Test card to me (woman)",
+    "test_male": "Test card to me (man)",
+    "test_conf": "The test card is here. It opens by itself in a moment and is kept in «Greeting cards».",
+    "test_error": "The test card could not be created. Please try again.",
+    "save_conf": "The template is saved.",
+    "save_error": "The template could not be saved completely. Please try again.",
+    "hint": "Every active member with a login receives this card on their birthday. Anyone who gets a personal card from somebody for that day receives only that one.",
+    "isActive": {
+      "label": "Send cards",
+      "helper": "When switched on, the cards are created every night by themselves."
+    },
+    "senderName": {
+      "label": "Sender",
+      "placeholder": "Name on the envelope"
+    },
+    "titlePlaceholder": "{anrede} {vorname}, happy birthday",
+    "textHelper": "{vorname} becomes the first name, {anrede} becomes «Liebe», «Lieber» or «Hallo».",
+    "file_female": "Drawing for women",
+    "file_male": "Drawing for men",
+    "file_default": "Drawing for everybody else",
+    "preview_female": "Preview for a woman",
+    "preview_male": "Preview for a man"
+  },
+  "starter": {
+    "label": "Where would you like to start",
+    "replace": "Your title and your text will be replaced. Do you want that?",
+    "birthday": {
+      "label": "Birthday",
+      "title": "Happy birthday",
+      "text": "I wish you a wonderful day and a year full of lovely moments."
+    },
+    "anniversary": {
+      "label": "Anniversary",
+      "title": "Congratulations on your anniversary",
+      "text": "So many years are something special. Thank you for being part of it."
+    },
+    "wedding": {
+      "label": "Wedding",
+      "title": "Best wishes on your wedding",
+      "text": "I wish you both happiness and many adventures together."
+    },
+    "thanks": {
+      "label": "Thank you",
+      "title": "Thank you for everything",
+      "text": "What you did meant a lot to me. I am glad you are there."
+    }
+  },
+  "tips": {
+    "title": "Tips for a lovely card",
+    "idea": "Stay with one idea: one picture, one thought, one wish.",
+    "short": "Two or three sentences are enough. A shared memory says more than many words.",
+    "name": "Put the name in the title. The card feels personal at first sight.",
+    "picture": "Choose a portrait or a drawing instead of a photo with many people.",
+    "design": "Balloons and confetti suit a birthday, fireworks an anniversary, hearts a wedding, stars a thank-you.",
+    "preview": "Always check the preview on a phone. That is where most people open their card."
   }
 }

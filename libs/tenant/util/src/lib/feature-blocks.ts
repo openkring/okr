@@ -177,7 +177,7 @@ export const COMM_MENU_ORDER: readonly string[] = [
   'uhu', 'uhu-requests', 'uhu-library', 'uhu-moderation',
   'marketplace', 'marketplace-mine',
   'news-center',
-  'congrats', 'congrats-authored',
+  'congrats', 'congrats-authored', 'congrats-templates',
 ];
 
 /**
@@ -4330,11 +4330,12 @@ const congrats: FeatureBlock = {
   icon: 'gift',
   defaultAvailability: 'ga',
   dependsOn: [],
-  collections: ['congrats'],
+  collections: ['congrats', 'congratsTemplates'],
   menu: [
     commMenuParent([
       { key: 'congrats', name: 'congrats', url: '/congrats/my/c-congrats', action: 'navigate', roleNeeded: 'registered', icon: 'gift', label: '@item.congrats' },
       { key: 'congrats-authored', name: 'congrats-authored', url: '/congrats/authored/c-congrats', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'edit', label: '@item.congrats-authored' },
+      { key: 'congrats-templates', name: 'congrats-templates', url: '/congrats/templates', action: 'navigate', roleNeeded: 'contentAdmin', icon: 'calendar', label: '@item.congrats-templates' },
     ]),
     { key: 'c-congrats', name: 'c-congrats', url: '', action: 'context', roleNeeded: 'contentAdmin', icon: 'help-circle', label: '', children: [
       { key: 'congrats-add', name: 'congrats-add', url: 'add', action: 'call', roleNeeded: 'contentAdmin', icon: 'add-circle', label: '@item.congrats-add' },

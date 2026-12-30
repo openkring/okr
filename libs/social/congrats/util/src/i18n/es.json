@@ -111,5 +111,67 @@
     "musicbox": "Caja de música",
     "fanfare": "Fanfarria",
     "none": "Sin música"
+  },
+  "template": {
+    "title": "Plantillas de tarjetas",
+    "birthday": "Tarjeta de cumpleaños",
+    "on": "activada",
+    "off": "desactivada",
+    "edit": "Editar plantilla",
+    "test_female": "Tarjeta de prueba para mí (mujer)",
+    "test_male": "Tarjeta de prueba para mí (hombre)",
+    "test_conf": "La tarjeta de prueba ha llegado. Se abre sola enseguida y está en «Felicitaciones».",
+    "test_error": "No se ha podido crear la tarjeta de prueba. Inténtalo de nuevo.",
+    "save_conf": "La plantilla está guardada.",
+    "save_error": "No se ha podido guardar toda la plantilla. Inténtalo de nuevo.",
+    "hint": "Todos los miembros activos con acceso reciben esta tarjeta en su cumpleaños. Quien recibe de alguien una tarjeta personal para ese día recibe solo esa.",
+    "isActive": {
+      "label": "Enviar tarjetas",
+      "helper": "Si está activado, las tarjetas se crean solas cada noche."
+    },
+    "senderName": {
+      "label": "Remitente",
+      "placeholder": "Nombre en el sobre"
+    },
+    "titlePlaceholder": "{anrede} {vorname}, feliz cumpleaños",
+    "textHelper": "{vorname} se convierte en el nombre, {anrede} en «Liebe», «Lieber» o «Hallo».",
+    "file_female": "Dibujo para mujeres",
+    "file_male": "Dibujo para hombres",
+    "file_default": "Dibujo para todos los demás",
+    "preview_female": "Vista previa para una mujer",
+    "preview_male": "Vista previa para un hombre"
+  },
+  "starter": {
+    "label": "Con qué quieres empezar",
+    "replace": "Se reemplazarán tu título y tu texto. ¿Quieres hacerlo?",
+    "birthday": {
+      "label": "Cumpleaños",
+      "title": "Feliz cumpleaños",
+      "text": "Te deseo un día maravilloso y un año lleno de buenos momentos."
+    },
+    "anniversary": {
+      "label": "Aniversario",
+      "title": "Felicidades por tu aniversario",
+      "text": "Tantos años son algo especial. Gracias por estar aquí."
+    },
+    "wedding": {
+      "label": "Boda",
+      "title": "Mis mejores deseos en tu boda",
+      "text": "Os deseo mucha felicidad y muchas aventuras juntos."
+    },
+    "thanks": {
+      "label": "Gracias",
+      "title": "Gracias por todo",
+      "text": "Lo que has hecho significa mucho para mí. Qué bien que estés ahí."
+    }
+  },
+  "tips": {
+    "title": "Consejos para una tarjeta bonita",
+    "idea": "Quédate con una idea: una imagen, un pensamiento, un deseo.",
+    "short": "Bastan dos o tres frases. Un recuerdo compartido dice más que muchas palabras.",
+    "name": "Escribe el nombre en el título. Así la tarjeta es personal desde el primer momento.",
+    "picture": "Elige un retrato o un dibujo en lugar de una foto con mucha gente.",
+    "design": "Los globos y el confeti van con un cumpleaños, los fuegos artificiales con un aniversario, los corazones con una boda, las estrellas con un agradecimiento.",
+    "preview": "Mira siempre la vista previa en un móvil. Ahí abre la mayoría su tarjeta."
   }
 }

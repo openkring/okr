@@ -4,13 +4,15 @@ import { combineLatest, map, Observable } from 'rxjs';
 
 import { activeFirebaseApp } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
-import { CongratsCollection, CongratsModel } from '@okr/shared-models';
+import { CongratsCollection, CongratsModel, CongratsVariant } from '@okr/shared-models';
 
 import { CardFile, mergeCongrats } from '@okr/social-congrats-util';
 
 type FileRequest =
   | { op: 'read' | 'seen' | 'removeFile'; key: string }
-  | { op: 'upload'; key: string; fileName: string; fileType: string; data: string };
+  | { op: 'upload'; key: string; fileName: string; fileType: string; data: string }
+  | { op: 'templateRead' | 'templateRemoveFile' | 'templateTest'; key: string; variant: CongratsVariant }
+  | { op: 'templateUpload'; key: string; variant: CongratsVariant; fileName: string; fileType: string; data: string };
 
 /**
  * The gateway for the celebration cards (spec 1.251). Nothing here writes a comment or an activity entry: other
@@ -65,30 +67,30 @@ export class CongratsService {
   /** The picture or animation of a card; undefined when it has none. */
   public async readFile(card: CongratsModel): Promise<CardFile | undefined> {
     if (!card.filePath) return undefined;
-    const { fileType, data } = await this.call({ op: 'read', key: card.okey });
+    const { fileType, data } = await callCongratsFile({ op: 'read', key: card.okey });
     return data ? cardFileOf(fileType, data) : undefined;
   }
 
   public async uploadFile(key: string, file: File, fileType: string): Promise<void> {
-    await this.call({ op: 'upload', key, fileName: file.name, fileType, data: await fileToBase64(file) });
+    await callCongratsFile({ op: 'upload', key, fileName: file.name, fileType, data: await fileToBase64(file) });
   }
 
   public async removeFile(key: string): Promise<void> {
-    await this.call({ op: 'removeFile', key });
+    await callCongratsFile({ op: 'removeFile', key });
   }
 
   public async markSeen(key: string): Promise<void> {
-    await this.call({ op: 'seen', key });
+    await callCongratsFile({ op: 'seen', key });
   }
 
   private list(query: { key: string; operator: '==' | 'array-contains'; value: string | boolean }[]): Observable<CongratsModel[]> {
     return this.firestoreService.searchData<CongratsModel>(CongratsCollection, query, 'none');
   }
+}
 
-  private async call(request: FileRequest): Promise<{ fileType: string; data: string }> {
-    const callable = httpsCallable<FileRequest, { fileType: string; data: string }>(getFunctions(activeFirebaseApp(), 'europe-west6'), 'congratsFile');
-    return (await callable(request)).data;
-  }
+export async function callCongratsFile(request: FileRequest): Promise<{ fileType: string; data: string }> {
+  const callable = httpsCallable<FileRequest, { fileType: string; data: string }>(getFunctions(activeFirebaseApp(), 'europe-west6'), 'congratsFile');
+  return (await callable(request)).data;
 }
 
 export async function fileToBase64(file: Blob): Promise<string> {

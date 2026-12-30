@@ -111,5 +111,67 @@
     "musicbox": "Spieldose",
     "fanfare": "Fanfare",
     "none": "Ohne Musik"
+  },
+  "template": {
+    "title": "Kartenvorlagen",
+    "birthday": "Geburtstagskarte",
+    "on": "eingeschaltet",
+    "off": "ausgeschaltet",
+    "edit": "Vorlage bearbeiten",
+    "test_female": "Testkarte an mich (Frau)",
+    "test_male": "Testkarte an mich (Mann)",
+    "test_conf": "Die Testkarte ist da. Sie erscheint gleich von selbst und liegt unter «Glückwünsche».",
+    "test_error": "Die Testkarte konnte nicht erstellt werden. Versuch es bitte noch einmal.",
+    "save_conf": "Die Vorlage ist gespeichert.",
+    "save_error": "Die Vorlage konnte nicht vollständig gespeichert werden. Versuch es bitte noch einmal.",
+    "hint": "Alle aktiven Mitglieder mit einem Login bekommen diese Karte an ihrem Geburtstag. Wer von jemandem eine eigene Karte für diesen Tag bekommt, bekommt nur diese.",
+    "isActive": {
+      "label": "Karten verschicken",
+      "helper": "Eingeschaltet entstehen die Karten jede Nacht von selbst."
+    },
+    "senderName": {
+      "label": "Absender",
+      "placeholder": "Name auf dem Umschlag"
+    },
+    "titlePlaceholder": "{anrede} {vorname}, alles Gute zum Geburtstag",
+    "textHelper": "{vorname} wird zum Vornamen, {anrede} zu «Liebe», «Lieber» oder «Hallo».",
+    "file_female": "Zeichnung für Frauen",
+    "file_male": "Zeichnung für Männer",
+    "file_default": "Zeichnung für alle anderen",
+    "preview_female": "Vorschau für eine Frau",
+    "preview_male": "Vorschau für einen Mann"
+  },
+  "starter": {
+    "label": "Womit möchtest du anfangen",
+    "replace": "Dein Titel und dein Text werden ersetzt. Möchtest du das?",
+    "birthday": {
+      "label": "Geburtstag",
+      "title": "Alles Gute zum Geburtstag",
+      "text": "Ich wünsche dir einen wunderbaren Tag und ein Jahr voller schöner Momente."
+    },
+    "anniversary": {
+      "label": "Jubiläum",
+      "title": "Herzlichen Glückwunsch zum Jubiläum",
+      "text": "So viele Jahre sind etwas Besonderes. Danke, dass du dabei bist."
+    },
+    "wedding": {
+      "label": "Hochzeit",
+      "title": "Alles Liebe zur Hochzeit",
+      "text": "Ich wünsche euch viel Glück und viele gemeinsame Abenteuer."
+    },
+    "thanks": {
+      "label": "Danke",
+      "title": "Danke für alles",
+      "text": "Was du getan hast, hat mir viel bedeutet. Schön, dass es dich gibt."
+    }
+  },
+  "tips": {
+    "title": "Tipps für eine schöne Karte",
+    "idea": "Bleib bei einer Idee: ein Bild, ein Gedanke, ein Wunsch.",
+    "short": "Zwei bis drei Sätze genügen. Eine gemeinsame Erinnerung wirkt mehr als viele Worte.",
+    "name": "Schreib den Namen in den Titel. So ist die Karte vom ersten Blick an persönlich.",
+    "picture": "Nimm ein Porträt oder eine Zeichnung statt eines Fotos mit vielen Leuten.",
+    "design": "Ballone und Konfetti passen zum Geburtstag, Feuerwerk zum Jubiläum, Herzen zur Hochzeit, Sterne zum Dank.",
+    "preview": "Schau dir die Vorschau immer auf einem Handy an. Dort öffnen die meisten ihre Karte."
   }
 }

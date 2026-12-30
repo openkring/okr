@@ -6,20 +6,25 @@ import { baseValidations, dateValidations, stringValidations } from '@okr/shared
 
 import { isCardLink } from './congrats-card';
 
-export const congratsValidations = staticSuite((model: CongratsModel, tenants: string, tags: string) => {
-  baseValidations(model, tenants, tags);
-  stringValidations('recipientKey', model.recipientKey, undefined, 0, true);
+/** The rules a card and a card template share. */
+export function cardTextValidations(model: Pick<CongratsModel, 'title' | 'text' | 'linkUrl' | 'linkLabel'>): void {
   stringValidations('title', model.title, LONG_NAME_LENGTH, 0, true);
   stringValidations('text', model.text, DESCRIPTION_LENGTH);
   stringValidations('linkUrl', model.linkUrl, URL_LENGTH);
   stringValidations('linkLabel', model.linkLabel, SHORT_NAME_LENGTH);
-  dateValidations('date', model.date);
-  test('date', 'required', () => {
-    enforce(model.date).isNotBlank();
-  });
   omitWhen(!model.linkUrl, () => {
     test('linkUrl', 'urlStart', () => {
       enforce(isCardLink(model.linkUrl)).isTruthy();
     });
+  });
+}
+
+export const congratsValidations = staticSuite((model: CongratsModel, tenants: string, tags: string) => {
+  baseValidations(model, tenants, tags);
+  stringValidations('recipientKey', model.recipientKey, undefined, 0, true);
+  cardTextValidations(model);
+  dateValidations('date', model.date);
+  test('date', 'required', () => {
+    enforce(model.date).isNotBlank();
   });
 });

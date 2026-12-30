@@ -1,6 +1,6 @@
 import { Component, computed, effect, input, model, output } from '@angular/core';
 import { form } from '@angular/forms/signals';
-import { IonButton, IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonItem, IonLabel, IonNote, IonRow } from '@ionic/angular';
+import { IonButton, IonCard, IonCardContent, IonChip, IonCol, IonGrid, IonIcon, IonItem, IonLabel, IonNote, IonRow } from '@ionic/angular';
 
 import { AvatarSelect } from '@okr/avatar-ui';
 import { DESCRIPTION_LENGTH, LONG_NAME_LENGTH, SHORT_NAME_LENGTH, URL_LENGTH } from '@okr/shared-constants';
@@ -12,7 +12,7 @@ import {
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
 
-import { CongratsI18n, congratsValidations } from '@okr/social-congrats-util';
+import { CONGRATS_STARTERS, CongratsI18n, CongratsStarter, congratsValidations } from '@okr/social-congrats-util';
 
 type CongratsField = 'date' | 'title' | 'text' | 'design' | 'sound' | 'linkUrl' | 'linkLabel';
 
@@ -22,13 +22,30 @@ type CongratsField = 'date' | 'title' | 'text' | 'design' | 'sound' | 'linkUrl' 
   standalone: true,
   imports: [
     SvgIconPipe, AvatarSelect, DateInput, ErrorNote, StringSelect, TextInput, TextareaInput,
-    IonButton, IonCard, IonCardContent, IonCol, IonGrid, IonIcon, IonItem, IonLabel, IonNote, IonRow,
+    IonButton, IonCard, IonCardContent, IonChip, IonCol, IonGrid, IonIcon, IonItem, IonLabel, IonNote, IonRow,
   ],
   styles: [`@media (width <= 600px) { ion-card { margin: 5px; } }`],
   template: `
     @if (showForm()) {
       <form novalidate>
-        <ion-item lines="none"><ion-note>{{ i18n().hint() }}</ion-note></ion-item>
+        <ion-item lines="none">
+          <ion-label class="ion-text-wrap"><ion-note>{{ i18n().hint() }}</ion-note></ion-label>
+          <ion-button slot="end" fill="clear" [attr.aria-label]="i18n().tips_title()" (click)="tips.emit()">
+            <ion-icon slot="icon-only" src="{{ 'help-circle' | svgIcon }}" />
+          </ion-button>
+        </ion-item>
+        @if (!formData().okey) {
+          <ion-item lines="none">
+            <ion-label class="ion-text-wrap">
+              {{ i18n().starter_label() }}
+              <div>
+                @for (starter of starters(); track starter.key) {
+                  <ion-chip (click)="starterSelect.emit(starter.key)">{{ starter.label }}</ion-chip>
+                }
+              </div>
+            </ion-label>
+          </ion-item>
+        }
         <ion-card>
           <ion-card-content class="ion-no-padding">
             <ion-grid>
@@ -130,6 +147,8 @@ export class CongratsForm {
   public readonly fileSelect = output<void>();
   public readonly fileRemove = output<void>();
   public readonly preview = output<void>();
+  public readonly tips = output<void>();
+  public readonly starterSelect = output<CongratsStarter>();
 
   // The suite needs '', '', which validateVestTree does not pass — so the bridge
   // calls it through a closure that adds them.
@@ -155,6 +174,7 @@ export class CongratsForm {
     return { key: recipientKey, name1: '', name2: recipientName, label: recipientName, modelType: 'person', type: '', subType: '' };
   });
 
+  protected readonly starters = computed(() => CONGRATS_STARTERS.map(key => ({ key, label: this.i18n()[`starter_${key}_label`]() })));
   protected readonly designLabels = computed(() => CONGRATS_DESIGNS.map(d => this.i18n()[`design_${d}`]()));
   protected readonly soundLabels = computed(() => CONGRATS_SOUNDS.map(s => this.i18n()[`sound_${s}`]()));
 

@@ -111,5 +111,67 @@
     "musicbox": "Boîte à musique",
     "fanfare": "Fanfare",
     "none": "Sans musique"
+  },
+  "template": {
+    "title": "Modèles de cartes",
+    "birthday": "Carte d'anniversaire",
+    "on": "activée",
+    "off": "désactivée",
+    "edit": "Modifier le modèle",
+    "test_female": "Carte test pour moi (femme)",
+    "test_male": "Carte test pour moi (homme)",
+    "test_conf": "La carte test est arrivée. Elle s'ouvre d'elle-même dans un instant et se trouve sous «Cartes de vœux».",
+    "test_error": "La carte test n'a pas pu être créée. Essaie encore une fois.",
+    "save_conf": "Le modèle est enregistré.",
+    "save_error": "Le modèle n'a pas pu être enregistré entièrement. Essaie encore une fois.",
+    "hint": "Tous les membres actifs avec un accès reçoivent cette carte à leur anniversaire. Si quelqu'un leur a préparé une carte personnelle pour ce jour, ils ne reçoivent que celle-ci.",
+    "isActive": {
+      "label": "Envoyer les cartes",
+      "helper": "Une fois activé, les cartes sont créées d'elles-mêmes chaque nuit."
+    },
+    "senderName": {
+      "label": "Expéditeur",
+      "placeholder": "Nom sur l'enveloppe"
+    },
+    "titlePlaceholder": "{anrede} {vorname}, joyeux anniversaire",
+    "textHelper": "{vorname} devient le prénom, {anrede} devient «Liebe», «Lieber» ou «Hallo».",
+    "file_female": "Dessin pour les femmes",
+    "file_male": "Dessin pour les hommes",
+    "file_default": "Dessin pour toutes les autres personnes",
+    "preview_female": "Aperçu pour une femme",
+    "preview_male": "Aperçu pour un homme"
+  },
+  "starter": {
+    "label": "Par quoi veux-tu commencer",
+    "replace": "Ton titre et ton texte seront remplacés. Le veux-tu ?",
+    "birthday": {
+      "label": "Anniversaire",
+      "title": "Joyeux anniversaire",
+      "text": "Je te souhaite une journée merveilleuse et une année pleine de beaux moments."
+    },
+    "anniversary": {
+      "label": "Jubilé",
+      "title": "Félicitations pour ton jubilé",
+      "text": "Autant d'années, c'est quelque chose de spécial. Merci d'être là."
+    },
+    "wedding": {
+      "label": "Mariage",
+      "title": "Tous mes vœux pour ton mariage",
+      "text": "Je vous souhaite beaucoup de bonheur et plein d'aventures à deux."
+    },
+    "thanks": {
+      "label": "Merci",
+      "title": "Merci pour tout",
+      "text": "Ce que tu as fait compte beaucoup pour moi. C'est bien que tu sois là."
+    }
+  },
+  "tips": {
+    "title": "Conseils pour une belle carte",
+    "idea": "Reste sur une idée : une image, une pensée, un souhait.",
+    "short": "Deux ou trois phrases suffisent. Un souvenir commun en dit plus que beaucoup de mots.",
+    "name": "Écris le prénom dans le titre. La carte est ainsi personnelle dès le premier regard.",
+    "picture": "Prends un portrait ou un dessin plutôt qu’une photo avec beaucoup de monde.",
+    "design": "Les ballons et les confettis vont avec un anniversaire, le feu d’artifice avec un jubilé, les cœurs avec un mariage, les étoiles avec un merci.",
+    "preview": "Regarde toujours l’aperçu sur un téléphone. C’est là que la plupart ouvrent leur carte."
   }
 }

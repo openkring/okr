@@ -1554,6 +1554,7 @@ const congrats: BlockRoutes = {
     children: [
       { path: 'my/:contextMenuName', loadComponent: () => import('@okr/social-congrats-feature').then(m => m.CongratsList), data: { listId: 'my', color: 'secondary' } },
       { path: 'authored/:contextMenuName', canActivate: [isContentAdminGuard()], loadComponent: () => import('@okr/social-congrats-feature').then(m => m.CongratsList), data: { listId: 'authored', color: 'secondary' } },
+      { path: 'templates', canActivate: [isContentAdminGuard()], loadComponent: () => import('@okr/social-congrats-feature').then(m => m.CongratsTemplateList), data: { color: 'secondary' } },
     ],
   }],
 };

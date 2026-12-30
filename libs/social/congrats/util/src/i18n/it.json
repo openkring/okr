@@ -111,5 +111,67 @@
     "musicbox": "Carillon",
     "fanfare": "Fanfara",
     "none": "Senza musica"
+  },
+  "template": {
+    "title": "Modelli di biglietti",
+    "birthday": "Biglietto di compleanno",
+    "on": "attivato",
+    "off": "disattivato",
+    "edit": "Modifica modello",
+    "test_female": "Biglietto di prova per me (donna)",
+    "test_male": "Biglietto di prova per me (uomo)",
+    "test_conf": "Il biglietto di prova è arrivato. Si apre da solo tra un attimo e si trova in «Biglietti di auguri».",
+    "test_error": "Non è stato possibile creare il biglietto di prova. Riprova.",
+    "save_conf": "Il modello è salvato.",
+    "save_error": "Non è stato possibile salvare tutto il modello. Riprova.",
+    "hint": "Tutti i membri attivi con un accesso ricevono questo biglietto al compleanno. Chi riceve da qualcuno un biglietto personale per quel giorno riceve solo quello.",
+    "isActive": {
+      "label": "Inviare i biglietti",
+      "helper": "Se attivo, i biglietti nascono da soli ogni notte."
+    },
+    "senderName": {
+      "label": "Mittente",
+      "placeholder": "Nome sulla busta"
+    },
+    "titlePlaceholder": "{anrede} {vorname}, buon compleanno",
+    "textHelper": "{vorname} diventa il nome, {anrede} diventa «Liebe», «Lieber» o «Hallo».",
+    "file_female": "Disegno per le donne",
+    "file_male": "Disegno per gli uomini",
+    "file_default": "Disegno per tutti gli altri",
+    "preview_female": "Anteprima per una donna",
+    "preview_male": "Anteprima per un uomo"
+  },
+  "starter": {
+    "label": "Con che cosa vuoi iniziare",
+    "replace": "Il tuo titolo e il tuo testo saranno sostituiti. Vuoi farlo?",
+    "birthday": {
+      "label": "Compleanno",
+      "title": "Buon compleanno",
+      "text": "Ti auguro una giornata meravigliosa e un anno pieno di bei momenti."
+    },
+    "anniversary": {
+      "label": "Anniversario",
+      "title": "Congratulazioni per il tuo anniversario",
+      "text": "Così tanti anni sono qualcosa di speciale. Grazie di esserci."
+    },
+    "wedding": {
+      "label": "Matrimonio",
+      "title": "Tanti auguri per il tuo matrimonio",
+      "text": "Vi auguro tanta felicità e molte avventure insieme."
+    },
+    "thanks": {
+      "label": "Grazie",
+      "title": "Grazie di tutto",
+      "text": "Quello che hai fatto ha significato molto per me. Che bello che ci sei."
+    }
+  },
+  "tips": {
+    "title": "Consigli per un bel biglietto",
+    "idea": "Resta su una sola idea: un’immagine, un pensiero, un augurio.",
+    "short": "Bastano due o tre frasi. Un ricordo condiviso dice più di molte parole.",
+    "name": "Scrivi il nome nel titolo. Così il biglietto è personale fin dal primo sguardo.",
+    "picture": "Scegli un ritratto o un disegno invece di una foto con tante persone.",
+    "design": "Palloncini e coriandoli per un compleanno, fuochi d’artificio per un anniversario, cuori per un matrimonio, stelle per un grazie.",
+    "preview": "Guarda sempre l’anteprima su un telefono. È lì che quasi tutti aprono il biglietto."
   }
 }

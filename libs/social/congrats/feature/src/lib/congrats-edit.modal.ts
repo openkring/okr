@@ -1,7 +1,6 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { IonContent, ModalController } from '@ionic/angular';
 
-import { FILE_SOURCE_PICKER } from '@okr/shared-config';
 import { ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { CongratsModel } from '@okr/shared-models';
@@ -11,8 +10,10 @@ import { getAvatarName, safeStructuredClone } from '@okr/shared-util-core';
 
 import { cardFileOf, CongratsService, fileToBase64 } from '@okr/social-congrats-data-access';
 import { CongratsForm } from '@okr/social-congrats-ui';
-import { CONGRATS_I18N_KEYS, CONGRATS_MIME_TYPES, congratsFileType } from '@okr/social-congrats-util';
+import { applyStarter, CONGRATS_I18N_KEYS, congratsFileType, CongratsStarter } from '@okr/social-congrats-util';
 
+import { CongratsFilePicker } from './congrats-file-picker';
+import { CongratsTipsModal } from './congrats-tips.modal';
 import { CongratsViewModal } from './congrats-view.modal';
 
 /** What the author changed: the card, and its file when a new one was picked (null = removed). */
@@ -25,15 +26,14 @@ export interface CongratsEdit {
 @Component({
   selector: 'okr-congrats-edit-modal',
   standalone: true,
-  imports: [Header, ChangeConfirmation, CongratsForm, IonContent],
-  styles: [`input[type="file"] { display: none; }`],
+  imports: [Header, ChangeConfirmation, CongratsFilePicker, CongratsForm, IonContent],
   template: `
     <okr-header [i18n]="{ title: title() }" [isModal]="true" />
     @if (showConfirmation()) {
       <okr-change-confirmation [i18n]="changeConfirmationI18n()" (cancelClicked)="cancel()" (saveClicked)="save()" />
     }
     <ion-content class="ion-no-padding">
-      <input #picker type="file" [accept]="accept" (change)="onPicked($event)" />
+      <okr-congrats-file-picker #picker (picked)="setFile($event)" />
       @if (formData(); as data) {
         <okr-congrats-form
           [i18n]="i18n"
@@ -44,9 +44,11 @@ export interface CongratsEdit {
           (dirty)="formDirty.set($event)"
           (valid)="formValid.set($event)"
           (recipientSelect)="selectRecipient()"
-          (fileSelect)="chooseFile(picker)"
+          (fileSelect)="picker.open()"
           (fileRemove)="setFile(null)"
           (preview)="preview()"
+          (tips)="showTips()"
+          (starterSelect)="start($event)"
         />
       }
     </ion-content>
@@ -57,12 +59,10 @@ export class CongratsEditModal {
   private readonly modelSelectService = inject(ModelSelectService);
   private readonly alertService = inject(AlertService);
   private readonly congratsService = inject(CongratsService);
-  private readonly filePicker = inject(FILE_SOURCE_PICKER, { optional: true });
   protected readonly i18n = inject(I18nService).translateAll(CONGRATS_I18N_KEYS);
 
   public readonly card = input.required<CongratsModel>();
 
-  protected readonly accept = [...CONGRATS_MIME_TYPES, '.html'].join(',');
   protected readonly formDirty = signal(false);
   protected readonly formValid = signal(false);
   protected readonly showForm = signal(true);
@@ -84,34 +84,22 @@ export class CongratsEditModal {
     this.formData.update(card => card && ({ ...card, recipientKey: avatar.key, recipientName: getAvatarName(avatar) }));
   }
 
-  /** No `await` before the picker or the input opens: Safari. */
-  protected chooseFile(picker: HTMLInputElement): void {
-    if (!this.filePicker) {
-      picker.click();
-      return;
-    }
-    void this.filePicker.pickFiles({ preset: 'document', multiple: false, mimeTypes: CONGRATS_MIME_TYPES })
-      .then(files => { if (files[0]) this.setFile(files[0]); })
-      .catch((e: unknown) => {
-        console.error('CongratsEditModal.chooseFile: picking a file failed', e);
-        void this.alertService.showToast(this.i18n.file_invalid());
-      });
-  }
-
-  protected onPicked(event: Event): void {
-    const picker = event.target as HTMLInputElement;
-    const picked = picker.files?.[0];
-    picker.value = ''; // the same file may be picked again
-    if (picked) this.setFile(picked);
-  }
-
   protected setFile(file: File | null): void {
-    if (file && !congratsFileType(file)) {
-      void this.alertService.showToast(this.i18n.file_invalid());
-      return;
-    }
     this.formDirty.set(true);
     this.file.set(file);
+  }
+
+  protected async start(starter: CongratsStarter): Promise<void> {
+    const data = this.formData();
+    if (!data) return;
+    if ((data.title || data.text) && !await this.alertService.confirm(this.i18n.starter_replace(), true)) return;
+    this.formDirty.set(true);
+    this.formData.set(applyStarter(data, starter, { title: this.i18n[`starter_${starter}_title`](), text: this.i18n[`starter_${starter}_text`]() }));
+  }
+
+  protected async showTips(): Promise<void> {
+    const modal = await this.modalController.create({ component: CongratsTipsModal });
+    await modal.present();
   }
 
   /** The card as the recipient will see it, envelope and music included. */
