@@ -31,7 +31,7 @@
     "label": "Ver salida"
   },
   "export": {
-    "title": "Exportar el libro de salidas",
+    "title": "Exportar el cuaderno de bitácora",
     "period": {
       "year": "Un año",
       "comparison": "Comparación anual"

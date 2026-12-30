@@ -12,7 +12,7 @@ import { RoleName, TripModel } from '@okr/shared-models';
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { MenuService } from '@okr/cms-menu-data-access';
 
-import { formatTripTime, isTripEditable, tripListTitleKey } from '@okr/trip-util';
+import { canExportTrips, formatTripTime, isTripEditable, tripListTitleKey } from '@okr/trip-util';
 import { TripStore } from './trip.store';
 import { getCategoryIcon, getCurrentTime, getWeekdayI18nKey, getYear, getYearList, hasRole, isKioskOnly, contextMenuId } from '@okr/shared-util-core';
 import { TranslatePipe } from '@okr/shared-i18n';
@@ -71,7 +71,7 @@ const WAKE_REFRESH_MS = 5 * 60_000;
                   (ionPopoverDidDismiss)="onPopoverDismiss($event)">
                   <ng-template>
                     <ion-content>
-                      <okr-menu [menuName]="contextMenuName()" />
+                      <okr-menu [menuName]="contextMenuName()" [excludeNames]="excludedMenuNames()" />
                     </ion-content>
                   </ng-template>
                 </ion-popover>
@@ -248,6 +248,8 @@ export class TripList {
   protected readonly isKiosk = computed(() => isKioskOnly(this.currentUser()));
   protected readonly isPrivileged = computed(() => hasRole('privileged', this.currentUser()));
   protected readonly isAdmin = computed(() => hasRole('admin', this.currentUser()));
+  // a menu row holds a single role, the export is for two (privileged, resourceAdmin)
+  protected readonly excludedMenuNames = computed(() => canExportTrips(this.currentUser()) ? [] : ['trip-exportraw']);
   protected states = computed(() => this.store.appStore.tryGetCategory('trip_state'));
   // up to next year: a kiosk left open over New Year must still reach the new trips
   protected readonly years = computed(() => getYearList(getYear() + 1, 6));
@@ -324,7 +326,7 @@ export class TripList {
       case 'callSupport': await this.store.callSupport(); break;
       case 'showBoatStatistics': await this.store.showBoatStatistics(); break;
       case 'showPersonStatistics': await this.store.showPersonStatistics(); break;
-      case 'exportRaw': await this.store.export('raw'); break;
+      case 'exportRaw': await this.store.openExport(); break;
       case 'toggleLock': await this.store.toggleLogbuchLock(); break;
       // console.error, not error(): that helper stays silent unless isDebugMode is passed, which
       // turned a menu item whose url does not match any case here into a dead, unreported click.

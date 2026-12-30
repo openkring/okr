@@ -20,7 +20,7 @@ import { LocationService } from '@okr/location-data-access';
 import { CalEventService } from '@okr/calendar-calevent-data-access';
 
 import { TripService } from '@okr/trip-data-access';
-import { copyTrip as buildTripCopy, findOpenTripForBoat, findTrainingCrews, getTripLabel, getTripRanges, groupTripsByDay, hasEarlierTripMonths, isCoxOptional, matchesStateFilter, mergeTrips, newTrip, toCoxedType, TRIP_I18N_KEYS, TripReport } from '@okr/trip-util';
+import { canExportTrips, copyTrip as buildTripCopy, findOpenTripForBoat, findTrainingCrews, getTripLabel, getTripRanges, groupTripsByDay, hasEarlierTripMonths, isCoxOptional, matchesStateFilter, mergeTrips, newTrip, toCoxedType, TRIP_I18N_KEYS, TripReport } from '@okr/trip-util';
 
 
 /**
@@ -658,8 +658,16 @@ export const TripStore = signalStore(
       );
     },
 
-    async export(type: string): Promise<void> {
-      console.log(`IconStore.export(${type}) is not yet implemented.`);
+    /** Logbuch export (spec 1.252). Gated here too: the menu row alone only hides the entry. */
+    async openExport(): Promise<void> {
+      if (!canExportTrips(store.currentUser())) return;
+      const { TripExportModal } = await import('./trip-export.modal');
+      const modal = await store.modalController.create({
+        component: TripExportModal,
+        componentProps: { listId: store.type() },
+      });
+      await modal.present();
+      await modal.onDidDismiss();
     },
 
     async showBoatStatistics(): Promise<void> {
