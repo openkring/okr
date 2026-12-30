@@ -6,3 +6,5 @@ export * from './lib/trip-report';
 export * from './lib/kiosk.util';
 export * from './lib/trip-stats.util';
 export * from './lib/trip-range.util';
+export * from './lib/trip-export.util';
+export * from './lib/trip-export.validations';
