@@ -67,17 +67,30 @@ for (const key of keys) {
     const avatar = await db.doc(`avatars/${id}`).get();
     if (avatar.exists && inTenant(avatar)) add(avatar, deletePatch(avatar.get('tenants')));
   }
-  const groups = await db.collection('groups').where('tenants', 'array-contains', tenant).get();
-  for (const doc of groups.docs) {
-    const admins = doc.get('admins') ?? [];
-    const rest = admins.filter((a) => a.key !== key);
-    if (rest.length < admins.length) add(doc, { admins: rest });
-  }
   add(person, deletePatch(person.get('tenants')));
   for (const [path, { patch }] of [...plan].slice(from)) {
-    console.log(`  ${path}  ${patch.admins ? `admins -> ${patch.admins.length} left` : JSON.stringify(patch)}`);
+    console.log(`  ${path}  ${JSON.stringify(patch)}`);
   }
 }
+
+// group admins once for all persons: two of them may be admins of the same group
+const removed = new Set(keys);
+const groups = await db.collection('groups').where('tenants', 'array-contains', tenant).get();
+for (const doc of groups.docs) {
+  const admins = doc.get('admins') ?? [];
+  const rest = admins.filter((a) => !removed.has(a.key));
+  if (rest.length === admins.length) continue;
+  add(doc, { admins: rest });
+  console.log(`\n${doc.ref.path}  admins ${admins.length} -> ${rest.length}`);
+}
+
+/** Logins of the persons that still open this tenant. */
+async function openLogins() {
+  const found = await Promise.all(keys.map((key) => db.collection('users').where('personKey', '==', key).get()));
+  return found.flatMap((snap) => snap.docs).filter(inTenant).map((doc) => doc.ref.path);
+}
+const logins = await openLogins();
+console.log(`\nLogins to be closed by the cloud function: ${logins.join(', ') || 'none'}`);
 
 console.log(`\n${plan.size} documents`);
 if (!write) {
@@ -88,4 +101,15 @@ if (!write) {
   for (const { ref, patch } of plan.values()) batch.update(ref, patch);
   await batch.commit();
   console.log(`Written. Old values: ${backup}`);
+  // The trigger closes a login only when the club membership ends; a membership shared with another
+  // tenant does not end here. So never trust it: wait for the logins to go, and fail loudly if one stays.
+  let open = await openLogins();
+  for (let i = 0; i < 12 && open.length > 0; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+    open = await openLogins();
+  }
+  if (open.length > 0) {
+    console.error(`ACCESS STILL OPEN in ${tenant}: ${open.join(', ')}. Close these accounts by hand.`);
+    process.exitCode = 1;
+  }
 }
