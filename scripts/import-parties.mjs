@@ -17,7 +17,7 @@
  * - Existing values win: a stored avatar, date of birth, home address or function is never overwritten.
  * - A bare birth year goes into membership.memberBirthYear only; it is never expanded into a date (D-P4-9).
  *
- * Never prints an email address or phone number. Requires gcloud application-default credentials.
+ * Never prints an email address, phone number or IBAN. Requires gcloud application-default credentials.
  */
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -44,6 +44,7 @@ const lower = (s) => String(s ?? '').trim().toLowerCase();
 const fold = (s) => lower(s).normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const phoneKey = (s) => String(s ?? '').replace(/\D/g, '').replace(/^00/, '').replace(/^0/, '41');
 const urlKey = (s) => lower(s).replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/$/, '');
+const ibanKey = (s) => lower(s).replace(/\s/g, '');
 const streetKey = (a) => fold(`${a.streetName} ${a.streetNumber}`);
 
 const ops = [];
@@ -56,6 +57,7 @@ function sameAddress(v, f) {
   if (f.addressChannel === 'email') return lower(v.email) === lower(f.email);
   if (f.addressChannel === 'phone') return phoneKey(v.phone) === phoneKey(f.phone);
   if (f.addressChannel === 'postal') return streetKey(v) === streetKey(f);
+  if (f.addressChannel === 'bankaccount') return ibanKey(v.iban) === ibanKey(f.iban);
   return urlKey(v.url) === urlKey(f.url);
 }
 
@@ -78,7 +80,7 @@ async function planAddresses(parentKey, ownerName, wanted, exists) {
       isFavorite: ch !== 'dob' && f.addressUsage !== 'custom' && !hasFav.has(ch), isCc: false, isValidated: false, isArchived: false, tags: '', notes: '',
       tenants: [TENANT], collectedBy: [TENANT], parentKey, ...f,
     };
-    const value = ch === 'dob' ? '' : ch === 'postal' ? `${a.streetName}${a.streetNumber}${a.countryCode}${a.zipCode}${a.city}` : a.phone.replace(/\s/g, '') || a.email || a.url;
+    const value = ch === 'dob' ? '' : ch === 'postal' ? `${a.streetName}${a.streetNumber}${a.countryCode}${a.zipCode}${a.city}` : a.phone.replace(/\s/g, '') || a.email || a.iban || a.url;
     a.index = `n:${value} p:${parentKey} o:${ownerName}`;
     if (a.isFavorite) hasFav.add(ch);
     known.push(a);
