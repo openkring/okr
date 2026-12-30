@@ -37,9 +37,10 @@ export function mergeCongrats(lists: readonly (readonly CongratsModel[])[]): Con
   return [...byKey.values()].sort((a, b) => b.date.localeCompare(a.date) || a.okey.localeCompare(b.okey));
 }
 
-/** The card that greets next in this app: the oldest delivered one of the app that was not on screen yet. */
-export function nextGreeting(cards: readonly CongratsModel[], tenantId: string, alreadyShown: ReadonlySet<string>): CongratsModel | undefined {
-  return cards.filter(card => card.delivered === true && card.tenants.includes(tenantId) && !card.shownAt && !alreadyShown.has(card.okey))
+/** The card that greets next in this app: the oldest delivered one of the app that was not on screen yet and is not too late. */
+export function nextGreeting(cards: readonly CongratsModel[], tenantId: string, alreadyShown: ReadonlySet<string>, today: string): CongratsModel | undefined {
+  return cards.filter(card => card.delivered === true && card.tenants.includes(tenantId) && !card.shownAt && !alreadyShown.has(card.okey)
+    && (!card.showUntil || card.showUntil >= today))
     .sort((a, b) => a.date.localeCompare(b.date))[0];
 }
 

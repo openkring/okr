@@ -2,7 +2,7 @@ import { computed, effect, inject, Injectable, Injector } from '@angular/core';
 
 import { APP_STORE_MIN } from '@okr/shared-data-access';
 import { CongratsModel } from '@okr/shared-models';
-import { isKioskOnly } from '@okr/shared-util-core';
+import { isKioskOnly, zurichStoreDate } from '@okr/shared-util-core';
 
 import { nextGreeting } from '@okr/social-congrats-util';
 
@@ -59,7 +59,7 @@ export class CongratsWatcher {
   }
 
   private next(): CongratsModel | undefined {
-    return nextGreeting(this.cards, this.appStore.tenantId(), this.tried);
+    return nextGreeting(this.cards, this.appStore.tenantId(), this.tried, zurichStoreDate());
   }
 
   private async showNext(): Promise<void> {

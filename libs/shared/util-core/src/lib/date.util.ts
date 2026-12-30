@@ -608,6 +608,16 @@ export function getBirthdayDiff(storeDate: string): number {
 }
 
 /**
+ * The day a birthday is observed in the given year (29 February: see shiftLeapDay).
+ * @param dateOfBirth the complete date of birth in StoreDate format
+ * @returns StoreDate, '' when the date of birth is incomplete or invalid
+ */
+export function birthdayInYear(dateOfBirth: string, year: number): string {
+    if (!/^\d{8}$/.test(dateOfBirth) || !parseDate(dateOfBirth, DateFormat.StoreDate, false)) return '';
+    return String(year) + shiftLeapDay(dateOfBirth.substring(4), year);
+}
+
+/**
  * House convention: a 29 February birthday is observed on 28 February in a non-leap year.
  * Without this the strict parse of e.g. '20260229' fails and the person drops off the list.
  */

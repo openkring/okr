@@ -7,6 +7,7 @@ import {
     classifyStoreDate,
     compareDate,
     addDuration,
+    birthdayInYear,
     convertDateFormat, convertDateFormatToString, copyDate,
     DateFormat, isPastDate,
     DatePart,
@@ -266,6 +267,16 @@ describe('date.util', () => {
             expect(getAgeFromBirthYear(undefined, 2026)).toBe(-1);
             expect(getAgeFromBirthYear('19851231', 2026)).toBe(-1);
         });
+    });
+
+    describe('birthdayInYear', () => {
+        it('moves the date of birth into the year', () => expect(birthdayInYear('19800704', 2027)).toBe('20270704'));
+        it('observes 29 February on 28 February in other years', () => {
+            expect(birthdayInYear('19800229', 2027)).toBe('20270228');
+            expect(birthdayInYear('19800229', 2028)).toBe('20280229');
+        });
+        it('is empty without a complete, valid date', () =>
+            expect(['', '1980', '19801340', '19810229', '1980-7-4'].map(d => birthdayInYear(d, 2027))).toEqual(['', '', '', '', '']));
     });
 
     describe('getBirthdayDiff', () => {

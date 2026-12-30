@@ -44,6 +44,10 @@ export class CongratsModel implements OkrModel, PersistedModel {
   public sharedWith: string[] = [];  // PersonModel.okey[]
   public sharedTenant = '';          // the app whose members may all see the card; '' = nobody
 
+  // written by the server only; missing on cards from before the templates
+  public templateKey = '';   // CongratsTemplateModel.okey, '' = a personal card
+  public showUntil = '';     // StoreDate: the last day the card greets by itself, '' = no limit
+
   constructor(tenantId: string) {
     this.tenants = [tenantId];
   }
@@ -51,3 +55,45 @@ export class CongratsModel implements OkrModel, PersistedModel {
 
 export const CongratsCollection = 'congrats';
 export const CongratsModelName = 'congrats';
+
+/** For whom a drawing of a template is; 'default' = everybody without a drawing of their own. */
+export const CONGRATS_VARIANTS = ['female', 'male', 'default'] as const;
+export type CongratsVariant = (typeof CONGRATS_VARIANTS)[number];
+
+export interface CongratsTemplateFile {
+  filePath: string;          // private bucket: tenant/{tenantId}/congrats-templates/{okey}/{file}
+  fileName: string;
+  fileType: string;
+}
+
+/**
+ * The birthday card of an app (spec 1.251 §9). The job congratsBirthdays makes a card of its own out of it for every
+ * active member with a login. `title` and `text` may contain {vorname} and {anrede}.
+ */
+export class CongratsTemplateModel implements OkrModel, PersistedModel {
+  public okey = DEFAULT_KEY; // {tenantId}_birthday
+  public tenants = DEFAULT_TENANTS; // exactly one
+  public isArchived = false;
+
+  public occasion = 'birthday' as const;
+  public isActive = false;
+  public senderName = '';    // on the envelope
+  public title = '';
+  public text = '';
+  public design: CongratsDesign = 'confetti';
+  public sound: CongratsSound = 'birthday';
+  public linkUrl = '';
+  public linkLabel = '';
+
+  // written by the server only
+  public files: Partial<Record<CongratsVariant, CongratsTemplateFile>> = {};
+  public lastRun = '';       // StoreDate: the last day the job finished, '' = never since it was switched on
+
+  constructor(tenantId: string) {
+    this.okey = `${tenantId}_birthday`;
+    this.tenants = [tenantId];
+  }
+}
+
+export const CongratsTemplateCollection = 'congratsTemplates';
+export const CongratsTemplateModelName = 'congratsTemplate';

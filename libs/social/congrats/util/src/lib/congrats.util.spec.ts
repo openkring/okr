@@ -35,16 +35,22 @@ describe('lists', () => {
       card({ okey: 'new', delivered: true, date: '20270102' }), card({ okey: 'old', delivered: true, date: '20270101' }),
       card({ okey: 'seen', delivered: true, date: '20260101', shownAt: '20260101080000' }), card({ okey: 'waiting', date: '20250101' }),
     ];
-    expect(nextGreeting(cards, 't1', new Set())?.okey).toBe('old');
-    expect(nextGreeting(cards, 't1', new Set(['old']))?.okey).toBe('new');
-    expect(nextGreeting(cards, 't1', new Set(['old', 'new']))).toBeUndefined();
+    expect(nextGreeting(cards, 't1', new Set(), '20270110')?.okey).toBe('old');
+    expect(nextGreeting(cards, 't1', new Set(['old']), '20270110')?.okey).toBe('new');
+    expect(nextGreeting(cards, 't1', new Set(['old', 'new']), '20270110')).toBeUndefined();
   });
   it('comes only from the app it was made in', () => {
     const cards = [card({ okey: 'here', delivered: true }), card({ okey: 'there', delivered: true, date: '20270101', tenants: ['t2'] })];
-    expect(nextGreeting(cards, 't1', new Set())?.okey).toBe('here');
-    expect(nextGreeting(cards, 't2', new Set())?.okey).toBe('there');
-    expect(nextGreeting(cards, 't3', new Set())).toBeUndefined();
+    expect(nextGreeting(cards, 't1', new Set(), '20270110')?.okey).toBe('here');
+    expect(nextGreeting(cards, 't2', new Set(), '20270110')?.okey).toBe('there');
+    expect(nextGreeting(cards, 't3', new Set(), '20270110')).toBeUndefined();
   });
+});
+
+describe('the last day of a greeting', () => {
+  const greets = (showUntil: string | undefined) => !!nextGreeting([card({ delivered: true, showUntil })], 't1', new Set(), '20270110');
+  it('ends after showUntil', () => expect([greets('20270109'), greets('20270110')]).toEqual([false, true]));
+  it('never ends for a personal or older card', () => expect([greets(''), greets(undefined)]).toEqual([true, true]));
 });
 
 describe('sharedTenantAfter', () => {
