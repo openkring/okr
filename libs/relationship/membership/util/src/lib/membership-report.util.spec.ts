@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { AddressModel, MembershipModel } from '@okr/shared-models';
+import { MembershipModel } from '@okr/shared-models';
 import { END_FUTURE_DATE_STR } from '@okr/shared-constants';
 
-import { analyseMemberDates, categoryChangeFindings, CategoryChangeTexts, exitYears, noTeamFindings, oldJuniorFindings, OldJuniorTexts, sortDateAnalysis, teamGroupKeys, vaultDatesByPerson } from './membership-report.util';
+import { categoryChangeFindings, CategoryChangeTexts, exitYears, memberDateCandidates, noTeamFindings, oldJuniorFindings, OldJuniorTexts, teamGroupKeys } from './membership-report.util';
 
 // membership.util pulls @okr/shared-util-angular, whose barrel needs I18nService.
 vi.mock('@okr/shared-i18n', () => ({
@@ -207,26 +207,12 @@ describe('noTeamFindings', () => {
   });
 });
 
-describe('vaultDatesByPerson', () => {
-  const address = (over: Partial<AddressModel>): AddressModel => Object.assign(new AddressModel('scs'), over);
-
-  it('keeps complete dates of the channel by person key', () => {
-    const dates = vaultDatesByPerson([
-      address({ parentKey: 'person.p1', addressChannel: 'dob', dob: '19800229' }),
-      address({ parentKey: 'person.p2', addressChannel: 'dob', dob: '19850000' }),
-      address({ parentKey: 'person.p3', addressChannel: 'dod', dod: '20200101' }),
-      address({ parentKey: 'org.o1', addressChannel: 'dob', dob: '19800101' }),
-    ], 'dob');
-    expect([...dates]).toEqual([['p1', '19800229']]);
-  });
-});
-
-describe('analyseMemberDates', () => {
+describe('memberDateCandidates', () => {
   const none = new Map<string, string>();
   const today = '20261231';
   const base = { memberModelType: 'person' as const, dateOfEntry: '20200101', order: 1 };
 
-  it('finds current members by date of birth, both limits included, once per person', () => {
+  it('lists the current members once per person with their date of birth', () => {
     const ms = [
       membership({ ...base, okey: 'a', memberKey: 'p1' }),
       membership({ ...base, okey: 'b', memberKey: 'p1' }),
@@ -237,20 +223,19 @@ describe('analyseMemberDates', () => {
       membership({ ...base, okey: 'g', memberKey: 'unknown' }),
     ];
     const dob = new Map([['p1', '19800101'], ['p2', '19801231'], ['p3', '19810101'], ['left', '19800601'], ['future', '19800601']]);
-    const result = analyseMemberDates(ms, 'scs', 'birth', '19800101', '19801231', dob, today);
-    expect(result.rows.map(r => r.id)).toEqual(['p1', 'p2']);
-    expect(result.withoutDate).toBe(1);
+    const result = memberDateCandidates(ms, 'scs', 'birth', dob, today);
+    expect(result.map(r => [r.id, r.date])).toEqual([['p1', '19800101'], ['p2', '19801231'], ['p3', '19810101'], ['unknown', '']]);
+    expect(result[0]).toMatchObject({ avatarKey: 'person.p1', firstName: 'Anna', name: 'Muster' });
   });
 
-  it('finds deceased former members and counts those without a complete date', () => {
+  it('lists deceased former members, also those without a complete date', () => {
     const ms = [
       membership({ ...base, okey: 'a', memberKey: 'p1', dateOfExit: '20240505' }),
       membership({ ...base, okey: 'b', memberKey: 'p2', dateOfExit: '20240505', memberIsDeceased: true }),
       membership({ ...base, okey: 'c', memberKey: 'alive' }),
     ];
-    const result = analyseMemberDates(ms, 'scs', 'death', '20240101', '20241231', new Map([['p1', '20240504']]), today);
-    expect(result.rows.map(r => r.personKey)).toEqual(['p1']);
-    expect(result.withoutDate).toBe(1);
+    const result = memberDateCandidates(ms, 'scs', 'death', new Map([['p1', '20240504']]), today);
+    expect(result.map(r => [r.id, r.date])).toEqual([['p1', '20240504'], ['p2', '']]);
   });
 
   it('counts only the first membership as entry and only the last closed one as exit', () => {
@@ -259,7 +244,7 @@ describe('analyseMemberDates', () => {
       membership({ ...base, okey: 'second', dateOfEntry: '20250701', dateOfExit: '20261130', order: 2 }),
       membership({ ...base, okey: 'open', memberKey: 'p2', dateOfEntry: '20250101' }),
     ];
-    const run = (kind: 'entry' | 'exit') => analyseMemberDates(ms, 'scs', kind, '20240101', '99991231', none, today).rows.map(r => r.id);
+    const run = (kind: 'entry' | 'exit') => memberDateCandidates(ms, 'scs', kind, none, today).map(r => r.id);
     expect(run('entry')).toEqual(['first', 'open']);
     expect(run('exit')).toEqual(['second']);
   });
@@ -269,25 +254,6 @@ describe('analyseMemberDates', () => {
       membership({ ...base, okey: 'a', orgKey: 'srv' }),
       membership({ ...base, okey: 'b', memberModelType: 'org' }),
     ];
-    expect(analyseMemberDates(ms, 'scs', 'entry', '20000101', '20301231', none, today)).toEqual({ rows: [], withoutDate: 0 });
-  });
-});
-
-describe('sortDateAnalysis', () => {
-  const row = (id: string, firstName: string, lastName: string, date: string) => ({ id, personKey: id, firstName, lastName, date });
-  const rows = [row('1', 'Zoe', 'Bay', '20200101'), row('2', 'Anna', 'Äbi', '20210101'), row('3', 'Carl', 'Bay', '20200101')];
-  const ids = (field: 'firstName' | 'lastName' | 'date', asc: boolean) => sortDateAnalysis(rows, field, asc).map(r => r.id);
-
-  it('sorts by every column in both directions, ties by name', () => {
-    expect(ids('firstName', true)).toEqual(['2', '3', '1']);
-    expect(ids('firstName', false)).toEqual(['1', '3', '2']);
-    expect(ids('lastName', true)).toEqual(['2', '3', '1']);
-    expect(ids('date', true)).toEqual(['3', '1', '2']);
-    expect(ids('date', false)).toEqual(['2', '3', '1']);
-  });
-
-  it('leaves the input as it is', () => {
-    sortDateAnalysis(rows, 'date', false);
-    expect(rows.map(r => r.id)).toEqual(['1', '2', '3']);
+    expect(memberDateCandidates(ms, 'scs', 'entry', none, today)).toEqual([]);
   });
 });

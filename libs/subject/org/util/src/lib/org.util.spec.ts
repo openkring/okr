@@ -10,7 +10,7 @@ vi.mock('@okr/subject-address-util', () => ({
   createFavoriteWebAddress: vi.fn(),
 }));
 
-import { getOrgIndex, getOrgIndexInfo } from './org.util';
+import { getOrgIndex, getOrgIndexInfo, orgDateCandidates } from './org.util';
 
 describe('Org Utils', () => {
   const tenantId = 'tenant-1';
@@ -41,5 +41,23 @@ describe('Org Utils', () => {
     it('describes the index structure', () => {
       expect(getOrgIndexInfo()).toBe('n:name z:zipCode ot:orgType dof:dateOfFoundation');
     });
+  });
+});
+
+describe('orgDateCandidates', () => {
+  const org = (okey: string, over: Partial<OrgModel>): OrgModel => Object.assign(new OrgModel('scs'), { okey, name: okey }, over);
+  const orgs = [
+    org('a', { dateOfFoundation: '19990101' }),
+    org('b', { dateOfFoundation: '', dateOfLiquidation: '20200630' }),
+    org('c', { dateOfFoundation: '20000101', dateOfLiquidation: '99991231' }),
+  ];
+
+  it('lists every org with its date of foundation', () => {
+    expect(orgDateCandidates(orgs, 'foundation').map((r) => [r.avatarKey, r.name, r.date]))
+      .toEqual([['org.a', 'a', '19990101'], ['org.b', 'b', ''], ['org.c', 'c', '20000101']]);
+  });
+
+  it('lists only the orgs that were liquidated', () => {
+    expect(orgDateCandidates(orgs, 'liquidation').map((r) => [r.id, r.date])).toEqual([['b', '20200630']]);
   });
 });

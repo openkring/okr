@@ -21,5 +21,19 @@
   "avatars": {
     "title": "Avatares",
     "edit": "Editar nombre"
+  },
+  "dateAnalysis": {
+    "title": "Análisis de fechas",
+    "from": "Desde",
+    "to": "Hasta",
+    "placeholder": "dd.mm.yyyy",
+    "kind": "Fecha",
+    "firstName": "Nombre",
+    "lastName": "Apellido",
+    "count": "Entradas: {count}",
+    "empty": "No hay entradas en este período.",
+    "rangeError": "La fecha final es anterior a la fecha inicial.",
+    "withoutDate": "Sin fecha completa y por eso fuera de la lista: {count}",
+    "orgName": "Nombre"
   }
 }

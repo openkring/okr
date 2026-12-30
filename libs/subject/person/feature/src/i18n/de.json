@@ -336,5 +336,12 @@
     "personKey": "Person-Key",
     "copyPersonKey": "Person-Key kopieren",
     "personKeyConf": "Der Person-Key wurde kopiert."
+  },
+  "dateAnalysis": {
+    "hint": {
+      "birth": "Zeigt die Personen, die in diesem Zeitraum geboren sind, auch die verstorbenen.",
+      "death": "Zeigt die Personen, die in diesem Zeitraum gestorben sind."
+    },
+    "readError": "Die Daten konnten nicht gelesen werden. Bitte versuche es noch einmal."
   }
 }

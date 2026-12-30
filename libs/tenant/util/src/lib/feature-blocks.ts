@@ -1232,6 +1232,8 @@ const subject: FeatureBlock = {
       { key: 'person-vcard-import', name: 'person-vcard-import', url: 'importVcards', action: 'call', roleNeeded: 'memberAdmin', icon: 'upload', label: '@item.person-vcard-import' },
       { key: 'person-copy-emails', name: 'person-copy-emails', url: 'copyEmailAddresses', action: 'call', roleNeeded: 'memberAdmin', icon: 'copy', label: '@item.person-copy-emails' },
       { key: 'comm-center', name: 'comm-center', url: 'commCenter', action: 'call', roleNeeded: 'memberAdmin', icon: 'send', label: '@item.comm-center' },
+      // «Datumsanalyse»: persons by date of birth or death; `scripts/seed-date-analysis-menu.mjs` adds it to the live docs.
+      { key: 'person-date-analysis', name: 'person-date-analysis', url: 'dateAnalysis', action: 'call', roleNeeded: 'memberAdmin', icon: 'calendar', label: '@item.person-date-analysis' },
       { key: 'maint-divider', name: 'maint-divider', url: '', action: 'divider', roleNeeded: 'admin', icon: 'help-circle', label: '@item.maint-divider' },
       { key: 'person-check-favaddress', name: 'person-check-favaddress', url: 'checkFavAddresses', action: 'call', roleNeeded: 'admin', icon: 'location', label: '@item.person-check-favaddress' },
       { key: 'person-bexio-contacts', name: 'person-bexio-contacts', url: '/person/bexio-contacts', action: 'navigate', roleNeeded: 'admin', icon: 'bank', label: '@item.person-bexio-contacts' },
@@ -1241,6 +1243,8 @@ const subject: FeatureBlock = {
       { key: 'org-export-addresses', name: 'org-export-addresses', url: 'exportAddresses', action: 'call', roleNeeded: 'contentAdmin', icon: 'download', label: '@item.org-export-addresses' },
       { key: 'org-copy-emails', name: 'org-copy-emails', url: 'copyEmailAddresses', action: 'call', roleNeeded: 'memberAdmin', icon: 'copy', label: '@item.org-copy-emails' },
       { key: 'comm-center', name: 'comm-center', url: 'commCenter', action: 'call', roleNeeded: 'memberAdmin', icon: 'send', label: '@item.comm-center' },
+      // «Datumsanalyse»: orgs by date of foundation or liquidation; same seed script.
+      { key: 'org-date-analysis', name: 'org-date-analysis', url: 'dateAnalysis', action: 'call', roleNeeded: 'memberAdmin', icon: 'calendar', label: '@item.org-date-analysis' },
     ] },
     // context menu of the Anmeldungen list (`/applications/c-application`): record an application that came in
     // outside a form, export the listed ones as CSV. The `url` is the list's method name (onPopoverDismiss).

@@ -5,7 +5,7 @@ import { Observable, map, of } from "rxjs";
 import { ENV } from "@okr/shared-config";
 import { FirestoreService } from "@okr/shared-data-access";
 import { AddressCollection, AddressModel, UserModel } from "@okr/shared-models";
-import { ADDRESS_VALUE_FIELDS, die, getDeletePatch, getSystemQuery, pickCurrentFavoritePostal } from "@okr/shared-util-core";
+import { ADDRESS_VALUE_FIELDS, die, getDeletePatch, getSystemQuery, pickCurrentFavoritePostal, vaultDatesByPerson } from "@okr/shared-util-core";
 import { AlertService } from "@okr/shared-util-angular";
 import { I18nService } from "@okr/shared-i18n";
 
@@ -322,6 +322,17 @@ export class AddressService {
     const query = getSystemQuery(this.env.tenantId);
     query.push({ key: 'addressChannel', operator: '==', value: channel });
     return this.firestoreService.searchData<AddressModel>(AddressCollection, query, 'none');
+  }
+
+  /**
+   * The complete dates of birth ('dob') or death ('dod') of all persons of the tenant by person key, read once.
+   * Only privileged and memberAdmin may read them (rule of `addresses`), so gate the caller on the same roles.
+   * Rejects when the read fails, so that a denied read never looks like «nobody has a date».
+   */
+  public async readVaultDates(channel: 'dob' | 'dod'): Promise<Map<string, string>> {
+    const query = getSystemQuery(this.env.tenantId);
+    query.push({ key: 'addressChannel', operator: '==', value: channel });
+    return vaultDatesByPerson(await this.firestoreService.getDataOnceStrict<AddressModel>(AddressCollection, query, 'none'), channel);
   }
 
   /**

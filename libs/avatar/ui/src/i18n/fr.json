@@ -21,5 +21,19 @@
   "avatars": {
     "title": "Avatars",
     "edit": "Modifier le nom"
+  },
+  "dateAnalysis": {
+    "title": "Analyse des dates",
+    "from": "Du",
+    "to": "Au",
+    "placeholder": "dd.mm.yyyy",
+    "kind": "Date",
+    "firstName": "Prénom",
+    "lastName": "Nom",
+    "count": "Entrées : {count}",
+    "empty": "Il n'y a aucune entrée pour cette période.",
+    "rangeError": "La date de fin est antérieure à la date de début.",
+    "withoutDate": "Sans date complète et donc absents de la liste : {count}",
+    "orgName": "Nom"
   }
 }

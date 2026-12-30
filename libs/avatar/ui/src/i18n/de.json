@@ -21,5 +21,19 @@
   "avatars": {
     "title": "Avatare",
     "edit": "Name bearbeiten"
+  },
+  "dateAnalysis": {
+    "title": "Datumsanalyse",
+    "from": "Von",
+    "to": "Bis",
+    "placeholder": "dd.mm.yyyy",
+    "kind": "Datum",
+    "firstName": "Vorname",
+    "lastName": "Nachname",
+    "count": "Einträge: {count}",
+    "empty": "In diesem Zeitraum gibt es keine Einträge.",
+    "rangeError": "Das Bis-Datum liegt vor dem Von-Datum.",
+    "withoutDate": "Ohne vollständiges Datum und darum nicht in der Liste: {count}",
+    "orgName": "Name"
   }
 }

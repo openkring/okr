@@ -57,6 +57,7 @@ Manages the full list of persons. Persons are sourced from `AppStore.allPersons(
 | `add(readOnly)` | Opens `PersonNewModal`; on confirm creates person + optional initial addresses + optional membership |
 | `edit(person, readOnly)` | Navigates to `/person/<okey>` with `readOnly` state |
 | `delete(person, readOnly)` | Confirms then deletes the person |
+| `dateAnalysis()` | «Datumsanalyse» (memberAdmin): the persons born or deceased between two dates, read from the address vault |
 | `copyEmailAddresses()` | Copies all visible persons' favorite emails to clipboard |
 | `sendEmail(email)` | Opens `mailto:` link |
 | `call(phone)` | Opens `tel:` link |

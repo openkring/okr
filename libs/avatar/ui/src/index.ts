@@ -5,4 +5,5 @@ export * from './lib/avatar-label';
 export * from './lib/avatar-select';
 export * from './lib/avatars';
 export * from './lib/avatar-input';
-export * from './lib/relationship-toolbar'
+export * from './lib/relationship-toolbar';
+export * from './lib/open-date-analysis';

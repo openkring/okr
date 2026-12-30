@@ -21,6 +21,7 @@ describe('AddressService (shared rows)', () => {
     createModel: vi.fn<(collection: string, model: AddressModel) => Promise<string>>(async () => 'copy'),
     deleteModel: vi.fn(async () => 'x'),
     getDataOnce: vi.fn<() => Promise<AddressModel[]>>(async () => []),
+    getDataOnceStrict: vi.fn<(collection: string, query: unknown[], orderBy: string) => Promise<AddressModel[]>>(async () => []),
   };
   const activity = { log: vi.fn() };
   const alert = { error: vi.fn() };
@@ -43,6 +44,20 @@ describe('AddressService (shared rows)', () => {
       ],
     });
     service = TestBed.inject(AddressService);
+  });
+
+  describe('readVaultDates', () => {
+    it('reads one channel of the tenant and answers the dates by person key', async () => {
+      firestore.getDataOnceStrict.mockResolvedValueOnce([email({ addressChannel: 'dob', dob: '19800229' })]);
+      expect([...await service.readVaultDates('dob')]).toEqual([['p2', '19800229']]);
+      expect(firestore.getDataOnceStrict).toHaveBeenCalledWith('addresses',
+        expect.arrayContaining([{ key: 'addressChannel', operator: '==', value: 'dob' }]), 'none');
+    });
+
+    it('rejects when the read is denied', async () => {
+      firestore.getDataOnceStrict.mockRejectedValueOnce(new Error('denied'));
+      await expect(service.readVaultDates('dod')).rejects.toThrow('denied');
+    });
   });
 
   describe('update', () => {

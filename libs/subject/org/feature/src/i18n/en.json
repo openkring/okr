@@ -143,5 +143,11 @@
     "empty": "No matches found.",
     "search_error": "Zefix search failed. Please try again.",
     "details_error": "Details could not be loaded. Please try again."
+  },
+  "dateAnalysis": {
+    "hint": {
+      "foundation": "Shows the organizations founded in this period.",
+      "liquidation": "Shows the organizations dissolved in this period."
+    }
   }
 }

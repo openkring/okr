@@ -210,6 +210,10 @@ export const PERSON_I18N_KEYS = {
     check_fav_no_value:         PFX + 'checkFavAddresses.no_value',
     check_fav_to_person:        PFX + 'checkFavAddresses.to_person',
     check_fav_read_error:       PFX + 'checkFavAddresses.read_error',
+
+    date_analysis_hint_birth:   PFX + 'dateAnalysis.hint.birth',
+    date_analysis_hint_death:   PFX + 'dateAnalysis.hint.death',
+    date_analysis_read_error:   PFX + 'dateAnalysis.readError',
     // Bexio contacts (Personen › Wartung, moved from AOC in spec 1.101 phase 3)
     location:                   '@location',
     bexio_title:                PFX + 'bexio.title',

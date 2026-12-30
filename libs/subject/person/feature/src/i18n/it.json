@@ -336,5 +336,12 @@
     "personKey": "chiave della persona",
     "copyPersonKey": "Copia chiave della persona",
     "personKeyConf": "La chiave della persona è stata copiata."
+  },
+  "dateAnalysis": {
+    "hint": {
+      "birth": "Mostra le persone nate in questo periodo, anche quelle decedute.",
+      "death": "Mostra le persone decedute in questo periodo."
+    },
+    "readError": "Non è stato possibile leggere i dati. Riprova."
   }
 }

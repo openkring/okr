@@ -143,5 +143,11 @@
     "empty": "Keine Treffer gefunden.",
     "search_error": "Zefix-Suche fehlgeschlagen. Bitte erneut versuchen.",
     "details_error": "Details konnten nicht geladen werden. Bitte erneut versuchen."
+  },
+  "dateAnalysis": {
+    "hint": {
+      "foundation": "Zeigt die Organisationen, die in diesem Zeitraum gegründet wurden.",
+      "liquidation": "Zeigt die Organisationen, die in diesem Zeitraum aufgelöst wurden."
+    }
   }
 }

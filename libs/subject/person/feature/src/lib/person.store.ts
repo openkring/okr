@@ -18,10 +18,11 @@ import { I18nService } from '@okr/shared-i18n';
 
 import { AddressService, GeocodingService } from '@okr/subject-address-data-access';
 import { PersonService } from '@okr/subject-person-data-access';
-import { convertFormToNewPerson, convertNewPersonFormToEmailAddress, convertNewPersonFormToMembership, convertNewPersonFormToPhoneAddress, convertNewPersonFormToPostalAddress, convertNewPersonFormToWebAddress, PersonFormModel, PersonNewFormModel, PERSON_I18N_KEYS, PersonI18n, PersonDuplicateCandidate, ReconcilableField, SensitivePersonData, favMismatchFindings, findFavMismatches, saveChangedSensitive } from '@okr/subject-person-util';
+import { convertFormToNewPerson, convertNewPersonFormToEmailAddress, convertNewPersonFormToMembership, convertNewPersonFormToPhoneAddress, convertNewPersonFormToPostalAddress, convertNewPersonFormToWebAddress, PersonFormModel, PersonNewFormModel, PERSON_I18N_KEYS, PersonI18n, PersonDuplicateCandidate, ReconcilableField, SensitivePersonData, favMismatchFindings, findFavMismatches, personDateCandidates, saveChangedSensitive } from '@okr/subject-person-util';
 import { browseUrl, getDirectoryPostalAddress, readsAddressVault, stringifyPostalAddress } from '@okr/subject-address-util';
 
 import { AvatarService } from '@okr/avatar-data-access';
+import { openDateAnalysis } from '@okr/avatar-ui';
 import { ContactsDavService, VcardExportService, VcardImportService } from '@okr/vcard-feature';
 import { ActivityService } from '@okr/activity-data-access';
 import { activeFirebaseApp } from '@okr/shared-config';
@@ -375,6 +376,36 @@ export const PersonStore = signalStore(
         /** «Adressbuch auf Mac und iPhone» (spec 1.159): admin, behind the `contactsDav` feature block. */
         async openContactsDav(): Promise<void> {
           await store.contactsDavService.open(store.tenantId());
+        },
+
+        /**
+         * «Datumsanalyse»: the persons of the list by date of birth or death. The full dates exist only in the address
+         * vault, which its rule opens to privileged and memberAdmin; nothing is copied out of it.
+         */
+        async dateAnalysis(): Promise<void> {
+          if (!hasRole('memberAdmin', store.currentUser())) return;
+          let birthDates: Map<string, string>;
+          let deathDates: Map<string, string>;
+          try {
+            [birthDates, deathDates] = await Promise.all([store.addressService.readVaultDates('dob'), store.addressService.readVaultDates('dod')]);
+          } catch {
+            await showToast(store.toastController, store.i18n.date_analysis_read_error());
+            return;
+          }
+          await openDateAnalysis(store.modalController, 'person', [
+            {
+              key: 'birth',
+              label: store.i18n.dateOfBirth_label(),
+              hint: store.i18n.date_analysis_hint_birth(),
+              candidates: personDateCandidates(store.persons(), 'birth', birthDates),
+            },
+            {
+              key: 'death',
+              label: store.i18n.dateOfDeath_label(),
+              hint: store.i18n.date_analysis_hint_death(),
+              candidates: personDateCandidates(store.persons(), 'death', deathDates),
+            },
+          ]);
         },
 
         /**

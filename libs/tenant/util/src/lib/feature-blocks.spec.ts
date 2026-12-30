@@ -90,6 +90,10 @@ describe('FEATURE_BLOCKS Wartung rows (1.101 phase 2)', () => {
     expect(findContext('c-orgs')?.children?.find((c) => c.key === 'org-add')?.roleNeeded).toBe('memberAdmin');
   });
 
+  it.each([['c-persons', 'person-date-analysis'], ['c-orgs', 'org-date-analysis']])('%s offers the date analysis to a memberAdmin', (key, name) => {
+    expect(findContext(key)?.children?.find((c) => c.name === name)).toMatchObject({ url: 'dateAnalysis', action: 'call', roleNeeded: 'memberAdmin' });
+  });
+
   it('c-persons ends with the divider, the favourite-address check and the Bexio contacts page, all admin', () => {
     const tail = (findContext('c-persons')?.children ?? []).slice(-3);
     expect(tail.map(c => c.name)).toEqual(['maint-divider', 'person-check-favaddress', 'person-bexio-contacts']);

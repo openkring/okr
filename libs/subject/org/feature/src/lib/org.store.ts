@@ -5,16 +5,17 @@ import { ModalController, ToastController } from '@ionic/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 
 import { AvatarService } from '@okr/avatar-data-access';
+import { openDateAnalysis } from '@okr/avatar-ui';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { AddressModel, CategoryListModel, OrgCollection, OrgModel, OrgModelName } from '@okr/shared-models';
 import { AlertService, AppNavigationService, copyToClipboardWithConfirmation } from '@okr/shared-util-angular';
-import { chipMatches, debugItemLoaded, debugListLoaded, getSystemQuery, isOrg, nameMatches } from '@okr/shared-util-core';
+import { chipMatches, debugItemLoaded, debugListLoaded, getSystemQuery, hasRole, isOrg, nameMatches } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 
 import { AddressService } from '@okr/subject-address-data-access';
 import { OrgService } from '@okr/subject-org-data-access';
-import { convertFormToNewOrg, convertNewOrgFormToEmailAddress, convertNewOrgFormToPhoneAddress, convertNewOrgFormToPostalAddress, convertNewOrgFormToWebAddress, OrgNewFormModel, ORG_I18N_KEYS } from '@okr/subject-org-util';
+import { convertFormToNewOrg, convertNewOrgFormToEmailAddress, convertNewOrgFormToPhoneAddress, convertNewOrgFormToPostalAddress, convertNewOrgFormToWebAddress, orgDateCandidates, OrgNewFormModel, ORG_I18N_KEYS } from '@okr/subject-org-util';
 import { VcardExportService } from '@okr/vcard-feature';
 import { openBulkEmailFlow, toOrgVersandRecipients } from '@okr/content-pdf-template-feature';
 
@@ -242,6 +243,26 @@ export const OrgStore = signalStore(
         this.reload();
         store.appStore.reloadOrgs();
       }
+    },
+
+    /** «Datumsanalyse»: the orgs by date of foundation or liquidation. */
+    async dateAnalysis(): Promise<void> {
+      if (!hasRole('memberAdmin', store.currentUser())) return;
+      const orgs = store.orgs() ?? [];
+      await openDateAnalysis(store.modalController, 'org', [
+        {
+          key: 'foundation',
+          label: store.i18n.dateOfFoundation_label(),
+          hint: store.i18n.date_analysis_hint_foundation(),
+          candidates: orgDateCandidates(orgs, 'foundation'),
+        },
+        {
+          key: 'liquidation',
+          label: store.i18n.dateOfLiquidation_label(),
+          hint: store.i18n.date_analysis_hint_liquidation(),
+          candidates: orgDateCandidates(orgs, 'liquidation'),
+        },
+      ]);
     },
 
     async copyEmailAddresses(): Promise<void> {

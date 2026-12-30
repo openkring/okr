@@ -1,5 +1,5 @@
-import { AddressModel, MembershipModel } from '@okr/shared-models';
-import { fill, getAgeFromBirthYear, getFullName, getYearFromDate, isOngoing, isRenderableStoreDate, ReportFinding } from '@okr/shared-util-core';
+import { MembershipModel } from '@okr/shared-models';
+import { DateAnalysisRow, fill, getAgeFromBirthYear, getFullName, getYearFromDate, isOngoing, ReportFinding } from '@okr/shared-util-core';
 
 import { getMembershipCategoryChanges, hasMembershipEnded, hasMembershipStarted } from './membership.util';
 
@@ -139,61 +139,27 @@ export function categoryChangeFindings(
   }));
 }
 
-/** The dates «Datumsanalyse» can look at, in the order of its selection. */
-export const DATE_ANALYSIS_KINDS = ['birth', 'death', 'entry', 'exit'] as const;
-export type DateAnalysisKind = typeof DATE_ANALYSIS_KINDS[number];
-
-export interface DateAnalysisRow {
-  /** unique within one result */
-  id: string;
-  personKey: string;
-  firstName: string;
-  lastName: string;
-  /** StoreDate, always a complete date */
-  date: string;
-}
-
-export interface DateAnalysisResult {
-  rows: DateAnalysisRow[];
-  /** members who belong to the selection but have no complete date (missing, or only a year is known) */
-  withoutDate: number;
-}
-
-export type DateAnalysisSortField = 'firstName' | 'lastName' | 'date';
+/** The dates the «Datumsanalyse» of the member list can look at, in the order of its selection. */
+export const MEMBER_DATE_KINDS = ['birth', 'death', 'entry', 'exit'] as const;
+export type MemberDateKind = typeof MEMBER_DATE_KINDS[number];
 
 /**
- * The complete dates of birth or death by person key, from the address rows of that channel. A partial date (only the
- * year is known) is left out: it must never be read as a day.
- */
-export function vaultDatesByPerson(addresses: AddressModel[], channel: 'dob' | 'dod'): Map<string, string> {
-  const dates = new Map<string, string>();
-  for (const a of addresses) {
-    if (a.addressChannel !== channel || !a.parentKey?.startsWith('person.') || !isRenderableStoreDate(a[channel])) continue;
-    dates.set(a.parentKey.substring('person.'.length), a[channel]);
-  }
-  return dates;
-}
-
-/**
- * The persons of the given org whose date of the given kind lies between `from` and `to` (StoreDates, both included).
+ * The persons of the given org who belong to the given kind of date, with that date ('' when it is not known):
  * - birth: the current members (as of `today`), one row per person
  * - death: everybody who ever was a member, because a membership ends with the death; one row per person
  * - entry: the first membership of each member, as in the list «Eintritte» (a category change is no entry)
  * - exit: the last membership of each member, as in the list «Austritte»; open memberships have no exit
  * `vaultDates` holds the dates of birth or death (see `vaultDatesByPerson`); it is not used for entry and exit.
  */
-export function analyseMemberDates(
+export function memberDateCandidates(
   memberships: MembershipModel[],
   orgKey: string,
-  kind: DateAnalysisKind,
-  from: string,
-  to: string,
+  kind: MemberDateKind,
   vaultDates: ReadonlyMap<string, string>,
   today: string,
-): DateAnalysisResult {
+): DateAnalysisRow[] {
   const seen = new Set<string>();
   const rows: DateAnalysisRow[] = [];
-  let withoutDate = 0;
   for (const m of memberships) {
     if (m.orgKey !== orgKey || m.memberModelType !== 'person') continue;
     let date: string | undefined;
@@ -217,20 +183,7 @@ export function analyseMemberDates(
         date = m.dateOfExit;
         break;
     }
-    if (!date || !isRenderableStoreDate(date)) {
-      withoutDate++;
-      continue;
-    }
-    if (date < from || date > to) continue;
-    rows.push({ id, personKey: m.memberKey, firstName: m.memberName1, lastName: m.memberName2, date });
+    rows.push({ id, avatarKey: `person.${m.memberKey}`, firstName: m.memberName1, name: m.memberName2, date: date ?? '' });
   }
-  return { rows, withoutDate };
-}
-
-/** A sorted copy; equal values follow last name, then first name (always ascending). */
-export function sortDateAnalysis(rows: DateAnalysisRow[], field: DateAnalysisSortField, ascending: boolean): DateAnalysisRow[] {
-  const direction = ascending ? 1 : -1;
-  const compare = (a: string, b: string): number => (a ?? '').localeCompare(b ?? '', 'de', { sensitivity: 'base' });
-  return [...rows].sort((a, b) => direction * compare(a[field], b[field])
-    || compare(a.lastName, b.lastName) || compare(a.firstName, b.firstName));
+  return rows;
 }

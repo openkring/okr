@@ -845,6 +845,8 @@
     "diary-export-archive": "Export archive to Drive",
     "maint-divider-member": "Maintenance",
     "membership-date-analysis": "Date analysis",
+    "person-date-analysis": "Date analysis",
+    "org-date-analysis": "Date analysis",
     "membership-old-juniors": "Juniors to be reassigned",
     "membership-no-team": "Members without a team",
     "membership-category-changes": "Member category changes",

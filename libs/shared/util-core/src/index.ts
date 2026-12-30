@@ -15,6 +15,7 @@ export * from './lib/address-merge.util';
 export * from './lib/congrats-text.util';
 export * from './lib/date.util';
 export * from './lib/date-format';
+export * from './lib/date-analysis.util';
 export * from './lib/residence.util';
 export * from './lib/debug.util';
 export * from './lib/csv.util';

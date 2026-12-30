@@ -59,6 +59,7 @@ NgRx Signal Store (`@ngrx/signals`). Provided at the component level.
 | `add(readOnly)` | Opens `OrgNewModal`; on confirm creates org + initial addresses from the new-org form |
 | `edit(org, readOnly)` | Opens `OrgEditModal` for an existing org |
 | `delete(org, readOnly)` | Confirms then deletes the org |
+| `dateAnalysis()` | «Datumsanalyse» (memberAdmin): the orgs founded or liquidated between two dates |
 | `copyEmailAddresses()` | Copies all visible orgs' favorite emails to the clipboard |
 | `export(type)` | Exports the org list (not yet implemented) |
 

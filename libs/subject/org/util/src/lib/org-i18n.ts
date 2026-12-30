@@ -42,6 +42,8 @@ export const ORG_I18N_KEYS = {
   dateOfLiquidation_label:         PFX + 'dateOfLiquidation.label',
   dateOfLiquidation_placeholder:   PFX + 'dateOfLiquidation.placeholder',
   dateOfLiquidation_helper:        PFX + 'dateOfLiquidation.helper',
+  date_analysis_hint_foundation:   PFX + 'dateAnalysis.hint.foundation',
+  date_analysis_hint_liquidation:  PFX + 'dateAnalysis.hint.liquidation',
 
   streetName_label:                PFX + 'streetName.label',
   streetName_placeholder:          PFX + 'streetName.placeholder',

@@ -23,7 +23,8 @@ import { NewsletterSubscriptionService } from '@okr/relationship-newsletter-data
 import { isActiveSubscription } from '@okr/relationship-newsletter-util';
 import { FeatureStore } from '@okr/tenant-feature';
 import { MembershipService } from '@okr/relationship-membership-data-access';
-import { newsletterQuestionFor, type MembershipNewsletterEvent, convertFormToNewPerson, convertMemberAndOrgToMembership, convertNewMemberFormToEmailAddress, convertNewMemberFormToMembership, convertNewMemberFormToPhoneAddress, convertNewMemberFormToPostalAddress, convertNewMemberFormToWebAddress, convertToAddressDataRow, convertToClubdeskImportRow, categoryChangeFindings, convertToSrvDataRow, exitYears, getGroupsOfMember, oldJuniorFindings, getRelLogEntry, hasMembershipEnded, hasMembershipStarted, matchCategoryItem, noTeamFindings, teamGroupKeys, vaultDatesByPerson, getSortOrderChanges, sortMembersBySortOrder, MemberContact, MemberNewFormModel, MEMBERSHIP_I18N_KEYS } from '@okr/relationship-membership-util';
+import { newsletterQuestionFor, type MembershipNewsletterEvent, convertFormToNewPerson, convertMemberAndOrgToMembership, convertNewMemberFormToEmailAddress, convertNewMemberFormToMembership, convertNewMemberFormToPhoneAddress, convertNewMemberFormToPostalAddress, convertNewMemberFormToWebAddress, convertToAddressDataRow, convertToClubdeskImportRow, categoryChangeFindings, convertToSrvDataRow, exitYears, getGroupsOfMember, oldJuniorFindings, getRelLogEntry, hasMembershipEnded, hasMembershipStarted, matchCategoryItem, noTeamFindings, teamGroupKeys, memberDateCandidates, MEMBER_DATE_KINDS, getSortOrderChanges, sortMembersBySortOrder, MemberContact, MemberNewFormModel, MEMBERSHIP_I18N_KEYS } from '@okr/relationship-membership-util';
+import { openDateAnalysis } from '@okr/avatar-ui';
 import { AddressService } from '@okr/subject-address-data-access';
 import { PersonService } from '@okr/subject-person-data-access';
 import { PERSON_EDIT_MODAL } from '@okr/subject-person-ui';
@@ -590,27 +591,23 @@ export const _MembershipStore = signalStore(
        */
       async dateAnalysis(orgId: string): Promise<void> {
         if (!hasRole('memberAdmin', store.currentUser())) return;
-        const readChannel = (channel: string) => store.firestoreService.getDataOnceStrict<AddressModel>(AddressCollection,
-          [...getSystemQuery(store.tenantId()), { key: 'addressChannel', operator: '==', value: channel }], 'none');
         const memberships = await this.readOrgMemberships(orgId);
         if (!memberships) return;
         let birthDates: Map<string, string>;
         let deathDates: Map<string, string>;
         try {
-          const [dob, dod] = await Promise.all([readChannel('dob'), readChannel('dod')]);
-          birthDates = vaultDatesByPerson(dob, 'dob');
-          deathDates = vaultDatesByPerson(dod, 'dod');
+          [birthDates, deathDates] = await Promise.all([store.addressService.readVaultDates('dob'), store.addressService.readVaultDates('dod')]);
         } catch {
           await showToast(store.toastController, store.i18n.report_read_error());
           return;
         }
-        const { MembershipDateAnalysisModal } = await import('./membership-date-analysis.modal');
-        const modal = await store.modalController.create({
-          component: MembershipDateAnalysisModal,
-          cssClass: 'modal-fixed-height',
-          componentProps: { i18n: store.i18n, orgKey: orgId, memberships, birthDates, deathDates },
-        });
-        await modal.present();
+        const today = getTodayStr();
+        await openDateAnalysis(store.modalController, 'person', MEMBER_DATE_KINDS.map((key) => ({
+          key,
+          label: store.i18n[`date_analysis_${key}`](),
+          hint: store.i18n[`date_analysis_hint_${key}`](),
+          candidates: memberDateCandidates(memberships, orgId, key, key === 'death' ? deathDates : birthDates, today),
+        })));
       },
 
       /** Report «Umzuteilende Jugendliche» of the given org: juniors over 18 or without a birth year, as of a date picked in the report (default 1 January). */
