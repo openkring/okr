@@ -15,6 +15,7 @@
  * - A person is either matched by okey (reviewed by hand) or `isNew`. A new one whose name another live person
  *   has stops the run, unless that okey is listed in `notNamesakeOf`.
  * - Existing values win: a stored avatar, date of birth, home address or function is never overwritten.
+ * - A person without `org` gets no membership; the office goes into the person's notes.
  * - A bare birth year goes into membership.memberBirthYear only; it is never expanded into a date (D-P4-9).
  *
  * Never prints an email address, phone number or IBAN. Requires gcloud application-default credentials.
@@ -122,7 +123,7 @@ for (const o of orgs) {
 const allPersons = (await db.collection('persons').get()).docs.filter((d) => !d.data().isArchived);
 for (const p of persons) {
   const org = orgDocs.get(p.org);
-  if (!org) throw new Error(`${p.key}: unknown org ${p.org}`);
+  if (p.org && !org) throw new Error(`${p.key}: unknown org ${p.org}`);
   const note = `Quelle: ${p.source} (${TODAY})`;
   const ref = db.collection('persons').doc(p.key);
   const snap = await ref.get();
@@ -144,7 +145,7 @@ for (const p of persons) {
       && !(p.notNamesakeOf ?? []).includes(d.id));
     if (namesakes.length) throw new Error(`${p.firstName} ${p.lastName}: same name as ${namesakes.map((d) => d.id).join(', ')} — decide by hand`);
     person = {
-      firstName: p.firstName, lastName: p.lastName, gender: p.gender, tenants: [TENANT], isArchived: false, tags: '', notes: note,
+      firstName: p.firstName, lastName: p.lastName, gender: p.gender, tenants: [TENANT], isArchived: false, tags: '', notes: org ? note : [p.office, note].filter(Boolean).join('\n'),
       isDeceased: false, deathYear: '', accountTenants: [], isSystem: false, favZipCode: '', bexioId: '',
       usageImages: 0, usageDateOfBirth: 1, usagePostalAddress: 1, usageEmail: 1, usagePhone: 1, usageName: 1,
       index: addIdx(addIdx('', 'n', p.lastName), 'fn', p.firstName),
@@ -158,6 +159,8 @@ for (const p of persons) {
   const wanted = p.dob ? [...p.addresses, { addressChannel: 'dob', addressUsage: 'home', dob: p.dob }] : p.addresses;
   const live = await planAddresses(`person.${p.key}`, fullName, wanted, snap.exists);
   await planAvatar('person', p.key, fullName, p.imgFile, person.tenants);
+
+  if (!org) continue; // party unknown: the person only, no membership
 
   const found = snap.exists ? (await db.collection('memberships').where('memberKey', '==', p.key).where('orgKey', '==', p.org).get()).docs
     .filter((d) => !d.data().isArchived && d.data().tenants?.includes(TENANT)) : [];
