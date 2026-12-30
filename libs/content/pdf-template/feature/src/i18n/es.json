@@ -33,7 +33,8 @@
     "label": "Copiar plantilla",
     "conf": "Se ha creado la copia de la plantilla.",
     "error": "No se ha podido copiar la plantilla.",
-    "suffix": "(copia)"
+    "suffix": "(copia)",
+    "customize": "Adaptar tu propia versión"
   },
   "preview": {
     "label": "Vista previa",

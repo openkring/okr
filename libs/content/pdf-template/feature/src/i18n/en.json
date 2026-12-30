@@ -33,7 +33,8 @@
     "label": "Copy template",
     "conf": "The copy of the template was created.",
     "error": "The template could not be copied.",
-    "suffix": "(copy)"
+    "suffix": "(copy)",
+    "customize": "Customise own version"
   },
   "preview": {
     "label": "Preview",

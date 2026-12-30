@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { TemplateModel } from '@okr/shared-models';
 import { emailPublishProblem } from './email-template.util';
 import {
-  footerChoices, footerDeleteQuestion, footerFaultLine, footerFaultReason, footerOptions, isTemplateFault, layoutsWithFooter, newFooter, newFooterKey, starterFooterVersion, templateCopyFor,
+  canCopyTemplate, footerChoices, footerDeleteQuestion, footerFaultLine, footerFaultReason, footerOptions, isTemplateFault, layoutsWithFooter, newFooter, newFooterKey, starterFooterVersion, templateCopyFor,
 } from './footer-template.util';
 
 const footer = (okey: string, tenants: string[], name: string, extra: Partial<TemplateModel> = {}) =>
@@ -150,10 +150,26 @@ describe('templateCopyFor', () => {
     expect(copy).toMatchObject({ kind: 'footer', name: 'Fuss (Kopie)', status: 'draft', currentVersion: 0 });
   });
 
-  it('leaves key and owners of any other kind to copyTemplate', () => {
+  it.each([['email-layout', 'system'], ['email-layout_scs', 'scs'], ['email-layout-abcdefgh_scs', 'scs']])(
+    'gives a copy of the layout %s a new key of its own', (okey, owner) => {
+      const copy = templateCopyFor(footer(okey, [owner], 'Layout', { kind: 'emailLayout', footerKey: 'footer-x_scs' }), '(Kopie)', 'scs');
+      expect(copy.okey).toMatch(/^email-layout-[a-z0-9]{8}_scs$/);
+      expect(copy.okey).not.toBe(okey);
+      expect(copy.tenants).toEqual(['scs']);
+      expect(copy).toMatchObject({ kind: 'emailLayout', name: 'Layout (Kopie)', footerKey: 'footer-x_scs' });
+    });
+
+  it('leaves the key of a PDF template to be generated and makes the copy the own one', () => {
     const copy = templateCopyFor(footer('pdf1', ['scs', 'bkg'], 'Brief', { kind: 'pdf' }), '(Kopie)', 'scs');
     expect(copy.okey).toBe('');
-    expect(copy.tenants).toEqual(['scs', 'bkg']);
+    expect(copy.tenants).toEqual(['scs']);
+  });
+});
+
+describe('canCopyTemplate', () => {
+  it('is true for every kind but the email text', () => {
+    expect([undefined, 'pdf', 'emailLayout', 'footer', 'emailText'].map((kind) => canCopyTemplate({ kind } as TemplateModel)))
+      .toEqual([true, true, true, true, false]);
   });
 });
 

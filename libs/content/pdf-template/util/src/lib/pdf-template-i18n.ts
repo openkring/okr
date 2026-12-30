@@ -33,6 +33,7 @@ export const TEMPLATE_I18N_KEYS = {
   copy_conf:        PFX + 'copy.conf',
   copy_error:       PFX + 'copy.error',
   copy_suffix:      PFX + 'copy.suffix',
+  customize:        PFX + 'copy.customize',
 
   preview:          PFX + 'preview.label',
   preview_error:    PFX + 'preview.error',

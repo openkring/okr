@@ -7,7 +7,7 @@ import {
   IonContent, IonLabel, IonGrid, IonRow, IonCol, IonChip, IonMenuButton, IonSegment, IonSegmentButton,
 } from '@ionic/angular';
 
-import { canDeleteEmailTemplate, hasTextHalf, isEmailTemplate, templateKindOf } from '@okr/content-pdf-template-util';
+import { canCopyTemplate, canDeleteEmailTemplate, hasTextHalf, isEmailTemplate, templateKindOf } from '@okr/content-pdf-template-util';
 import { TemplateModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ListFilter, Spinner } from '@okr/shared-ui';
@@ -148,8 +148,14 @@ export class TemplateList {
         createActionSheetButton('template.edit', this.store.i18n.update(), this.imgixBaseUrl, 'edit')
       );
     }
-    // PDF templates and footers can always be copied; an email template only when it is not the tenant's own
-    if (!email || !writable) {
+    // a shared email template can be replaced by the tenant's own version of it (same fixed key)
+    if (email && !writable) {
+      actionSheetOptions.buttons.push(
+        createActionSheetButton('template.customize', this.store.i18n.customize(), this.imgixBaseUrl, 'edit')
+      );
+    }
+    // a copy is a new, independent template
+    if (canCopyTemplate(tmpl)) {
       actionSheetOptions.buttons.push(
         createActionSheetButton('template.copy', this.store.i18n.copy(), this.imgixBaseUrl, 'copy')
       );
@@ -181,9 +187,12 @@ export class TemplateList {
         await this.router.navigate(['/templates', tmpl.okey], { queryParams: { mode: 'view' } });
         break;
       case 'template.copy': {
-        const key = isEmailTemplate(tmpl)
-          ? await this.store.copyEmailTemplate(tmpl)
-          : await this.store.copyTemplate(tmpl);
+        const key = await this.store.copyTemplate(tmpl);
+        if (key) await this.router.navigate(['/templates', key]);
+        break;
+      }
+      case 'template.customize': {
+        const key = await this.store.copyEmailTemplate(tmpl);
         if (key) await this.router.navigate(['/templates', key]);
         break;
       }

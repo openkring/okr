@@ -139,8 +139,8 @@ export class TemplateService {
    * Copy a template: create a new template document from the source's settings and
    * copy the content of its effective version (the draft if there is one, otherwise the
    * published one) into the copy's first draft version. The copy therefore starts as an
-   * unpublished draft (v1*) and the source is left untouched. A copy of a footer is the
-   * tenant's own, also when the source is a shared one.
+   * unpublished draft (v1*) and the source is left untouched. The copy is the tenant's own,
+   * also when the source is a shared one.
    *
    * @param template the template to copy
    * @param nameSuffix appended to the source name, e.g. '(Kopie)'

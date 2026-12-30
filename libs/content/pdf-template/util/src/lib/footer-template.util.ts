@@ -1,6 +1,6 @@
 import { TemplateModel, TemplateVersionModel } from '@okr/shared-models';
 import { escapeHtml, fill } from '@okr/shared-util-core';
-import { isUsableTemplate, randomTemplateId, templateKindOf } from './email-template.util';
+import { isUsableTemplate, newEmailLayoutKey, randomTemplateId, templateKindOf } from './email-template.util';
 import { copyTemplate, newTemplateVersion } from './pdf-template.util';
 
 /** A footer a layout or a journal can choose: its template key and its name. */
@@ -86,13 +86,22 @@ export function footerDeleteQuestion(layoutNames: string[], usedBy: string, ques
   return `${fill(usedBy, { names: layoutNames.map(escapeHtml).join(', ') })} ${question}`;
 }
 
-/** The document a copy of a template starts as. A copy of a footer is the copying tenant's own, also of a shared one. */
+/** True for the kinds a tenant can add freely. An email text is only read under its fixed id, so a copy of one would never be sent. */
+export function canCopyTemplate(t: Pick<TemplateModel, 'kind'>): boolean {
+  return templateKindOf(t) !== 'emailText';
+}
+
+/**
+ * The document a copy of a template starts as. It is the copying tenant's own, also when the source is shared:
+ * the rules only let a template be created for one tenant. A layout and a footer need an id that names the
+ * tenant; a PDF template gets a generated one.
+ */
 export function templateCopyFor(source: TemplateModel, nameSuffix: string, tenantId: string): TemplateModel {
   const copy = copyTemplate(source, nameSuffix);
-  if (templateKindOf(source) === 'footer') {
-    copy.okey = newFooterKey(tenantId);
-    copy.tenants = [tenantId];
-  }
+  copy.tenants = [tenantId];
+  const kind = templateKindOf(source);
+  if (kind === 'footer') copy.okey = newFooterKey(tenantId);
+  if (kind === 'emailLayout') copy.okey = newEmailLayoutKey(tenantId);
   return copy;
 }
 

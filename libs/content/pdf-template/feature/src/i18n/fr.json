@@ -33,7 +33,8 @@
     "label": "Copier le modèle",
     "conf": "La copie du modèle a été créée.",
     "error": "Le modèle n'a pas pu être copié.",
-    "suffix": "(copie)"
+    "suffix": "(copie)",
+    "customize": "Adapter ta propre version"
   },
   "preview": {
     "label": "Aperçu",

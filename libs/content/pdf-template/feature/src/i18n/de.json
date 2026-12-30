@@ -33,7 +33,8 @@
     "label": "Vorlage kopieren",
     "conf": "Die Kopie der Vorlage wurde erstellt.",
     "error": "Die Vorlage konnte nicht kopiert werden.",
-    "suffix": "(Kopie)"
+    "suffix": "(Kopie)",
+    "customize": "Eigene Version anpassen"
   },
   "preview": {
     "label": "Vorschau",
