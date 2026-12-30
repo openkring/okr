@@ -50,14 +50,15 @@ describe('time-slot schedulers', () => {
     expect(names(EVENING_JOBS)).toEqual(['billApproverDaily', 'tripEndOfDayClose']);
   });
 
-  it('half-hourly: the watchdog first, orphanSessions, diaryDailyEntries, congratsDelivery, calendarSyncRetry and externalDocSync every run, the hourly jobs only in the :00 run', () => {
-    expect(names(HALF_HOURLY_JOBS)).toEqual(['securityWatchdog', 'orphanSessions', 'fileTransferReap', 'weatherFetch', 'diaryDailyEntries', 'congratsDelivery', 'calendarSyncRetry', 'externalDocSync']);
-    const [watchdog, orphans, reap, weather, diary, congrats, calsync, extdoc] = HALF_HOURLY_JOBS;
+  it('half-hourly: the watchdog first, orphanSessions, diaryDailyEntries, congratsDelivery, congratsBirthdays, calendarSyncRetry and externalDocSync every run, the hourly jobs only in the :00 run', () => {
+    expect(names(HALF_HOURLY_JOBS)).toEqual(['securityWatchdog', 'orphanSessions', 'fileTransferReap', 'weatherFetch', 'diaryDailyEntries', 'congratsDelivery', 'congratsBirthdays', 'calendarSyncRetry', 'externalDocSync']);
+    const [watchdog, orphans, reap, weather, diary, congrats, birthdays, calsync, extdoc] = HALF_HOURLY_JOBS;
     expect(calsync.when).toBeUndefined();
     expect(watchdog.when).toBeUndefined();
     expect(orphans.when).toBeUndefined();
     expect(diary.when).toBeUndefined();
     expect(congrats.when).toBeUndefined();
+    expect(birthdays.when).toBeUndefined();
     expect(extdoc.when).toBeUndefined();
     const at = (minute: number) => new Date(2026, 9, 24, 10, minute);
     for (const job of [reap, weather]) {

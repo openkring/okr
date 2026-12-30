@@ -3018,6 +3018,7 @@ function holdsSubject(spec: ArrayItemAnonymization, doc: QueryDocumentSnapshot, 
 //   on `expiresAt`, and is Admin-SDK only (rules deny every client read and write).
 // not personal data: post-orders — the Postversand lock per Pingen quote token (spec 1.150): tenantId, a
 //   pending/done/failed state and two timestamps; no recipient, name or address. Admin-SDK only.
+// not personal data: congratsTemplates — the birthday card of an app: texts with placeholders and drawings (spec 1.251 §9)
 // not personal data: gemini-usage — token counts per tenant
 // not personal data: gemini-control — budget and block, no name
 // not personal data: gemini-index-queue — storage paths waiting to be indexed

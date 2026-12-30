@@ -63,6 +63,7 @@ import { CALSYNC_SECRETS } from '../calendar/google-sync/secrets';
 import { refreshGeoDatabases, maxmindAccountId, maxmindLicenseKey } from '../security/geo-refresh';
 import { runSecurityRetention } from '../security/retention';
 import { runSecurityWatchdog } from '../security/watchdog';
+import { runCongratsBirthdays } from '../congrats/birthdays';
 import { runCongratsDelivery } from '../congrats/delivery';
 import { runDiaryDailyEntries } from '../diary/diary-daily-entry';
 
@@ -171,6 +172,8 @@ export const HALF_HOURLY_JOBS: NamedJob[] = [
   { name: 'diaryDailyEntries', run: (now) => runDiaryDailyEntries(now) },
   // spec 1.251: the cards of the day, in the 00:00 run; before externalDocSync, the long one
   { name: 'congratsDelivery', run: (now) => runCongratsDelivery(now) },
+  // spec 1.251 §9: after the delivery, so that a card somebody made for the day is there first
+  { name: 'congratsBirthdays', run: (now) => runCongratsBirthdays(now) },
   // spec 1.244: the Google calendar syncs in 'error' or with a skipped change, 60 s budget; before the long externalDocSync
   { name: 'calendarSyncRetry', run: (now) => runCalendarSyncRetry(now) },
   // every slot: renew Drive watch channels, import a linked file once its change has been quiet for 10 minutes
