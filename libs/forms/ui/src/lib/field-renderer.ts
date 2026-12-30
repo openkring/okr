@@ -7,25 +7,9 @@ import { CountrySelect, CountrySelectI18n, Checkbox, CheckboxGroup, CheckboxGrou
 import { ChSsnMask } from '@okr/shared-config';
 import { COMMENT_LENGTH, SSN_LENGTH } from '@okr/shared-constants';
 import { I18nService } from '@okr/shared-i18n';
-import { categoryChoices, choicePriceSuffix, isKnownFieldType } from '@okr/forms-util';
+import { categoryChoices, choicePriceSuffix, fieldErrorKeys, isKnownFieldType } from '@okr/forms-util';
 import { CategoryListModel, Field, OTHER_OPTION_VALUE } from '@okr/shared-models';
 import { AhvFormat, FORM_OTHER_TEXT_MAX, type FileSource, ModelSelectChoice, PublicCourseOption, choiceByName, fill, formatAhv, formatCourseRange, getItemLabel, isModelSelect, matchModelChoices } from '@okr/shared-util-core';
-
-/** Validator error → shared validation text (`@shared/util-core.validation.*`, resolved by okr-error-note). */
-const ERROR_KEYS: [string, string][] = [
-  ['required', 'required'],
-  ['email', 'validEmailFormat'],
-  ['minlength', 'tooShort'],
-  ['maxlength', 'tooLong'],
-  ['phone', 'addressInvalidPhoneFormat'],
-  ['iban', 'validIban'],
-  ['ibanCountry', 'validIban'],
-  ['ssn', 'validSSN'],
-  ['min', 'minWrong'],
-  ['max', 'maxWrong'],
-  ['minDate', 'minWrong'],
-  ['maxDate', 'maxWrong'],
-];
 
 /** The labels of the «Andere …» choice and its text (spec §9) — resolved by the host from `FORM_I18N_KEYS`. */
 export interface FieldOtherI18n {
@@ -237,8 +221,8 @@ const SSN_PLACEHOLDER = '756.1234.5678.97';
 })
 export class FieldRenderer {
   public readonly field = input.required<Field>();
-  /** the answer of this field in the parent's signal form */
-  public readonly answer = input.required<FieldTree<unknown>>();
+  /** the answer of this field in the parent's signal form; undefined for a display element (divider, label, paragraph) */
+  public readonly answer = input.required<FieldTree<unknown> | undefined>();
   /** the category list of a 'category' field (looked up by the parent from field.categoryName) */
   public readonly category = input<CategoryListModel | undefined>();
   /** shown but not changeable — a field a link pre-filled with `lockWhenPrefilled` (spec §8); its value still submits */
@@ -258,7 +242,7 @@ export class FieldRenderer {
   public readonly pickI18n = input<FieldPickI18n>(DEFAULT_FIELD_PICK_I18N);
 
   /** the answer's value; the parent may change it from outside an event (a course unticked, a hidden field reset) */
-  protected readonly value = computed(() => this.answer()().value());
+  protected readonly value = computed(() => this.answer()?.().value());
   /** the answer as text (the course key, a picker's name) */
   protected readonly courseValue = computed(() => {
     const value = this.value();
@@ -408,7 +392,8 @@ export class FieldRenderer {
   protected boolValue(): boolean { return !!this.value(); }
   protected arrValue(): string[] { const value = this.value(); return Array.isArray(value) ? value as string[] : []; }
   protected setValue(value: string | string[] | boolean | number | File | File[] | null): void {
-    const state = this.answer()();
+    const state = this.answer()?.();
+    if (!state) return;
     state.value.set(value);
     state.markAsDirty();
     state.markAsTouched();
@@ -471,12 +456,8 @@ export class FieldRenderer {
     return this.errorKeysOf(this.answer());
   }
 
-  protected errorKeysOf(answer: FieldTree<unknown>): string[] {
-    const state = answer();
-    if (!state.invalid() || !state.touched()) return [];
-    const errors = state.errors();
-    const match = ERROR_KEYS.find(([error]) => errors.some(e => e.kind === error));
-    return [match ? match[1] : 'invalidValue'];
+  protected errorKeysOf(answer: FieldTree<unknown> | undefined): string[] {
+    return fieldErrorKeys(answer?.());
   }
 
   /** a single File, or File[] when the field allows several — uploaded on submit by FormSubmitService */

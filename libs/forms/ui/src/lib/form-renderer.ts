@@ -78,7 +78,7 @@ type Answers = Record<string, unknown>;
         @for (field of sortedFields(); track field.id) {
           <!-- an implicit field, and one the page fixed, only hold an answer: never mounted, so no label, help text or error note -->
           @if (field.type !== 'implicit' && !isFixed(field) && visibleIds().has(field.id)) {
-            <okr-field-renderer [class]="'width-' + field.width" [field]="field" [answer]="answerOf(field.key)!"
+            <okr-field-renderer [class]="'width-' + field.width" [field]="field" [answer]="answerOf(field.key)"
               [category]="categoryOf(field)" [readOnly]="isLocked(field)" [otherAnswer]="otherAnswerOf(field)"
               [otherI18n]="otherI18n()"
               [choices]="choicesOf(field)" [keyAnswer]="keyAnswerOf(field)" [pickI18n]="pickI18n()"
