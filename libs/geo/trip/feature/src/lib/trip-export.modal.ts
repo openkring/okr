@@ -1,6 +1,7 @@
 import { Component, DestroyRef, inject, input, signal } from '@angular/core';
 import { IonButton, IonContent, IonIcon, IonItem, IonLabel } from '@ionic/angular';
 
+import { isShareCancel } from '@okr/mobility-tracker-util';
 import { ModelSelectService } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
@@ -81,6 +82,7 @@ export class TripExportModal {
   protected readonly formData = signal<TripExportFormData>(newTripExportFormData(this.currentYear));
 
   private file: TripExportFile | undefined;
+  private isSaving = false;
   private isClosed = false;
 
   constructor() {
@@ -111,12 +113,17 @@ export class TripExportModal {
 
   protected async saveFile(): Promise<void> {
     const file = this.file;
-    if (!file) return;
-    this.file = undefined; // a second tap must not open a second share sheet
+    if (!file || this.isSaving) return;
+    this.isSaving = true; // a second tap must not open a second share sheet
     try {
       await this.save(file);
+      this.file = undefined;
     } catch (error) {
+      if (isShareCancel(error)) return; // the share sheet was just closed: the file stays ready
+      this.file = undefined;
       this.showError(error);
+    } finally {
+      this.isSaving = false;
     }
   }
 

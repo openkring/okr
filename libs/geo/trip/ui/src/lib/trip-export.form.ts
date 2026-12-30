@@ -26,7 +26,8 @@ import {
     .file-name { overflow-wrap: anywhere; }
   `],
   template: `
-    <form novalidate>
+    <!-- without this, Enter in the year field submits the form natively and reloads the app -->
+    <form novalidate (submit)="$event.preventDefault()">
       <ion-card>
         <ion-card-content class="ion-no-padding">
           <ion-grid>

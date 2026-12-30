@@ -39,6 +39,9 @@ export interface TripStatsExportRow {
   years: TripStatsYear[]; // only in the comparison, without gaps
 }
 
+/** «deleted.permanent» is the tombstone of «Logbuch aufräumen»; `deleted.corr` stays, it counts in the statistics. */
+const DELETED_STATES: ReadonlySet<string> = new Set(['deleted', 'deleted.permanent']);
+
 /** Who may export the Logbuch (spec 1.252 §3). A gate in the interface; the rules let every member read the trips. */
 export function canExportTrips(user?: UserModel): boolean {
   return isPrivilegedOr('resourceAdmin', user);
@@ -68,7 +71,7 @@ export function selectTripsForExport(trips: TripModel[], data: TripExportFormDat
   if (data.listType !== 'trips') return selected;
   return selected
     // legacy trips predate the `type` field and belong to the Logbuch
-    .filter((trip) => (trip.type || 'logbuch') === listId && trip.state !== 'deleted')
+    .filter((trip) => (trip.type || 'logbuch') === listId && !DELETED_STATES.has(trip.state))
     .sort((a, b) => startOf(a).localeCompare(startOf(b)));
 }
 

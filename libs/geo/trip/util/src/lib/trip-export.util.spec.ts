@@ -145,6 +145,7 @@ describe('list of trips', () => {
     expect(keys([
       trip({ okey: 'open', state: 'open' }), trip({ okey: 'typed', resource: avatar('', '', 'Gastboot') }),
       trip({ okey: 'legacy', type: undefined }), trip({ okey: 'deleted', state: 'deleted' }),
+      trip({ okey: 'permanent', state: 'deleted.permanent' }),
       trip({ okey: 'tracker', type: 'tracker' }), trip({ okey: 'travel', type: 'travel' })
     ])).toEqual(['open', 'typed', 'legacy']);
   });
