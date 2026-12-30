@@ -9,6 +9,7 @@ import { AppStore } from '@okr/shared-feature';
 
 import { MembershipService } from '@okr/relationship-membership-data-access';
 import { applyCatRowConfig, buildCatRows, CatRow } from './member-cat-section.util';
+import { getTodayStr } from '@okr/shared-util-core';
 import { SECTION_I18N_KEYS } from '@okr/cms-section-util';
 
 export { buildCatRows, CatRow };
@@ -45,7 +46,7 @@ export const MemberCatSectionStore = signalStore(
     rows: computed(() => {
       const all = buildCatRows(
         store.membershipsResource.value() ?? [],
-        new Date().toISOString().slice(0, 10).replace(/-/g, '')
+        getTodayStr()
       );
       return applyCatRowConfig(all, store.categoryFilter(), store.sortOrder());
     }),

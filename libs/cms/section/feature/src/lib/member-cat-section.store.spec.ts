@@ -1,16 +1,17 @@
 import { describe, it, expect } from 'vitest';
+import { MembershipModel } from '@okr/shared-models';
 import { applyCatRowConfig, buildCatRows, CatRow } from './member-cat-section.util';
 
 const TODAY = '20260525';
 
-function member(category: string, memberType: 'male' | 'female', active = true, exited = false, memberModelType = 'person') {
+function member(category: string, memberType: 'male' | 'female', active = true, exited = false, memberModelType: MembershipModel['memberModelType'] = 'person') {
   return {
     category,
     memberType,
     memberModelType,
     relIsLast: active,
+    dateOfEntry: '20100101',
     dateOfExit: exited ? '20200101' : '99991231',
-    memberDateOfBirth: '19900101',
   };
 }
 
@@ -21,10 +22,19 @@ describe('buildCatRows', () => {
     expect(rows[0]).toEqual({ label: 'Total', male: 0, female: 0, total: 0 });
   });
 
-  it('excludes members where relIsLast is false', () => {
-    const rows = buildCatRows([member('A', 'male', false)], TODAY);
-    expect(rows).toHaveLength(1);
-    expect(rows[0].total).toBe(0);
+  it('counts the current category until its exit day, then the planned one', () => {
+    const members = [
+      { ...member('J', 'male', false), dateOfExit: '20261231' },
+      { ...member('A', 'male'), dateOfEntry: '20270101' },
+    ];
+    expect(buildCatRows(members, '20261230').map(r => r.label)).toEqual(['J', 'Total']);
+    expect(buildCatRows(members, '20261231').map(r => r.label)).toEqual(['J', 'Total']);
+    expect(buildCatRows(members, '20270101').map(r => r.label)).toEqual(['A', 'Total']);
+  });
+
+  it('excludes a new member whose entry date is still to come', () => {
+    const rows = buildCatRows([{ ...member('A', 'male'), dateOfEntry: '20270101' }], '20261231');
+    expect(rows).toEqual([{ label: 'Total', male: 0, female: 0, total: 0 }]);
   });
 
   it('excludes members whose dateOfExit is in the past', () => {

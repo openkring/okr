@@ -1,11 +1,14 @@
+import { MembershipModel } from '@okr/shared-models';
+import { hasMembershipEnded, hasMembershipStarted } from '@okr/relationship-membership-util';
+
 export type CatRow = { label: string; male: number; female: number; total: number };
 
 export function buildCatRows(
-  memberships: Array<{ category?: string; memberType?: string; memberModelType?: string; relIsLast?: boolean; dateOfExit?: string }>,
+  memberships: Pick<MembershipModel, 'category' | 'memberType' | 'memberModelType' | 'relIsLast' | 'dateOfEntry' | 'dateOfExit'>[],
   today: string
 ): CatRow[] {
   // Category stats are person-only (category/gender are person attributes); skip org/group members.
-  const active = memberships.filter(m => m.memberModelType === 'person' && m.relIsLast === true && (m.dateOfExit ?? '') > today);
+  const active = memberships.filter(m => m.memberModelType === 'person' && hasMembershipStarted(m, today) && !hasMembershipEnded(m, today));
 
   const catSet = new Set(active.map(m => m.category ?? '').filter(Boolean));
   const cats = [...catSet].sort();
