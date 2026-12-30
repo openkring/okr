@@ -9,7 +9,7 @@ import { nextGreeting } from '@okr/social-congrats-util';
 import type { ShowCongrats } from './congrats.provider';
 import { CongratsService } from './congrats.service';
 
-/** Waits for the cards of the signed-in person and shows each one once. */
+/** Waits for the cards of the signed-in person and shows each one once, in the app it was made in. */
 @Injectable({ providedIn: 'root' })
 export class CongratsWatcher {
   private readonly appStore = inject(APP_STORE_MIN);
@@ -58,11 +58,15 @@ export class CongratsWatcher {
     }
   }
 
+  private next(): CongratsModel | undefined {
+    return nextGreeting(this.cards, this.appStore.tenantId(), this.tried);
+  }
+
   private async showNext(): Promise<void> {
     if (this.isShowing || !this.load) return;
     this.isShowing = true;
     try {
-      for (let card = nextGreeting(this.cards, this.tried); card; card = nextGreeting(this.cards, this.tried)) {
+      for (let card = this.next(); card; card = this.next()) {
         this.tried.add(card.okey);
         const { showCongrats } = await this.load();
         if (await showCongrats(this.injector, card)) await this.congratsService.markSeen(card.okey);

@@ -35,9 +35,15 @@ describe('lists', () => {
       card({ okey: 'new', delivered: true, date: '20270102' }), card({ okey: 'old', delivered: true, date: '20270101' }),
       card({ okey: 'seen', delivered: true, date: '20260101', shownAt: '20260101080000' }), card({ okey: 'waiting', date: '20250101' }),
     ];
-    expect(nextGreeting(cards, new Set())?.okey).toBe('old');
-    expect(nextGreeting(cards, new Set(['old']))?.okey).toBe('new');
-    expect(nextGreeting(cards, new Set(['old', 'new']))).toBeUndefined();
+    expect(nextGreeting(cards, 't1', new Set())?.okey).toBe('old');
+    expect(nextGreeting(cards, 't1', new Set(['old']))?.okey).toBe('new');
+    expect(nextGreeting(cards, 't1', new Set(['old', 'new']))).toBeUndefined();
+  });
+  it('comes only from the app it was made in', () => {
+    const cards = [card({ okey: 'here', delivered: true }), card({ okey: 'there', delivered: true, date: '20270101', tenants: ['t2'] })];
+    expect(nextGreeting(cards, 't1', new Set())?.okey).toBe('here');
+    expect(nextGreeting(cards, 't2', new Set())?.okey).toBe('there');
+    expect(nextGreeting(cards, 't3', new Set())).toBeUndefined();
   });
 });
 

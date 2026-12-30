@@ -57,7 +57,7 @@
     "date": {
       "label": "Deliver on",
       "placeholder": "DD.MM.YYYY",
-      "helper": "From this day on the card appears as soon as the person opens the app."
+      "helper": "From this day on the card appears as soon as the person opens this app."
     },
     "title": {
       "label": "Title",

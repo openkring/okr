@@ -57,7 +57,7 @@
     "date": {
       "label": "Entregar el",
       "placeholder": "DD.MM.AAAA",
-      "helper": "Desde ese día la tarjeta aparece cuando la persona abre la app."
+      "helper": "Desde ese día la tarjeta aparece cuando la persona abre esta app."
     },
     "title": {
       "label": "Título",

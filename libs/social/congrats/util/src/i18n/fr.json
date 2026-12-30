@@ -57,7 +57,7 @@
     "date": {
       "label": "Remettre le",
       "placeholder": "JJ.MM.AAAA",
-      "helper": "Dès ce jour, la carte apparaît quand la personne ouvre l’app."
+      "helper": "Dès ce jour, la carte apparaît quand la personne ouvre cette app."
     },
     "title": {
       "label": "Titre",

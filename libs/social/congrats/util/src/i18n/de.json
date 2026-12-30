@@ -57,7 +57,7 @@
     "date": {
       "label": "Überreichen am",
       "placeholder": "TT.MM.JJJJ",
-      "helper": "Ab diesem Tag erscheint die Karte, sobald die Person die App öffnet."
+      "helper": "Ab diesem Tag erscheint die Karte, sobald die Person diese App öffnet."
     },
     "title": {
       "label": "Titel",

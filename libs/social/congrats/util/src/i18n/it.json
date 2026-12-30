@@ -57,7 +57,7 @@
     "date": {
       "label": "Consegna il",
       "placeholder": "GG.MM.AAAA",
-      "helper": "Da quel giorno il biglietto appare quando la persona apre l’app."
+      "helper": "Da quel giorno il biglietto appare quando la persona apre questa app."
     },
     "title": {
       "label": "Titolo",

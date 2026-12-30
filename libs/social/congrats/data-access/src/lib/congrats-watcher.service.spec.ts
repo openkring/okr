@@ -29,7 +29,7 @@ describe('CongratsWatcher', () => {
     user.set({ personKey: 'p1', roles: { registered: true } });
     TestBed.configureTestingModule({
       providers: [
-        { provide: APP_STORE_MIN, useValue: { currentUser: user, fbUser: () => ({ getIdTokenResult: async () => ({ claims }) }) } },
+        { provide: APP_STORE_MIN, useValue: { tenantId: signal('t1'), currentUser: user, fbUser: () => ({ getIdTokenResult: async () => ({ claims }) }) } },
         { provide: CongratsService, useValue: service },
       ],
     });
@@ -44,6 +44,14 @@ describe('CongratsWatcher', () => {
     await settle();
     expect(show.mock.calls.map(([, c]) => c.okey)).toEqual(['a', 'b']);
     expect(service.markSeen.mock.calls).toEqual([['a'], ['b']]);
+  });
+
+  it('leaves a card of another app for that app', async () => {
+    await settle();
+    cards$.next([Object.assign(card('a', '20270101'), { tenants: ['t2'] }), card('b', '20270102')]);
+    await settle();
+    expect(show.mock.calls.map(([, c]) => c.okey)).toEqual(['b']);
+    expect(service.markSeen.mock.calls).toEqual([['b']]);
   });
 
   it('does not mark a card that was not on screen', async () => {
