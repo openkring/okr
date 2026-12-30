@@ -19,12 +19,14 @@ const typeFilter = { key: 'type', operator: 'in', value: NON_TRACKER_TRIP_TYPES 
 
 describe('TripService queries', () => {
   const searchData = vi.fn();
+  const getDataFromServerStrict = vi.fn();
   let service: TripService;
 
   beforeEach(() => {
     searchData.mockReset();
+    getDataFromServerStrict.mockReset();
     (inject as ReturnType<typeof vi.fn>).mockImplementation((token: unknown) => {
-      if (token === FirestoreService) return { searchData };
+      if (token === FirestoreService) return { searchData, getDataFromServerStrict };
       if (token === ENV) return { tenantId: 'scs' };
       if (token === I18nService) return { translateAll: () => ({}) };
       return undefined;
@@ -66,5 +68,22 @@ describe('TripService queries', () => {
     expect(query).toContainEqual(typeFilter);
     expect(query).toContainEqual({ key: 'state', operator: 'in', value: ['open', 'open.rev'] });
     expect(orderBy).toBe('none');
+  });
+
+  it('readForExport reads one year from the server, with the filter the rules require', async () => {
+    getDataFromServerStrict.mockResolvedValue([]);
+    await service.readForExport(2026);
+    const [collection, query, orderBy, sortOrder] = getDataFromServerStrict.mock.calls[0];
+    expect(collection).toBe('trips');
+    expect(query).toContainEqual(typeFilter);
+    expect(query).toContainEqual({ key: 'startDate', operator: '>=', value: '20260101' });
+    expect(query).toContainEqual({ key: 'startDate', operator: '<=', value: '20261231' });
+    expect([orderBy, sortOrder]).toEqual(['startDate', 'desc']); // the existing index; ascending has none
+  });
+
+  it('readForExport without a year has no date bound and passes an error on', async () => {
+    getDataFromServerStrict.mockRejectedValue(new Error('offline'));
+    await expect(service.readForExport()).rejects.toThrow('offline');
+    expect(getDataFromServerStrict.mock.calls[0][1].some((q: { key: string }) => q.key === 'startDate')).toBe(false);
   });
 });
