@@ -41,7 +41,6 @@ export const TRIP_I18N_KEYS = {
 
   end:                      PFX + 'end.label',
   view:                     PFX + 'view.label',
-  export_raw:               PFX + 'export.raw',
 
   report_damage:            PFX + 'report.damage.label',
   report_damage_prompt:     PFX + 'report.damage.prompt',

@@ -31,7 +31,60 @@
     "label": "Visualizza uscita"
   },
   "export": {
-    "raw": "Esporta dati grezzi"
+    "title": "Esporta il registro delle uscite",
+    "period": {
+      "year": "Un anno",
+      "comparison": "Confronto annuale"
+    },
+    "year": "Anno",
+    "listType": {
+      "label": "Tipo di elenco",
+      "boats": "Statistica delle barche",
+      "members": "Statistica delle persone",
+      "trips": "Uscite",
+      "trips_hint": "Solo per un singolo anno"
+    },
+    "filter": {
+      "all_boats": "Tutte le barche",
+      "all_persons": "Tutte le persone",
+      "select": "Scegli",
+      "select_boat": "Scegli una barca",
+      "clear": "Annulla la selezione"
+    },
+    "format": {
+      "label": "Formato",
+      "csv": "Excel (CSV)",
+      "json": "JSON",
+      "png": "Grafico (PNG)",
+      "png_hint": "Solo per il confronto annuale"
+    },
+    "file": "File",
+    "download": "Scarica",
+    "result": {
+      "preparing": "I dati vengono preparati",
+      "ready": "Il download è pronto",
+      "save": "Salva il file",
+      "empty": "Non ci sono uscite per questa selezione.",
+      "error": "Non è stato possibile caricare i dati. Controlla la tua connessione e riprova."
+    },
+    "chart_title_suffix": "km all’anno",
+    "col": {
+      "boat": "Barca",
+      "boatType": "Tipo di barca",
+      "person": "Persona",
+      "km": "km",
+      "trips": "Uscite",
+      "total": "Totale",
+      "startDate": "Data di inizio",
+      "startTime": "Ora di inizio",
+      "endDate": "Data di fine",
+      "endTime": "Ora di fine",
+      "crew": "Equipaggio",
+      "cox": "Timoniere",
+      "destination": "Destinazione",
+      "state": "Stato",
+      "notes": "Osservazioni"
+    }
   },
   "report": {
     "damage": {

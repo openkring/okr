@@ -167,6 +167,7 @@ const MODAL_ALLOWLIST = {
   'libs/shared/ui/src/lib/duration-picker.modal.ts': 'picker: ion-datetime duration wheels',
   'libs/tenant/ui/src/lib/block-enable.modal.ts': 'confirmation: choose which menu rows to attach when enabling a feature block',
   'libs/aoc/feature/src/lib/tenant-allocation-confirm.modal.ts': 'consent dialog: confirm a tenant allocation (spec 1.47)',
+  'libs/geo/trip/feature/src/lib/trip-export.modal.ts': 'tool: choose what goes into the Logbuch export, nothing stored is changed (spec 1.252)',
   'libs/content/document/feature/src/lib/vectorize.modal.ts': 'tool: tune and re-run an SVG trace',
   'libs/finance/expense/feature/src/lib/expense-detail.modal.ts': 'read-only view: renders the edit form in readOnly mode, nothing to save',
   'libs/auth/feature/src/lib/login.modal.ts': 'auth form with its own submit, nothing is edited',

@@ -31,7 +31,60 @@
     "label": "View trip"
   },
   "export": {
-    "raw": "Export raw data"
+    "title": "Export logbook",
+    "period": {
+      "year": "One year",
+      "comparison": "Year comparison"
+    },
+    "year": "Year",
+    "listType": {
+      "label": "List type",
+      "boats": "Boat statistics",
+      "members": "Person statistics",
+      "trips": "Trips",
+      "trips_hint": "Only for a single year"
+    },
+    "filter": {
+      "all_boats": "All boats",
+      "all_persons": "All persons",
+      "select": "Select",
+      "select_boat": "Select a boat",
+      "clear": "Clear selection"
+    },
+    "format": {
+      "label": "Format",
+      "csv": "Excel (CSV)",
+      "json": "JSON",
+      "png": "Chart (PNG)",
+      "png_hint": "Only for the year comparison"
+    },
+    "file": "File",
+    "download": "Download",
+    "result": {
+      "preparing": "The data is being prepared",
+      "ready": "The download is ready",
+      "save": "Save file",
+      "empty": "There are no trips for this selection.",
+      "error": "The data could not be loaded. Check your connection and try again."
+    },
+    "chart_title_suffix": "km per year",
+    "col": {
+      "boat": "Boat",
+      "boatType": "Boat type",
+      "person": "Person",
+      "km": "km",
+      "trips": "Trips",
+      "total": "Total",
+      "startDate": "Start date",
+      "startTime": "Start time",
+      "endDate": "End date",
+      "endTime": "End time",
+      "crew": "Crew",
+      "cox": "Cox",
+      "destination": "Destination",
+      "state": "Status",
+      "notes": "Notes"
+    }
   },
   "report": {
     "damage": {
