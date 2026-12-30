@@ -265,17 +265,41 @@ export async function runGates({ nonInteractive = false, acceptDrift = false, ac
  * Verify the LIVE bundle actually carries the new version — the only proof the deploy shipped
  * fresh code (the build runs with --skip-nx-cache because a stale remote cache once shipped the
  * old version). Fetch index.html, find the main-*.js it references, and confirm the version
- * string is present. Throws on any mismatch; the caller decides whether that blocks the release.
+ * string is present. Right after a deploy the CDN may still serve the old version for a moment, so a
+ * mismatch or a failed request is checked again until `timeoutMs` has passed; only then does it
+ * throw. The caller decides whether that blocks the release.
+ * `fetchText`, `sleep` and `now` are only replaced by the tests.
  */
-export function verifyLive(site, version) {
+export async function verifyLive(site, version, { timeoutMs = 120_000, intervalMs = 5_000, fetchText = fetchLive, sleep = wait, now = Date.now } = {}) {
   const base = `https://${site}.web.app`;
-  const html = capture('curl', ['-fsS', '--max-time', '60', `${base}/index.html?_cb=${version}`]);
-  const mainJs = (html.match(/main-[A-Z0-9]+\.js/i) || [])[0];
-  if (!mainJs) throw new Error('could not find main-*.js in index.html');
-  const bundle = capture('curl', ['-fsS', '--max-time', '60', `${base}/${mainJs}?_cb=${version}`]);
-  if (!bundle.includes(version))
-    throw new Error(`live bundle ${mainJs} does NOT contain "${version}" — a stale build was deployed`);
-  console.log(`     ✓ ${mainJs} contains v${version}.`);
+  const deadline = now() + timeoutMs;
+  for (let attempt = 1; ; attempt++) {
+    // A new query per attempt: with a fixed one the CDN could keep answering with its first, stale reply.
+    const cb = `_cb=${version}-${now()}-${attempt}`;
+    const left = () => Math.min(60_000, Math.max(1_000, deadline - now()));
+    try {
+      const html = await fetchText(`${base}/index.html?${cb}`, left());
+      const mainJs = (html.match(/main-[A-Z0-9]+\.js/i) || [])[0];
+      if (!mainJs) throw new Error('could not find main-*.js in index.html');
+      const bundle = await fetchText(`${base}/${mainJs}?${cb}`, left());
+      if (!bundle.includes(version)) throw new Error(`live bundle ${mainJs} does NOT contain "${version}"`);
+      console.log(`     ✓ ${site}: ${mainJs} contains v${version}${attempt > 1 ? ` (attempt ${attempt})` : ''}.`);
+      return;
+    } catch (e) {
+      if (now() + intervalMs >= deadline)
+        throw new Error(`${e.message ?? e} — still so after ${attempt} attempts in ${Math.round(timeoutMs / 1000)} s, a stale build may have been deployed`);
+      if (attempt === 1) console.log(`     … ${site} not on v${version} yet (${e.message ?? e}) — checking again for up to ${Math.round(timeoutMs / 1000)} s`);
+      await sleep(intervalMs);
+    }
+  }
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function fetchLive(url, timeoutMs) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' });
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${new URL(url).pathname}`);
+  return res.text();
 }
 
 // ---- submodule commits ---------------------------------------------------

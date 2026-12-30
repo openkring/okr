@@ -266,7 +266,7 @@ async function shipApp(app) {
       console.log(`    (dry run) would verify https://${site}.web.app serves v${version}`);
       if (opts.failAt === `verify:${app}`) throw new Error(`verify of ${app} failed (simulated by --fail-at)`);
     } else {
-      verifyLive(site, version);
+      await verifyLive(site, version);
     }
   });
 }

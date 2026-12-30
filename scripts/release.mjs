@@ -154,7 +154,7 @@ async function releaseApp(app, kindArg = null) {
     //     shipped fresh code (see the --skip-nx-cache note above).
     console.log(`\n     Verifying https://${site}.web.app serves v${next}…`);
     try {
-      verifyLive(site, next);
+      await verifyLive(site, next);
     } catch (e) {
       console.error(`\n     ⚠ Post-deploy verification FAILED: ${e.message ?? e}`);
       if (!(await confirm('     Continue anyway (tag/push the release)?', false)))
