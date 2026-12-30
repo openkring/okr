@@ -37,6 +37,7 @@ export const NON_PERSONAL_COLLECTIONS: ReadonlySet<string> = new Set([
   'formStats',
   'gemini-control',
   'gemini-index-queue',
+  'congratsTemplates',
   'gemini-usage',
   'hearingQuizNodes',
   'i18nDefault',
