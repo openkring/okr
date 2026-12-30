@@ -12,24 +12,24 @@ import { isImpersonated } from '../_shared/impersonation';
 import { onSecureCall } from '../_shared/secure-call';
 import { privateBucket } from '../_storage/private-bucket';
 import { CongratsCaller, congratsFolder, isCongratsOwner, mayReadCongrats, mayUploadCongrats, parseCongratsUpload } from './access';
+import { CongratsFileResponse, CongratsTemplateOp, handleTemplateOp } from './template-ops';
 
 const CF_NAME = 'congratsFile';
 const REGION = 'europe-west6';
 
 type CongratsFileRequest =
   | { op: 'read' | 'seen' | 'removeFile'; key: string }
-  | { op: 'upload'; key: string; fileName: string; fileType: string; data: string };
+  | { op: 'upload'; key: string; fileName: string; fileType: string; data: string }
+  | CongratsTemplateOp;
 
-interface CongratsFileResponse {
-  fileType: string;
-  /** base64; only for op 'read' */
-  data: string;
+function isTemplateOp(input: CongratsFileRequest): input is CongratsTemplateOp {
+  return typeof input.op === 'string' && input.op.startsWith('template');
 }
 
 /**
  * The files of the celebration cards (spec 1.251 §7), in the private bucket that no client can reach:
  * `upload` and `removeFile` by the author before delivery, `read` by whoever may read the card, `seen` by the
- * recipient once the card was on screen. A card the caller may not read answers like one that does not exist.
+ * recipient once the card was on screen, `template…` by content admins (template-ops.ts). A card the caller may not read answers like one that does not exist.
  */
 export const congratsFile = onSecureCall(CF_NAME,
   { region: REGION, enforceAppCheck: true, cors: true, memory: '512MiB' },
@@ -41,15 +41,18 @@ export const congratsFile = onSecureCall(CF_NAME,
     if (typeof input?.key !== 'string' || !/^[\w-]{1,128}$/.test(input.key)) throw new HttpsError('invalid-argument', 'key is missing.');
 
     const db = getFirestore();
-    const ref = db.collection(CongratsCollection).doc(input.key);
-    const [snap, userSnap] = await Promise.all([ref.get(), db.collection(UserCollection).doc(request.auth.uid).get()]);
-    const user = userSnap.data();
+    const user = (await db.collection(UserCollection).doc(request.auth.uid).get()).data();
     const caller: CongratsCaller = {
       uid: request.auth.uid,
       personKey: typeof user?.['personKey'] === 'string' ? user['personKey'] : '',
       tenants: Array.isArray(user?.['tenants']) ? user['tenants'] : [],
     };
-    const card = snap.data() as CongratsModel | undefined;
+    if (isTemplateOp(input)) {
+      await checkRoles(request as never, CF_NAME, ['contentAdmin']);
+      return handleTemplateOp(input, caller, db);
+    }
+    const ref = db.collection(CongratsCollection).doc(input.key);
+    const card = (await ref.get()).data() as CongratsModel | undefined;
     const none: CongratsFileResponse = { fileType: '', data: '' };
     if (!card || !mayReadCongrats(card, caller)) throw new HttpsError('not-found', 'No such card.');
 
