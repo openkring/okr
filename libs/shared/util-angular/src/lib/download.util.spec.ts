@@ -1,4 +1,7 @@
 import { DomSanitizer } from '@angular/platform-browser';
+import { Capacitor } from '@capacitor/core';
+import { Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import type { ToastController } from '@ionic/angular/lazy';
 import { captureException } from '@sentry/angular';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,6 +29,15 @@ vi.mock('@capacitor/browser', () => ({
   Browser: {
     open: vi.fn()
   }
+}));
+
+vi.mock('@capacitor/filesystem', () => ({
+  Directory: { Cache: 'CACHE' },
+  Filesystem: { writeFile: vi.fn() }
+}));
+
+vi.mock('@capacitor/share', () => ({
+  Share: { share: vi.fn() }
 }));
 
 vi.mock('@sentry/angular', () => ({
@@ -113,6 +125,43 @@ describe('download.util', () => {
       expect(saveAs).toHaveBeenCalledTimes(1);
       const [, name] = (saveAs as unknown as { mock: { calls: unknown[][] } }).mock.calls[0];
       expect(name).toBe('test.csv');
+    });
+
+    describe('in the native app', () => {
+      const audit = { feature: 'membership', pii: true };
+      let activities: AuditActivity[];
+
+      beforeEach(() => {
+        activities = [];
+        setActivityAuditor((a) => activities.push(a));
+        vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+        vi.mocked(Filesystem.writeFile).mockResolvedValue({ uri: 'file:///cache/test.csv' });
+      });
+      afterEach(() => {
+        setActivityAuditor(undefined);
+        vi.restoreAllMocks();
+      });
+
+      it('opens the share sheet with the file, as the web view ignores saveAs', async () => {
+        const { saveAs } = await import('file-saver');
+        vi.mocked(Share.share).mockResolvedValue({ activityType: '' });
+        await exportCsv([['A'], ['1']], 'test.xlsx', undefined, audit);
+        expect(Filesystem.writeFile).toHaveBeenCalledWith(expect.objectContaining({ path: 'test.csv', directory: 'CACHE' }));
+        expect(Share.share).toHaveBeenCalledWith({ url: 'file:///cache/test.csv', title: 'test.csv' });
+        expect(saveAs).not.toHaveBeenCalled();
+        expect(activities).toHaveLength(1);
+      });
+
+      it('closing the share sheet is no error and is not logged as an export', async () => {
+        vi.mocked(Share.share).mockRejectedValue(new Error('Share canceled'));
+        await expect(exportCsv([['A'], ['1']], 'test.csv', undefined, audit)).resolves.toBeUndefined();
+        expect(activities).toHaveLength(0);
+      });
+
+      it('passes on any other failure', async () => {
+        vi.mocked(Share.share).mockRejectedValue(new Error('Error sharing item'));
+        await expect(exportCsv([['A'], ['1']], 'test.csv', undefined, audit)).rejects.toThrow('Error sharing item');
+      });
     });
   });
 

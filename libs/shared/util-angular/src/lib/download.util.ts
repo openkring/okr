@@ -41,7 +41,7 @@ import { recoverFromStaleChunk } from './chunk-load-error-handler';
  * @param fileName The output file name; any extension is normalized to `.csv`.
  * @param _sheetName Ignored; kept for signature compatibility with the old export.
  * @param audit What the export contains, for the activity audit (spec 1.228); rows default to the data rows.
- * @returns A promise that resolves when the download has been triggered.
+ * @returns A promise that resolves when the download has been triggered (native app: when the share sheet is closed).
  */
     export async function exportCsv(
         data: string[][],
@@ -49,7 +49,7 @@ import { recoverFromStaleChunk } from './chunk-load-error-handler';
         // CSV has no sheets; ~14 callers still pass one, so the parameter stays.
         _sheetName?: string,
         audit?: ExportAudit): Promise<void> {
-      saveAs(toCsvBlob(data), toCsvFileName(fileName));
+      if (!await saveBlob(toCsvBlob(data), toCsvFileName(fileName))) return;
       auditExport('csv', audit, Math.max(data.length - 1, 0));
     }
 
@@ -93,7 +93,7 @@ export async function downloadZipFile(data: string, filename: string, audit?: Ex
   
   // Generate the ZIP content as a blob
   const _zippedBlob = await zip.generateAsync({ type: 'blob' });
-  saveAs(_zippedBlob, filename + '.zip');
+  if (!await saveBlob(_zippedBlob, filename + '.zip')) return;
   auditExport('zip', audit, 1);
 }
 
@@ -144,8 +144,8 @@ export async function downloadFilesAsZip(
 
   const zipped = entries.slice(0, maxEntries).length - failed.length;
   if (zipped > 0) {
-    saveAs(await zip.generateAsync({ type: 'blob' }), zipName.endsWith('.zip') ? zipName : `${zipName}.zip`);
-    auditExport('zip', audit, zipped);
+    const isSaved = await saveBlob(await zip.generateAsync({ type: 'blob' }), zipName.endsWith('.zip') ? zipName : `${zipName}.zip`);
+    if (isSaved) auditExport('zip', audit, zipped);
   }
   return { zipped, failed };
 }
@@ -171,7 +171,7 @@ function uniqueName(fileName: string, used: Set<string>): string {
     /*---------------------------------------- TEXT  -----------------------------------*/
 export async function downloadTextFile(data: string, filename: string, audit?: ExportAudit): Promise<void> {
   const blob = new Blob([data], { type: 'text/plain;charset=utf-8' });
-  saveAs(blob, filename);
+  if (!await saveBlob(blob, filename)) return;
   auditExport('txt', audit, data.length === 0 ? 0 : data.split('\n').length);
 }
 
@@ -300,9 +300,7 @@ export function downloadFileAndStore(file: File) {
 
     // Native Capacitor app → write to cache + native share sheet.
     if (Capacitor.isNativePlatform()) {
-      const base64 = await blobToBase64(blob);
-      const written = await Filesystem.writeFile({ path: name, data: base64, directory: Directory.Cache });
-      await Share.share({ url: written.uri, title: name });
+      await shareNatively(blob, name);
       return true;
     }
 
@@ -358,7 +356,7 @@ export function downloadFileAndStore(file: File) {
 
 /**
  * Save an already-fetchable resource (a `blob:` or already-authenticated `http(s)` URL)
- * straight to disk via `file-saver`, bypassing any share sheet. Use this for an explicit
+ * straight to disk via `file-saver`, bypassing the web share sheet (the native app has no other way than its share sheet). Use this for an explicit
  * "download" action on web; use `downloadFile` when you want the share sheet on
  * native/mobile. On iOS Safari `saveAs` for a `blob:` is unreliable (may open inline) —
  * prefer `downloadFile`'s Web Share API path there.
@@ -371,7 +369,35 @@ export function downloadFileAndStore(file: File) {
     const name = fileName?.trim() || 'download';
     const response = await fetch(fetchableUrl);
     if (!response.ok) throw new Error(`saveFile: fetch failed (${response.status})`);
-    saveAs(await response.blob(), name);
+    await saveBlob(await response.blob(), name);
+  }
+
+/**
+ * Save a file built in the app: the share sheet in the native app, straight to disk everywhere else.
+ * The native web view ignores `<a download>`, so `saveAs` does nothing there and reports no error. This also holds for
+ * the iOS app on a Mac.
+ * @returns false when the native share sheet was closed without sharing
+ */
+  async function saveBlob(blob: Blob, fileName: string): Promise<boolean> {
+    if (!Capacitor.isNativePlatform()) {
+      saveAs(blob, fileName);
+      return true;
+    }
+    try {
+      await shareNatively(blob, fileName);
+      return true;
+    } catch (ex) {
+      // closing the share sheet rejects with «Share canceled»: the normal way to leave it
+      if (/cancel/i.test(ex instanceof Error ? ex.message : String(ex))) return false;
+      throw ex;
+    }
+  }
+
+/** Write the file to the app's cache and open the native share sheet with it. Rejects when the sheet is closed. */
+  async function shareNatively(blob: Blob, fileName: string): Promise<void> {
+    const data = await blobToBase64(blob);
+    const written = await Filesystem.writeFile({ path: fileName, data, directory: Directory.Cache });
+    await Share.share({ url: written.uri, title: fileName });
   }
 
 /**
