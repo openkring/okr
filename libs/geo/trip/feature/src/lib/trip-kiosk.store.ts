@@ -4,7 +4,7 @@ import { ModalController } from '@ionic/angular';
 import { signalStore, withComputed, withMethods, withProps } from '@ngrx/signals';
 import { firstValueFrom } from 'rxjs';
 
-import { KIOSK_COUNTDOWN_DEFAULT, KioskMessageFormData, TRIP_I18N_KEYS } from '@okr/trip-util';
+import { isTripDeleted, KIOSK_COUNTDOWN_DEFAULT, KioskMessageFormData, TRIP_I18N_KEYS } from '@okr/trip-util';
 import { I18nService } from '@okr/shared-i18n';
 
 import { KioskStatus, KioskStatusCollection, AppStore } from '@okr/shared-feature';
@@ -70,7 +70,7 @@ export const TripKioskStore = signalStore(
     todaysTrips: computed(() => {
       const today = getTodayStr();
       return (store.tripsResource.value() ?? [])
-        .filter((trip: TripModel) => trip.startDate === today && trip.state !== 'deleted')
+        .filter((trip: TripModel) => trip.startDate === today && !isTripDeleted(trip.state))
         .sort((a, b) => (b.startTime ?? '').localeCompare(a.startTime ?? ''));
     }),
   })),
