@@ -5,7 +5,7 @@ import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { BillCollection, BillModel, BookingCollection, BookingLineCollection, BookingLineModel, BookingModel, InvoiceCollection, InvoiceModel } from '@okr/shared-models';
 import { getSystemQuery } from '@okr/shared-util-core';
-import { AccountBalanceEntry, aggregateAccountBalances, downloadCsv, exportToCsv } from '@okr/finance-reporting-util';
+import { AccountBalanceEntry, aggregateAccountBalances } from '@okr/finance-reporting-util';
 
 /** documentId in [...]: 15 keys x the 2-value tenant filter = Firestore's 30 disjunctions. */
 const BOOKING_KEY_CHUNK = 15;
@@ -91,11 +91,5 @@ export class ReportingService {
   public async getAccountBalances(accountingTenantId: string): Promise<AccountBalanceEntry[]> {
     const lines = await firstValueFrom(this.getAllLines(accountingTenantId));
     return aggregateAccountBalances(lines);
-  }
-
-  public async exportBalancesToCsv(accountingTenantId: string): Promise<void> {
-    const balances = await this.getAccountBalances(accountingTenantId);
-    const csv = exportToCsv(balances);
-    downloadCsv(csv, `account-balances-${accountingTenantId}.csv`);
   }
 }

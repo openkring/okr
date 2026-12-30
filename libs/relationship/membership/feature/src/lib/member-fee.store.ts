@@ -9,7 +9,7 @@ import { map, of } from 'rxjs';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { ExportFormat, FeeScheduleEntry, INVOICE_STATE, MembershipCollection, MembershipModel, MembershipModelName, OwnershipCollection, OwnershipModel, MemberFeeCollection, MemberFeeModel, RebateReasonCategoryName } from '@okr/shared-models';
-import { confirm, exportCsv, okrPrompt, resourceParams, showToast } from '@okr/shared-util-angular';
+import { confirm, exportCsv, okrPrompt, resourceParams, saveBlob, showToast } from '@okr/shared-util-angular';
 import { DateFormat, debugListLoaded, fill, generateRandomString, getCatAbbreviation, getDataRow, getFullName, getSystemQuery, getTodayStr, getYear, isAfterDate, nameMatches } from '@okr/shared-util-core';
 import { ExportFormats } from '@okr/shared-categories';
 import { I18nService } from '@okr/shared-i18n';
@@ -531,12 +531,7 @@ export const _MemberFeesStore = signalStore(
       const result = await fn({ invoiceId: invoiceBexioId, op: 'showInvoicePdf' });
       const bytes = Uint8Array.from(atob(result.data.content), c => c.charCodeAt(0));
       const blob = new Blob([bytes], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${memberName}_${getTodayStr(DateFormat.Year)}.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await saveBlob(blob, `${memberName}_${getTodayStr(DateFormat.Year)}.pdf`);
     },
 
     /**

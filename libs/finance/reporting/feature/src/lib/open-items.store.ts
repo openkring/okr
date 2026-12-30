@@ -7,14 +7,14 @@ import { from, of } from 'rxjs';
 
 import { I18nService } from '@okr/shared-i18n';
 import { BookingLineModel, BookingModel } from '@okr/shared-models';
-import { resourceParams, showToast } from '@okr/shared-util-angular';
+import { downloadCsvText, resourceParams, showToast } from '@okr/shared-util-angular';
 import { convertDateFormatToString, DateFormat, fill, getTodayStr } from '@okr/shared-util-core';
 
 import { AccountingStore, LedgerBalanceStore } from '@okr/finance-accounting-feature';
 import { BookingLineService, BookingService } from '@okr/finance-booking-data-access';
 import { ReportingService } from '@okr/finance-reporting-data-access';
 import {
-  computeOpenItems, downloadCsv, fiscalYear, fiscalYearOf, OpenItemDocument, openItemsLinkedKeys, openItemsOpening, OpenItemsResult, OpenItemsSide,
+  computeOpenItems, fiscalYear, fiscalYearOf, OpenItemDocument, openItemsLinkedKeys, openItemsOpening, OpenItemsResult, OpenItemsSide,
   openItemsToCsv, openingOf, REPORTING_I18N_KEYS, ReportingI18n, withOpening,
 } from '@okr/finance-reporting-util';
 
@@ -150,7 +150,8 @@ export const OpenItemsStore = signalStore(
     async exportCsv(side: OpenItemsSide): Promise<void> {
       const result = side === 'payables' ? store.payables() : store.receivables();
       const label = side === 'payables' ? store.i18n.open_items_payables() : store.i18n.open_items_receivables();
-      downloadCsv(openItemsToCsv(result.documents), `${store.accountingTenantId()}-${label}-${result.cutoff}.csv`);
+      const fileName = `${store.accountingTenantId()}-${label}-${result.cutoff}.csv`;
+      if (!await downloadCsvText(openItemsToCsv(result.documents), fileName, { feature: 'finance', pii: true })) return;
       await showToast(store.toastController, fill(store.i18n.open_items_export_conf(), { count: String(result.documents.length) }));
     },
 

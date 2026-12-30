@@ -8,7 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setActivityAuditor, type AuditActivity } from '@okr/shared-util-core';
 import { showToast } from './alert.util';
 import {
+    downloadCsvText,
     downloadFilesAsZip,
+    downloadFromUrl,
     downloadTextFile,
     downloadToBrowser,
     exportCsv,
@@ -168,6 +170,21 @@ describe('download.util', () => {
         expect(activities).toHaveLength(1);
       });
 
+      it('deletes the shared file a minute after the share', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+          vi.mocked(Share.share).mockResolvedValue({ activityType: '' });
+          const done = exportCsv([['A']], 'x.csv', undefined, audit);
+          await vi.waitFor(() => expect(Share.share).toHaveBeenCalled());
+          await done;
+          vi.mocked(Filesystem.rmdir).mockClear();
+          await vi.advanceTimersByTimeAsync(60_000);
+          await vi.waitFor(() => expect(Filesystem.rmdir).toHaveBeenCalledTimes(1));
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
       it('a name with a path stays in the folder of the shared files', async () => {
         vi.mocked(Share.share).mockResolvedValue({ activityType: '' });
         await exportCsv([['A']], '../../x.csv', undefined, audit);
@@ -283,6 +300,61 @@ describe('download.util', () => {
       const saveAs = (await import('file-saver')).saveAs;
       await downloadTextFile('hello world', 'hello.txt');
       expect(saveAs).toHaveBeenCalled();
+    });
+  });
+
+  describe('downloadCsvText', () => {
+    it('saves the text and reports its rows without the header', async () => {
+      const activities: AuditActivity[] = [];
+      setActivityAuditor((a) => activities.push(a));
+      expect(await downloadCsvText('a,b\n1,2\n3,4', 'x.csv', { feature: 'finance', pii: true })).toBe(true);
+      setActivityAuditor(undefined);
+      expect(activities).toEqual([{ type: 'export', kind: 'csv', feature: 'finance', pii: true, rows: 2 }]);
+    });
+  });
+
+  describe('downloadFromUrl', () => {
+    let activities: AuditActivity[];
+    const pdf = { ok: true, blob: async () => new Blob(['x'], { type: 'application/pdf' }) };
+    beforeEach(() => {
+      activities = [];
+      setActivityAuditor((a) => activities.push(a));
+    });
+    afterEach(() => {
+      setActivityAuditor(undefined);
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    it('saves the file under its name and reports it', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(pdf));
+      const { saveAs } = await import('file-saver');
+      expect(await downloadFromUrl('https://x/y', 'a.pdf', { feature: 'finance', pii: true })).toBe(true);
+      expect(saveAs).toHaveBeenCalledWith(expect.any(Blob), 'a.pdf');
+      expect(activities).toEqual([{ type: 'export', kind: 'pdf', feature: 'finance', pii: true, rows: 0 }]);
+    });
+
+    it('reports nothing without an audit', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(pdf));
+      await downloadFromUrl('https://x/y', 'a.pdf');
+      expect(activities).toHaveLength(0);
+    });
+
+    it.each([
+      ['refused', () => Promise.resolve({ ok: false })],
+      ['failed', () => Promise.reject(new Error('offline'))],
+    ])('is false when the fetch %s, so the caller can open the url', async (_, answer) => {
+      vi.stubGlobal('fetch', vi.fn(answer));
+      expect(await downloadFromUrl('https://x/y', 'a.pdf')).toBe(false);
+    });
+
+    it('a closed share sheet counts as handled, but not as an export', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(pdf));
+      vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+      vi.mocked(Filesystem.writeFile).mockResolvedValue({ uri: 'file:///a.pdf' });
+      vi.mocked(Share.share).mockRejectedValue(new Error('Share canceled'));
+      expect(await downloadFromUrl('https://x/y', 'a.pdf', { feature: 'finance', pii: true })).toBe(true);
+      expect(activities).toHaveLength(0);
     });
   });
 

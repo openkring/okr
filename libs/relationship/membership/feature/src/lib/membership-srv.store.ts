@@ -12,7 +12,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { AddressCollection, AddressModel, MembershipCollection, MembershipModel, OwnershipModel, PersonModel, SrvChanges, SrvContact, SrvCountry, SrvIndex, SrvMemberLicenseDetail, SrvMembersAllResult, SrvPreview, SrvUpdateResult } from '@okr/shared-models';
 import { pickCurrentFavoritePostal, classifyPhone, composeSekretariatMail, countryIdOf, DateFormat, debugListLoaded, expectedSrvStatus, fill, getBirthYear, getFullName, getMismatches, getSekretariatCases, getSrvChanges, getSystemQuery, getTodayStr, getYear, isMembership, isPerson, mailtoUrl, makeSrvPairer, pickSrvMemberships, regasoftDateToStoreDate, srvCategoryOf, srvCreateBlocker, SrvMembershipPick } from '@okr/shared-util-core';
 
-import { copyToClipboardDeferred, showToast } from '@okr/shared-util-angular';
+import { copyToClipboardDeferred, saveBlob, showToast } from '@okr/shared-util-angular';
 import { OwnershipService } from '@okr/relationship-ownership-data-access';
 import { ExternalReportService, MembershipService, SRV_EXTERNAL_ORG } from '@okr/relationship-membership-data-access';
 import { PersonService } from '@okr/subject-person-data-access';
@@ -537,20 +537,14 @@ export const MembershipSrvStore = signalStore(
       await store.ownershipService.create(ownership, store.appStore.currentUser() ?? undefined);
     },
 
-    downloadLicense(item: SrvIndex): void {
+    async downloadLicense(item: SrvIndex): Promise<void> {
       if (!item.licenseImage) return;
       const mimeType = item.licenseImageMimeType ?? 'application/octet-stream';
       const name     = item.licenseImageName     ?? `license_${item.rid}`;
       const binary   = atob(item.licenseImage);
       const bytes    = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      const blob = new Blob([bytes], { type: mimeType });
-      const url  = URL.createObjectURL(blob);
-      const a    = document.createElement('a');
-      a.href     = url;
-      a.download = name;
-      a.click();
-      URL.revokeObjectURL(url);
+      await saveBlob(new Blob([bytes], { type: mimeType }), name);
     },
 
     async editPerson(item: SrvIndex): Promise<void> {

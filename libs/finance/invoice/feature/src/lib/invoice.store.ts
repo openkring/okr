@@ -9,7 +9,7 @@ import { take } from 'rxjs/operators';
 import { FirestoreService } from '@okr/shared-data-access';
 import { AppStore } from '@okr/shared-feature';
 import { AccountModel, DEFAULT_REMINDER_GRACE_DAYS, InvoiceCollection, InvoiceModel, InvoiceReminder, OrgModelName, PersonModelName } from '@okr/shared-models';
-import { confirm, exportCsv, notify, resourceParams, showToast } from '@okr/shared-util-angular';
+import { confirm, downloadFromUrl, exportCsv, notify, resourceParams, saveBlob, showToast } from '@okr/shared-util-angular';
 import {
   convertDateFormatToString, DateFormat, debugListLoaded, fill, getSystemQuery, getTodayStr, getYear, hasRole, nameMatches,
 } from '@okr/shared-util-core';
@@ -27,7 +27,6 @@ import {
 import { AccountService } from '@okr/finance-account-data-access';
 import { AccountingStore } from '@okr/finance-accounting-feature';
 import { ReceiptParty } from '@okr/finance-booking-util';
-import { downloadFromUrl } from '@okr/finance-reporting-util';
 import { DocGenerationService, TemplateService } from '@okr/content-pdf-template-data-access';
 // type-only: the composer itself is imported dynamically in sendDocument (no static edge into the ui lib)
 import type { ComposedEmail } from '@okr/content-pdf-template-ui';
@@ -49,15 +48,9 @@ export type InvoiceState = {
 };
 
 /** Saves a base64 PDF (as the callables return it) as a file download. */
-function saveBase64Pdf(content: string, filename: string): void {
+async function saveBase64Pdf(content: string, filename: string): Promise<void> {
   const bytes = Uint8Array.from(atob(content), c => c.charCodeAt(0));
-  const blob = new Blob([bytes], { type: 'application/pdf' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  await saveBlob(new Blob([bytes], { type: 'application/pdf' }), filename);
 }
 
 /** A StoreDate as the user reads it (dd.MM.yyyy). */
@@ -627,7 +620,7 @@ export const InvoiceStore = signalStore(
     async downloadPrint(items: ReminderPrintItem[]): Promise<boolean> {
       try {
         const { url, filename } = await store.invoiceService.getReminderPrintPdf(items);
-        const saved = await downloadFromUrl(url, filename);
+        const saved = await downloadFromUrl(url, filename, { feature: 'finance', pii: true });
         if (!saved) window.open(url, '_blank');
         return true;
       } catch (e) {
@@ -896,7 +889,7 @@ export const InvoiceStore = signalStore(
       if (!isDraftInvoice(invoice)) return;
       try {
         const result = await store.invoiceService.preview(invoice.okey);
-        saveBase64Pdf(result.content, `Entwurf-${invoice.okey}.pdf`);
+        await saveBase64Pdf(result.content, `Entwurf-${invoice.okey}.pdf`);
       } catch (e) {
         console.error('InvoiceStore.preview: previewInvoicePdf failed', e);
         const reason = invoiceRefusalText(invoiceRefusalReasons(e), store.i18n, '');
@@ -925,7 +918,7 @@ export const InvoiceStore = signalStore(
           store.functions, 'bexio'
         );
         const result = await fn({ invoiceId: invoice.okey, op: 'showInvoicePdf' });
-        saveBase64Pdf(result.data.content, `${invoice.invoiceId}.pdf`);
+        await saveBase64Pdf(result.data.content, `${invoice.invoiceId}.pdf`);
       } catch (e) {
         // Without this the callable's rejection escapes as an unhandled promise
         // rejection: the user sees nothing at all, the failure only lands in Sentry
@@ -947,7 +940,7 @@ export const InvoiceStore = signalStore(
       if (store.accountingStore.isExternallyManaged() === false) {
         try {
           const result = await store.invoiceService.createPaymentConfirmation(invoice.okey);
-          saveBase64Pdf(result.content, `Zahlungsbestaetigung-${invoice.invoiceId || invoice.okey}.pdf`);
+          await saveBase64Pdf(result.content, `Zahlungsbestaetigung-${invoice.invoiceId || invoice.okey}.pdf`);
         } catch (e) {
           console.error('InvoiceStore.createPaymentConfirmation: createPaymentConfirmation failed', e);
           await showToast(store.toastController,
@@ -1007,7 +1000,7 @@ export const InvoiceStore = signalStore(
         });
         // Fetch into a blob download: window.open this long after the action sheet closed is
         // no longer a user gesture and the browser blocks the tab silently.
-        const saved = await downloadFromUrl(result.url, filename);
+        const saved = await downloadFromUrl(result.url, filename, { feature: 'finance', pii: true });
         if (!saved) window.open(result.url, '_blank');
       } catch (e) {
         console.error('InvoiceStore.createPaymentConfirmation: failed to generate the PDF', e);

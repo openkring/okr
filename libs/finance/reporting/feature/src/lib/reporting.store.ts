@@ -7,7 +7,7 @@ import { of } from 'rxjs';
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { AlertService, resourceParams } from '@okr/shared-util-angular';
+import { AlertService, downloadCsvText, downloadFromUrl, resourceParams } from '@okr/shared-util-angular';
 import { BookingLineModel, BookingModel, LedgerBalanceCell } from '@okr/shared-models';
 import { convertDateFormatToString, DateFormat, fill, getTodayStr, prettyFormatDateTime } from '@okr/shared-util-core';
 
@@ -19,7 +19,7 @@ import { ownerDisplayName, parseOwnerKey, resolveOwnerKey } from '@okr/finance-a
 import { CostCenterStore } from '@okr/finance-cost-center-feature';
 import { costCenterLabel, costCenterSubtreeKeys, sortCostCenterTree } from '@okr/finance-cost-center-util';
 import {
-  AccountBookingRow, ALL_COST_CENTERS, bookingsByAccount, buildReportDocument, buildStatementRows, countBookings, defaultExpandedKeys, downloadCsv, downloadFromUrl, fiscalYear, fiscalYearOf,
+  AccountBookingRow, ALL_COST_CENTERS, bookingsByAccount, buildReportDocument, buildStatementRows, countBookings, defaultExpandedKeys, fiscalYear, fiscalYearOf,
   effectiveCostCenterSelection, filterLinesByCostCenter, ledgerFiscalYears, NO_COST_CENTER, printableRows, REPORTING_I18N_KEYS,
   ReportDocumentLabels, ReportingI18n, ReportKind, ReportRow, reportToCsv, ReportVariant, sumCellsByAccount, totalForClasses, yearResult,
 } from '@okr/finance-reporting-util';
@@ -271,7 +271,8 @@ export const ReportingStore = signalStore(
       const name = kind === 'balance' ? 'bilanz' : 'erfolgsrechnung';
       const filterLabel = kind === 'income' ? store.costCenterFilterLabel() : '';
       if (filterLabel) header[1] = `${header[1]} – ${filterLabel}`;
-      downloadCsv(reportToCsv(this.rows(kind), header), `${name}-${store.accountingTenantId()}-${store.currentFy().label.replace('/', '-')}.csv`);
+      const fileName = `${name}-${store.accountingTenantId()}-${store.currentFy().label.replace('/', '-')}.csv`;
+      if (!await downloadCsvText(reportToCsv(this.rows(kind), header), fileName, { feature: 'finance', pii: true })) return;
       await store.alertService.showToast(store.i18n.export_conf());
     },
 
@@ -353,7 +354,7 @@ export const ReportingStore = signalStore(
         const result = await store.docGenerationService.printHtml(html, filename, 'accounting-report', store.accountingTenantId());
         // The PDF lives in Storage behind a signed URL; pull it into the Downloads folder rather
         // than opening a tab, which the browser blocks this long after the menu dismissed.
-        const saved = await downloadFromUrl(result.url, filename);
+        const saved = await downloadFromUrl(result.url, filename, { feature: 'finance', pii: true });
         if (!saved) window.open(result.url, '_blank');
         await store.alertService.showToast(fill(store.i18n.pdf_conf(), { filename }));
       } catch (error) {

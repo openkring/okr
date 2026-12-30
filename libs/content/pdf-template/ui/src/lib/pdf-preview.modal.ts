@@ -8,6 +8,7 @@ import type { EmailLayoutChoice } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { Header } from '@okr/shared-ui';
 import { I18nService } from '@okr/shared-i18n';
+import { downloadFromUrl } from '@okr/shared-util-angular';
 import { PDF_PREVIEW_I18N_KEYS, PdfPreviewI18n } from '@okr/content-pdf-template-util';
 import { EmailComposerModal } from './email-composer.modal';
 
@@ -110,15 +111,9 @@ export class PdfPreviewModal {
     await modal.present();
   }
 
-  protected download(): void {
+  protected async download(): Promise<void> {
     const u = this.url();
     if (!u) return;
-    const a = document.createElement('a');
-    a.href = u;
-    a.download = this.filename();
-    // the file is on another origin, where browsers ignore `download`: without a new tab it would replace the app
-    a.target = '_blank';
-    a.rel = 'noopener';
-    a.click();
+    if (!await downloadFromUrl(u, this.filename())) window.open(u, '_blank', 'noopener');
   }
 }

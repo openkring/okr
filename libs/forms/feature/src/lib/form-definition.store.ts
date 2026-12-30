@@ -6,6 +6,7 @@ import { patchState, signalStore, withComputed, withMethods, withProps, withStat
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { FormDefinitionModel } from '@okr/shared-models';
+import { saveBlob } from '@okr/shared-util-angular';
 import { hasRole, isSsnField, omitSsnValues, ssnPresenceLabel } from '@okr/shared-util-core';
 
 import { FormDefinitionService } from '@okr/forms-data-access';
@@ -251,12 +252,7 @@ export const FormDefinitionStore = signalStore(
 
       const csv = [headerRow, ...rows].join('\r\n');
       const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `${form.formKey}-submissions.csv`;
-      anchor.click();
-      URL.revokeObjectURL(url);
+      await saveBlob(blob, `${form.formKey}-submissions.csv`);
     },
   }))
 );

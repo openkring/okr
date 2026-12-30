@@ -146,7 +146,7 @@ export class AliasList {
     switch ($event.detail.data) {
       case 'add': await this.store.add(this.readOnly()); break;
       case 'spaces': await this.router.navigateByUrl('/alias/spaces'); break;
-      case 'exportraw': this.store.exportRaw(); break;
+      case 'exportraw': await this.store.exportRaw(); break;
       default:
         if ($event.detail.data) {
           this.alertService.error(`AliasList.onPopoverDismiss: unknown method ${$event.detail.data}`);

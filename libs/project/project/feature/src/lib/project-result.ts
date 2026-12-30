@@ -8,7 +8,7 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, Spinner } from '@okr/shared-ui';
-import { AlertService, resourceParams } from '@okr/shared-util-angular';
+import { AlertService, downloadFromUrl, resourceParams } from '@okr/shared-util-angular';
 import { convertDateFormatToString, DateFormat, fill, getTodayStr } from '@okr/shared-util-core';
 
 import { AvatarService } from '@okr/avatar-data-access';
@@ -20,7 +20,7 @@ import { AddressService } from '@okr/subject-address-data-access';
 import { loadOwnerAddressLine } from '@okr/finance-reporting-feature';
 import { ReportingService } from '@okr/finance-reporting-data-access';
 import {
-  buildReportDocument, buildSplitProjectResult, downloadFromUrl, filterLinesByDimension, printableRows, REPORTING_I18N_KEYS, ReportDocumentLabels,
+  buildReportDocument, buildSplitProjectResult, filterLinesByDimension, printableRows, REPORTING_I18N_KEYS, ReportDocumentLabels,
   ReportingI18n, reportTemplateRows, ReportTemplatePayload, sumLinesByAccount, withProjectAllocations,
 } from '@okr/finance-reporting-util';
 import { CostAllocationService } from '@okr/finance-budget-data-access';
@@ -236,7 +236,7 @@ export class ProjectResult {
         const html = buildReportDocument(printed, { variant: 'final', showPrevious: false, orgName, orgAddress, generatedOn, labels });
         result = await this.docGenerationService.printHtml(html, filename, 'project-result', this.projectKey());
       }
-      const saved = await downloadFromUrl(result.url, filename);
+      const saved = await downloadFromUrl(result.url, filename, { feature: 'finance', pii: true });
       if (!saved) window.open(result.url, '_blank');
       await this.alertService.showToast(fill(this.reporting.pdf_conf(), { filename }));
     } catch (error) {

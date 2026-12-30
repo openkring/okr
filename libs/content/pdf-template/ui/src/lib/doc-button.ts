@@ -7,6 +7,7 @@ import { IonButton, IonIcon, IonSpinner, ModalController, ToastController } from
 import { firstValueFrom } from 'rxjs';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { I18nService } from '@okr/shared-i18n';
+import { downloadFromUrl } from '@okr/shared-util-angular';
 import { DOC_BUTTON_I18N_KEYS, DocButtonI18n } from '@okr/content-pdf-template-util';
 import {
   DocGenerationService, GenerateDocumentRequest, GenerateDocumentResponse,
@@ -101,10 +102,7 @@ export class DocButton {
       this.generated.emit(response);
 
       if (this.autoDownload()) {
-        const a = document.createElement('a');
-        a.href = response.url;
-        a.download = response.filename;
-        a.click();
+        if (!await downloadFromUrl(response.url, response.filename)) window.open(response.url, '_blank', 'noopener');
       } else if (this.autoOpenPreview() && response.outputFormat === 'pdf') {
         const modal = await this.modalController.create({
           component: PdfPreviewModal,

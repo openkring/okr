@@ -3,9 +3,11 @@
  *
  * pdf-lib is loaded lazily (`await import('pdf-lib')` inside {@link buildRecoveryKitPdf} only), so it
  * never enters an eager bundle. If the PDF cannot be built or offered, {@link saveRecoveryKit} falls back
- * to the print-friendly HTML sheet ({@link printRecoveryKit}). Nothing is uploaded or stored, and the code
- * never goes into the PDF metadata (title only).
+ * to the print-friendly HTML sheet ({@link printRecoveryKit}). Nothing is uploaded, and the code
+ * never goes into the PDF metadata (title only). Nothing is stored either, except in the native app: its share sheet
+ * needs a file in the app's cache, which is deleted a minute later.
  */
+import { saveBlob } from '@okr/shared-util-angular';
 
 export interface RecoveryKitTexts {
   docTitle: string;
@@ -136,17 +138,7 @@ export async function saveRecoveryKit(
 ): Promise<'pdf' | 'html'> {
   try {
     const bytes = await buildRecoveryKitPdf(code, t);
-    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }));
-    try {
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'Notfall-Kit.pdf';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    } finally {
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    }
+    await saveBlob(new Blob([bytes as BlobPart], { type: 'application/pdf' }), 'Notfall-Kit.pdf');
     return 'pdf';
   } catch {
     await fallback(code, t);

@@ -19,7 +19,6 @@
     "@okr/finance-invoice-data-access": "*",
     "@okr/finance-invoice-ui": "*",
     "@okr/finance-invoice-util": "*",
-    "@okr/finance-reporting-util": "*",
     "@okr/relationship-membership-data-access": "*",
     "@okr/shared-config": "*",
     "@okr/shared-data-access": "*",

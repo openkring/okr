@@ -107,7 +107,7 @@ export class VcardExportService {
       // the server asks for a fresh sign-in when a call exports more than one contact
       const res = await this.stepUp.run(() => fn({ tenantId, targetIds: [target.okey], targetKind: kind, scope }));
       if (!res) return; // cancelled
-      downloadVcfResponse(res.data);
+      if (await downloadVcfResponse(res.data) === false) return;
       await this.alertService.showToast(this.i18n.export_conf());
     } catch (e) {
       console.error('VcardExportService.exportSingle failed', e);

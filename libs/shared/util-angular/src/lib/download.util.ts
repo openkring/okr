@@ -381,7 +381,7 @@ export function downloadFileAndStore(file: File) {
  * the iOS app on a Mac.
  * @returns false when the native share sheet was closed without sharing (iOS only, Android cannot tell)
  */
-  async function saveBlob(blob: Blob, fileName: string): Promise<boolean> {
+  export async function saveBlob(blob: Blob, fileName: string): Promise<boolean> {
     if (!Capacitor.isNativePlatform()) {
       saveAs(blob, fileName);
       return true;
@@ -397,6 +397,41 @@ export function downloadFileAndStore(file: File) {
     }
   }
 
+/** Save a finished CSV text (separator and header are the caller's) and report the export. False when the share sheet was closed. */
+  export async function downloadCsvText(csv: string, fileName: string, audit?: ExportAudit): Promise<boolean> {
+    if (!await saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), fileName)) return false;
+    auditExport('csv', audit, Math.max(csv.split('\n').length - 1, 0));
+    return true;
+  }
+
+/**
+ * Save a file that lies behind a signed Storage url under its own name.
+ *
+ * NOT `window.open(url)`: the url usually arrives several awaits after the tap, so the browser no longer counts the
+ * call as a user gesture and blocks the new tab without a word. `<a download>` on the url itself does not work either:
+ * browsers ignore it for another origin. The bucket allows cross-origin GET (`cors.json`) and every app's CSP lists
+ * `https://*.googleapis.com` under `connect-src`.
+ * @param audit reported as an export when given; leave it out when the server already audits the export
+ * @returns false when the file could not be fetched or saved: the caller can still open the url. A closed share sheet is true.
+ */
+  export async function downloadFromUrl(url: string, fileName: string, audit?: ExportAudit): Promise<boolean> {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) return false;
+      const blob = await response.blob();
+      if (await saveBlob(blob, fileName) && audit) {
+        auditExport(blob.type.includes('csv') ? 'csv' : blob.type.includes('pdf') ? 'pdf' : 'file', audit, 0);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+/** A receiving app has read the file long before; until then it must stay. */
+const SHARED_FILES_TTL_MS = 60_000;
+let sharedFilesTimer: ReturnType<typeof setTimeout> | undefined;
+
 /**
  * One safe path segment: a name can come from another user (a chat attachment), so it must not leave its folder.
  * `%` goes too, as the native layer may decode `%2F`. The end is kept when it is too long: it holds the extension.
@@ -409,11 +444,16 @@ export function downloadFileAndStore(file: File) {
 /** Write the file to the app's cache and open the native share sheet with it. Rejects when the sheet is closed. */
   async function shareNatively(blob: Blob, fileName: string): Promise<void> {
     const data = await blobToBase64(blob);
+    clearTimeout(sharedFilesTimer);
     await clearSharedFiles();
     const written = await Filesystem.writeFile({
       path: `${SHARED_FILES_DIR}/${toSafeFileName(fileName)}`, data, directory: Directory.Cache, recursive: true,
     });
-    await Share.share({ url: written.uri, title: fileName });
+    try {
+      await Share.share({ url: written.uri, title: fileName });
+    } finally {
+      sharedFilesTimer = setTimeout(() => void clearSharedFiles(), SHARED_FILES_TTL_MS);
+    }
   }
 
 /**

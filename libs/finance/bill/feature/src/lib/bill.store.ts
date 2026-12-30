@@ -10,7 +10,7 @@ import { FirestoreService } from '@okr/shared-data-access';
 import { AiConsentService, AppStore } from '@okr/shared-feature';
 import { I18nService, WITHOUT_AI_TOAST_MS, withoutAiI18nKey } from '@okr/shared-i18n';
 import { AccountModel, BillCollection, BillModel, OcrResultCollection, OcrResultModel } from '@okr/shared-models';
-import { confirm, exportCsv, resourceParams, showToast } from '@okr/shared-util-angular';
+import { confirm, exportCsv, resourceParams, saveBlob, showToast } from '@okr/shared-util-angular';
 import {
   convertDateFormatToString, DateFormat, debugListLoaded, fill, generateRandomString, getSystemQuery, getTodayStr, getYear, nameMatches, sanitizeFileName,
 } from '@okr/shared-util-core';
@@ -616,12 +616,7 @@ export const BillStore = signalStore(
         const mimeType = result.data.mimeType ?? 'application/pdf';
         const blob = new Blob([bytes], { type: mimeType });
         const extension = ({ 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'image/heif': 'heif' } as Record<string, string>)[mimeType] ?? 'pdf';
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${bill.billId}.${extension}`;
-        a.click();
-        URL.revokeObjectURL(url);
+        await saveBlob(blob, `${bill.billId}.${extension}`);
       } catch (e) {
         // without this the callable's rejection escapes as an unhandled promise rejection and the
         // user sees nothing (bexio unreachable, file missing, caller not treasurer) — as InvoiceStore.showPdf

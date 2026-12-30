@@ -17,6 +17,7 @@ import {
 import { TemplateAddressWindow, TemplateModel, TemplateVersionModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ChangeConfirmation, ChangeConfirmationI18n } from '@okr/shared-ui';
+import { downloadFromUrl } from '@okr/shared-util-angular';
 import { fill, MAIL_LAYOUT_WIDTH, MAIL_WIDE_LAYOUT_WIDTH, mailLayoutWidth, safeStructuredClone, SYSTEM_TENANT, withFrameZoomGuard } from '@okr/shared-util-core';
 import {
   checkTemplateFields, DRAFT_CONTENT, emailPublishProblem, footerChoices, hasTextHalf, HbsParse, insertAt, isSameDraft, newTemplateField, newTemplateVersion, passesFieldCheck, prettifyJson, previewPayload, renameInTexts,
@@ -759,12 +760,9 @@ export class TemplateEditPage implements OnDestroy {
     );
   }
 
-  protected downloadPreview(): void {
+  protected async downloadPreview(): Promise<void> {
     const url = this.store.previewUrl();
     if (!url) return;
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `preview-${this.templateKey()}.pdf`;
-    a.click();
+    if (!await downloadFromUrl(url, `preview-${this.templateKey()}.pdf`)) window.open(url, '_blank', 'noopener');
   }
 }

@@ -6,7 +6,7 @@ import { patchState, signalStore, withComputed, withMethods, withProps, withStat
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { AliasModel, AliasSpaceModel, CategoryItemModel, CategoryListModel, AliasModelName, AliasSpaceModelName } from '@okr/shared-models';
-import { AlertService } from '@okr/shared-util-angular';
+import { AlertService, saveBlob } from '@okr/shared-util-angular';
 import { debugListLoaded } from '@okr/shared-util-core';
 
 import { AliasMintService, AliasService, AliasSpaceService } from '@okr/system-alias-data-access';
@@ -224,15 +224,10 @@ export const AliasStore = signalStore(
       this.reload();
     },
 
-    exportRaw(): void {
+    async exportRaw(): Promise<void> {
       const rows = store.filteredAliases();
       const blob = new Blob([JSON.stringify(rows, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `aliases-${store.tenantId()}.json`;
-      link.click();
-      URL.revokeObjectURL(url);
+      await saveBlob(blob, `aliases-${store.tenantId()}.json`);
     },
   })),
 );

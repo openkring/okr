@@ -3,6 +3,7 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { IonButton, IonIcon, IonLabel } from '@ionic/angular';
 
 import { SvgIconPipe } from '@okr/shared-pipes';
+import { saveBlob } from '@okr/shared-util-angular';
 import { renderQrSvg } from '@okr/system-alias-util';
 
 /**
@@ -57,13 +58,8 @@ export class AliasQr {
     this.sanitizer.bypassSecurityTrustHtml(this.rawSvg()),
   );
 
-  protected download(): void {
+  protected async download(): Promise<void> {
     const blob = new Blob([this.rawSvg()], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${this.fileName()}.svg`;
-    link.click();
-    URL.revokeObjectURL(url);
+    await saveBlob(blob, `${this.fileName()}.svg`);
   }
 }

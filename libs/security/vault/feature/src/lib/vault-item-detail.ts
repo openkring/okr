@@ -3,7 +3,7 @@ import { AlertController, IonButton, IonButtons, IonCard, IonCardContent, IonIco
 
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { EmptyList, ErrorNote } from '@okr/shared-ui';
-import { confirm } from '@okr/shared-util-angular';
+import { confirm, saveBlob } from '@okr/shared-util-angular';
 import { getFullName, prettyFormatDateTime } from '@okr/shared-util-core';
 import { cardNumberLooksWrong, ITEM_FIELDS, PFX } from '@okr/security-vault-util';
 import { VAULT_TYPE_ICONS, VaultField } from '@okr/security-vault-ui';
@@ -198,24 +198,12 @@ export class VaultItemDetail {
     if (await this.store.deleteItem(vk, k)) this.back.emit();
   }
 
-  /** decrypts on the device and hands the file to the browser; the Blob URL is revoked right after */
+  /** decrypts on the device and hands the file to the browser, or to the share sheet in the native app */
   protected async download(): Promise<void> {
     const k = this.itemKey();
     const name = this.payload()?.file?.name ?? 'download';
     if (!k) return;
     const blob = await this.store.downloadFile(k);
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    try {
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = name;
-      a.rel = 'noopener';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    } finally {
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
+    if (blob) await saveBlob(blob, name);
   }
 }

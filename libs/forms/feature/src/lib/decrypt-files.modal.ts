@@ -7,7 +7,7 @@ import { Header } from '@okr/shared-ui';
 
 import { I18nService } from '@okr/shared-i18n';
 import { EncryptedFileMetadata, decryptFile, FORM_I18N_KEYS, FormI18n } from '@okr/forms-util';
-import { dismissOverlay } from '@okr/shared-util-angular';
+import { dismissOverlay, saveBlob } from '@okr/shared-util-angular';
 
 @Component({
   selector: 'okr-decrypt-files-modal',
@@ -91,13 +91,7 @@ export class DecryptFilesModal {
           file.saltBase64,
           this.password(),
         );
-        const blob = new Blob([plaintext], { type: file.mimeType });
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = file.encryptedName || 'file';
-        anchor.click();
-        URL.revokeObjectURL(url);
+        await saveBlob(new Blob([plaintext], { type: file.mimeType }), file.encryptedName || 'file');
       }
       await dismissOverlay(this.modalController, null, 'confirm');
     } catch {

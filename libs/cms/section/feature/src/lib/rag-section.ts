@@ -5,6 +5,7 @@ import { IonButton, IonCard, IonCardContent, IonIcon, IonInput, IonItem, IonLabe
 import { OptionalCardHeader, Spinner } from '@okr/shared-ui';
 import { DocumentModel, RagConfig, SectionModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
+import { saveFile } from '@okr/shared-util-angular';
 import { hasRole } from '@okr/shared-util-core';
 import { RAG_ACCEPT_ATTRIBUTE } from '@okr/shared-constants';
 import { FILE_SOURCE_PICKER } from '@okr/shared-config';
@@ -239,14 +240,7 @@ export class RagSectionComponent {
 
     protected async downloadFile(source: { title: string; url?: string }): Promise<void> {
         if (!source.url) return;
-        const response = await fetch(source.url);
-        const blob = await response.blob();
-        const objectUrl = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = objectUrl;
-        anchor.download = source.title;
-        anchor.click();
-        URL.revokeObjectURL(objectUrl);
+        await saveFile(source.url, source.title);
     }
 
     /**
