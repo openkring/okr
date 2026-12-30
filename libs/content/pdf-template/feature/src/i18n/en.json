@@ -391,6 +391,8 @@
     "publish_unchecked": "The text could not be checked. Please try again.",
     "publish_changed": "The template has been changed in the meantime and is not published yet. Please publish it again.",
     "publish_unused": "These fields are not used in the text: {names}.",
+    "publish_same_html": "Only the text has changed; the HTML is still the same as in the published version. Most recipients see the HTML.",
+    "publish_same_text": "Only the HTML has changed; the text is still the same as in the published version.",
     "publish_anyway": "Do you want to publish the template anyway?"
   },
   "validation": {

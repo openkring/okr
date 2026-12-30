@@ -90,6 +90,8 @@ export const TEMPLATE_I18N_KEYS = {
   publish_unchecked:   PFX + 'edit.publish_unchecked',
   publish_changed:     PFX + 'edit.publish_changed',
   publish_unused:      PFX + 'edit.publish_unused',
+  publish_same_html:   PFX + 'edit.publish_same_html',
+  publish_same_text:   PFX + 'edit.publish_same_text',
   publish_anyway:      PFX + 'edit.publish_anyway',
   subject_label:       PFX + 'edit.subject_label',
   publish_no_content:  PFX + 'edit.publish_no_content',

@@ -391,6 +391,8 @@
     "publish_unchecked": "Der Text konnte nicht geprüft werden. Versuche es bitte noch einmal.",
     "publish_changed": "Die Vorlage wurde inzwischen geändert und ist noch nicht veröffentlicht. Bitte veröffentliche sie noch einmal.",
     "publish_unused": "Diese Felder kommen im Text nicht vor: {names}.",
+    "publish_same_html": "Nur der Text ist geändert, das HTML ist noch wie in der veröffentlichten Version. Die meisten Empfänger sehen das HTML.",
+    "publish_same_text": "Nur das HTML ist geändert, der Text ist noch wie in der veröffentlichten Version.",
     "publish_anyway": "Möchtest du die Vorlage trotzdem veröffentlichen?"
   },
   "validation": {

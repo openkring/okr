@@ -391,6 +391,8 @@
     "publish_unchecked": "Non è stato possibile controllare il testo. Riprova, per favore.",
     "publish_changed": "Il modello è stato modificato nel frattempo e non è ancora pubblicato. Pubblicalo di nuovo, per favore.",
     "publish_unused": "Questi campi non compaiono nel testo: {names}.",
+    "publish_same_html": "È cambiato solo il testo, l’HTML è ancora quello della versione pubblicata. La maggior parte dei destinatari vede l’HTML.",
+    "publish_same_text": "È cambiato solo l’HTML, il testo è ancora quello della versione pubblicata.",
     "publish_anyway": "Vuoi pubblicare comunque il modello?"
   },
   "validation": {

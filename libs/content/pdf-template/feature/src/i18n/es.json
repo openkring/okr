@@ -391,6 +391,8 @@
     "publish_unchecked": "No se pudo comprobar el texto. Inténtalo de nuevo, por favor.",
     "publish_changed": "La plantilla se ha modificado entretanto y todavía no está publicada. Publícala de nuevo, por favor.",
     "publish_unused": "Estos campos no aparecen en el texto: {names}.",
+    "publish_same_html": "Solo ha cambiado el texto; el HTML sigue igual que en la versión publicada. La mayoría de los destinatarios ven el HTML.",
+    "publish_same_text": "Solo ha cambiado el HTML; el texto sigue igual que en la versión publicada.",
     "publish_anyway": "¿Quieres publicar la plantilla de todos modos?"
   },
   "validation": {

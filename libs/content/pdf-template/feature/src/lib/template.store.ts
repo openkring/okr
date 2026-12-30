@@ -400,6 +400,12 @@ export const TemplateStore = signalStore(
       return confirm(store.alertController, `${warnings} ${store.i18n.publish_anyway()}`, store.i18n.edit_publish(), store.i18n.cancel(), true);
     },
 
+    /** Asks whether to publish although this half of the email template is still as published. */
+    async confirmForgottenHalf(half: 'html' | 'text'): Promise<boolean> {
+      const warning = half === 'html' ? store.i18n.publish_same_html() : store.i18n.publish_same_text();
+      return confirm(store.alertController, `${warning} ${store.i18n.publish_anyway()}`, store.i18n.edit_publish(), store.i18n.cancel(), true);
+    },
+
     async confirmRenamePlaceholders(from: string, to: string): Promise<boolean> {
       return confirm(store.alertController, alertText(store.i18n.rename_placeholders(), { from, to }), store.i18n.ok(), store.i18n.cancel(), true);
     },

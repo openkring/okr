@@ -4,7 +4,7 @@ import type { Field, FieldType } from '@okr/shared-models';
 import { newTemplateVersion } from './pdf-template.util';
 import { newTemplateField, withFieldOrder } from './template-editor.util';
 import { checkTemplateFields, type TemplateFinding } from './template-fields.util';
-import { DRAFT_CONTENT, isSameDraft, passesFieldCheck, type PublishSteps, runPublish, storedPreviewVersion } from './template-publish.util';
+import { DRAFT_CONTENT, forgottenHalf, isSameDraft, passesFieldCheck, type PublishSteps, runPublish, storedPreviewVersion } from './template-publish.util';
 
 const parse = Handlebars.parse;
 const field = (key: string, type: FieldType = 'text', extra: object = {}) =>
@@ -170,5 +170,23 @@ describe('storedPreviewVersion', () => {
   it('asks to store the draft when it was edited or nothing is stored yet', () => {
     expect(storedPreviewVersion([v3, v2, v1], 3, 2, true)).toBeUndefined();
     expect(storedPreviewVersion([], 1, 0, false)).toBeUndefined();
+  });
+});
+
+describe('forgottenHalf', () => {
+  const published = { html: '<p>alt</p>', text: 'alt' };
+
+  it('names the half that stayed as published', () => {
+    expect(forgottenHalf({ html: '<p>alt</p>', text: 'neu' }, published)).toBe('html');
+    expect(forgottenHalf({ html: '<p>neu</p>', text: 'alt' }, published)).toBe('text');
+  });
+
+  it('is quiet when both or none changed', () => {
+    expect(forgottenHalf({ html: '<p>neu</p>', text: 'neu' }, published)).toBeUndefined();
+    expect(forgottenHalf({ ...published }, published)).toBeUndefined();
+  });
+
+  it('is quiet before the first publish', () => {
+    expect(forgottenHalf({ html: '<p>neu</p>', text: '' }, undefined)).toBeUndefined();
   });
 });

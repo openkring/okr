@@ -48,6 +48,19 @@ export function storedPreviewVersion<T extends Pick<TemplateVersionModel, 'versi
 // Publishing
 // ──────────────────────────────────────────
 
+/**
+ * The half of an email template that is still as published while the other one was changed: most likely forgotten,
+ * because HTML and text are edited apart. `undefined` when both or none changed, or nothing is published yet.
+ */
+export function forgottenHalf(
+  draft: Pick<TemplateVersionModel, 'html' | 'text'>, published: Pick<TemplateVersionModel, 'html' | 'text'> | undefined,
+): 'html' | 'text' | undefined {
+  if (!published) return undefined;
+  const isHtmlSame = isSameDraft(draft, published, ['html']);
+  if (isHtmlSame === isSameDraft(draft, published, ['text'])) return undefined;
+  return isHtmlSame ? 'html' : 'text';
+}
+
 /** Why the check of the fields stops publishing. */
 export type FieldCheckProblem = 'findings' | 'unchecked';
 

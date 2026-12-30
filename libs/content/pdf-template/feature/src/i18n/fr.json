@@ -391,6 +391,8 @@
     "publish_unchecked": "Le texte n’a pas pu être vérifié. Réessaie, s’il te plaît.",
     "publish_changed": "Le modèle a été modifié entre-temps et n’est pas encore publié. Publie-le encore une fois, s’il te plaît.",
     "publish_unused": "Ces champs n’apparaissent pas dans le texte : {names}.",
+    "publish_same_html": "Seul le texte a changé, le HTML est encore celui de la version publiée. La plupart des destinataires voient le HTML.",
+    "publish_same_text": "Seul le HTML a changé, le texte est encore celui de la version publiée.",
     "publish_anyway": "Veux-tu quand même publier le modèle ?"
   },
   "validation": {

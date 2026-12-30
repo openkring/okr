@@ -20,7 +20,7 @@ import { ChangeConfirmation, ChangeConfirmationI18n } from '@okr/shared-ui';
 import { downloadFromUrl } from '@okr/shared-util-angular';
 import { fill, MAIL_LAYOUT_WIDTH, MAIL_WIDE_LAYOUT_WIDTH, mailLayoutWidth, safeStructuredClone, SYSTEM_TENANT, withFrameZoomGuard } from '@okr/shared-util-core';
 import {
-  checkTemplateFields, DRAFT_CONTENT, emailPublishProblem, footerChoices, hasTextHalf, HbsParse, insertAt, isSameDraft, newTemplateField, newTemplateVersion, passesFieldCheck, prettifyJson, previewPayload, renameInTexts,
+  checkTemplateFields, DRAFT_CONTENT, emailPublishProblem, footerChoices, forgottenHalf, hasTextHalf, HbsParse, insertAt, isSameDraft, newTemplateField, newTemplateVersion, passesFieldCheck, prettifyJson, previewPayload, renameInTexts,
   runPublish, starterEmailLayoutVersion, starterFooterVersion, storedPreviewVersion, TemplateFinding, withFieldOrder,
 } from '@okr/content-pdf-template-util';
 import { TemplateService } from '@okr/content-pdf-template-data-access';
@@ -729,7 +729,11 @@ export class TemplateEditPage implements OnDestroy {
       },
     });
     // a faulty footer would be left out of every mail and page, so the server renders it first
-    return isAccepted && (!this.isFooter() || this.store.checkFooter(this.templateKey(), draft.version));
+    if (!isAccepted || (this.isFooter() && !await this.store.checkFooter(this.templateKey(), draft.version))) return false;
+    if (!this.isTextTemplate()) return true;
+    const currentNo = this._templateResource.value()?.currentVersion;
+    const half = forgottenHalf(draft, this._versions.value()?.find((v: TemplateVersionModel) => v.version === currentNo));
+    return !half || this.store.confirmForgottenHalf(half);
   }
 
   /** Switch tabs; generating the preview automatically when the preview tab opens. */
