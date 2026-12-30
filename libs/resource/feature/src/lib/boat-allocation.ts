@@ -48,10 +48,12 @@ type StrategyLine = { type: string; text: string; flags: string; price: number; 
     .grid { display: grid; gap: 2px; padding: 8px; min-width: fit-content; }
     .head, .row-head { font-weight: 600; padding: 6px 8px; background: #A3C0E1; color: #000; position: sticky; }
     .head { top: 0; z-index: 2; }
+    .head:first-child { left: 0; z-index: 3; }
     .row-head { left: 0; z-index: 1; display: flex; flex-direction: column; gap: 2px; }
     /* the class label takes the space the unallocated-boats drop zone leaves and centers in it */
     .type-label { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; }
-    .cell { padding: 0; }
+    /* isolate: ion-input carries its own z-index and would paint over the sticky headers */
+    .cell { padding: 0; isolation: isolate; }
     .drop { min-height: 28px; }
     .target { --background: #CEDCEB; --color: #000; --padding-start: 4px; --padding-top: 0; --padding-bottom: 0;
       font-weight: 600; text-align: center; min-height: 26px; }
@@ -62,9 +64,10 @@ type StrategyLine = { type: string; text: string; flags: string; price: number; 
     .empty { cursor: pointer; }
     .boat { cursor: pointer; }
     .match { background: var(--ion-color-warning); font-weight: 600; }
-    .strategy { padding: 8px 12px; overflow-x: auto; }
+    /* scrolls with the page, like the grid: a scroller of its own would slide out of view with it */
+    .strategy { padding: 8px 12px; min-width: fit-content; }
     .strategy h3 { font-size: 1em; font-weight: 600; margin: 0 0 4px 0; }
-    /* columns size to their content and the wrapper scrolls, rather than squeezing to fit */
+    /* columns size to their content and the page scrolls, rather than squeezing to fit */
     .strategy table { border-collapse: collapse; width: max-content; min-width: 100%; }
     .strategy th, .strategy td { border: 1px solid var(--ion-color-medium); padding: 3px 8px; text-align: left; vertical-align: top; min-width: 7rem; }
     .strategy thead th, .strategy tbody th { background: #A3C0E1; color: #000; white-space: nowrap; }
@@ -107,7 +110,9 @@ type StrategyLine = { type: string; text: string; flags: string; price: number; 
       (searchTermChanged)="searchTerm.set($event)" />
   </ion-header>
 
-  <ion-content>
+  <!-- scrollX: ion-content clips horizontally by default, which cut the grid off on small screens.
+       It has to be the scroller itself: an overflow wrapper would break the sticky header row. -->
+  <ion-content [scrollX]="true">
     @if (store.isLoading()) {
       <okr-spinner />
     } @else if (boats().length === 0) {
