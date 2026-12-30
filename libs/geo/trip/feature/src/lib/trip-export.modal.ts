@@ -89,6 +89,11 @@ export class TripExportModal {
     inject(DestroyRef).onDestroy(() => (this.isClosed = true));
   }
 
+  /** The component lives on until the closing animation ends; a load that finishes meanwhile must not save a file. */
+  public ionViewWillLeave(): void {
+    this.isClosed = true;
+  }
+
   /******************************* actions *************************************** */
   protected async download(): Promise<void> {
     if (!this.formValid() || this.state() !== 'form') return;
