@@ -21,6 +21,7 @@ import { join } from 'node:path';
 import { stampNgswVersion } from './stamp-ngsw-version.mjs';
 import { parseReleaseArgs, singleAppProblem, appVersionPatch, fillMissingEnv } from './release-all.logic.mjs';
 import { releaseApps, writeAppVersion } from './release-all.mjs';
+import { pushRelease } from './release-push.mjs';
 import { openWindowSafe, closeWindowSafe } from './security-window.mjs';
 import {
   repoRoot, SITES, PROD_APP, run, capture, ask, confirm, closePrompts, abort, bump, readVersion, writeVersion,
@@ -207,7 +208,7 @@ async function releaseApp(app, kindArg = null) {
     run('git', ['commit', '-o', 'package.json', '-m', `release: v${next}`]);
     run('git', ['tag', '-a', `v${next}`, '-m', `release v${next}`]);
     if (await confirm(`Push commit + tag v${next} to origin/main?`, true)) {
-      run('git', ['push', '--atomic', 'origin', 'HEAD:main', `v${next}`]);
+      pushRelease({ cwd: repoRoot, tag: `v${next}` });
       push = true;
     } else {
       console.log(`  Not pushed. Push later with:  git push --atomic origin HEAD:main v${next}`);

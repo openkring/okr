@@ -8,6 +8,8 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
+import { pushRelease } from './release-push.mjs';
+
 export const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkgPath = join(repoRoot, 'package.json');
 
@@ -333,6 +335,6 @@ export function commitPointers(apps, version, push, { callerPushes = false } = {
   const paths = changed.map((a) => `apps/${a}`);
   run('git', ['add', ...paths]);
   run('git', ['commit', '-o', ...paths, '-m', `chore(submodules): Pointer -- ngsw-Stempel v${version} (${changed.length} ${changed.length === 1 ? 'app' : 'apps'})`]);
-  if (push) run('git', ['push', 'origin', 'HEAD:main']);
+  if (push) pushRelease({ cwd: repoRoot });
   else if (!callerPushes) console.log('  Pointer bump not pushed. Later:  git push origin HEAD:main');
 }

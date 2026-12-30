@@ -14,6 +14,7 @@ import { join } from 'node:path';
 
 import { stampNgswVersion } from './stamp-ngsw-version.mjs';
 import { writeTestSummary } from './release-summary.mjs';
+import { pushRelease } from './release-push.mjs';
 import {
   repoRoot, SITES, APPS, PROD_APP, run, ask, closePrompts, abort, bump, readVersion, writeVersion,
   preflight, runGates, verifyLive, commitSubmoduleStamp, commitPointers,
@@ -306,7 +307,9 @@ function gitPhase(version) {
   if (dryRun) console.log(`    (dry run) would: commitPointers(${plural(ctx.apps.length, 'app')}, ${tag}, no push) — one pointer commit`);
   else commitPointers(ctx.apps, version, false, { callerPushes: true });
   done('pointer commit');
-  g('push', ['push', '--atomic', 'origin', 'HEAD:main', tag]);
+  // A real run also merges origin/main first when it moved by planning only.
+  if (dryRun) g('push', ['push', '--atomic', 'origin', 'HEAD:main', tag]);
+  else { ctx.gitCurrent = 'push'; pushRelease({ cwd: repoRoot, tag }); }
   done(`push HEAD:main + ${tag}`);
 }
 
