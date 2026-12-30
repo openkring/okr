@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AvatarInfo, TripModel, UserModel } from '@okr/shared-models';
 
 import {
-  applyExportRules, buildStatsRows, canExportTrips, newTripExportFormData, selectTripsForExport, sumPerYear,
+  applyExportRules, buildStatsRows, canExportTrips, isConnectionError, newTripExportFormData, selectTripsForExport, sumPerYear,
   TripExportFormData, TripExportLookup
 } from './trip-export.util';
 
@@ -122,6 +122,15 @@ describe('comparison', () => {
     const [row] = buildStatsRows([trip({ resource: B1, startDate: '20200504', state: 'deleted' }), trip({ resource: B1 })], data, lookup, 2026);
     expect(row.years.map((y) => y.year)).toEqual([2026]);
   });
+  it('starts at the first year that has figures, not at a trip that gives none', () => {
+    const guestBoat = trip({ resource: avatar('', '', 'Gastboot'), startDate: '20200504' });
+    const [row] = buildStatsRows([guestBoat, trip({ resource: B1 })], data, lookup, 2026);
+    expect(row.years.map((y) => y.year)).toEqual([2026]);
+  });
+  it('copes with a very large number of trips', () => {
+    const many = new Array<TripModel>(200_000).fill(trip({ resource: B1, distance: 1 }));
+    expect(buildStatsRows(many, data, lookup, 2026)[0]).toMatchObject({ trips: 200_000, years: [{ year: 2026, trips: 200_000 }] });
+  });
   it('ignores mistyped dates', () => {
     const bad = ['10260504', '20620504', '', '0202605'].map((startDate) => trip({ resource: B1, startDate }));
     const [row] = buildStatsRows([...bad, trip({ resource: B1 })], data, lookup, 2026);
@@ -135,6 +144,21 @@ describe('comparison', () => {
       trip({ resource: B1, startDate: '20250504', distance: 10 }), trip({ resource: B2, startDate: '20250504', distance: 20 })
     ], data, lookup, 2025);
     expect(sumPerYear(result)).toEqual([{ year: 2025, km: 30, trips: 2 }]);
+  });
+});
+
+describe('isConnectionError', () => {
+  it('knows a server that cannot be reached', () => {
+    expect(isConnectionError({ code: 'unavailable' })).toBe(true);
+    expect(isConnectionError({ code: 'deadline-exceeded' })).toBe(true);
+  });
+  it('blames the connection for any error while the device is offline', () => {
+    expect(isConnectionError(new Error('x'), false)).toBe(true);
+  });
+  it('is false for every other error', () => {
+    expect(isConnectionError({ code: 'permission-denied' })).toBe(false);
+    expect(isConnectionError(new Error('no canvas'))).toBe(false);
+    expect(isConnectionError(undefined)).toBe(false);
   });
 });
 

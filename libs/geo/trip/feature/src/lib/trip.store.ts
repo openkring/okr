@@ -20,7 +20,7 @@ import { LocationService } from '@okr/location-data-access';
 import { CalEventService } from '@okr/calendar-calevent-data-access';
 
 import { TripService } from '@okr/trip-data-access';
-import { canExportTrips, copyTrip as buildTripCopy, findOpenTripForBoat, findTrainingCrews, getTripLabel, getTripRanges, groupTripsByDay, hasEarlierTripMonths, isCoxOptional, matchesStateFilter, mergeTrips, newTrip, toCoxedType, TRIP_I18N_KEYS, TripReport } from '@okr/trip-util';
+import { canExportTrips, copyTrip as buildTripCopy, findOpenTripForBoat, findTrainingCrews, getTripLabel, getTripRanges, groupTripsByDay, hasEarlierTripMonths, isCoxOptional, isTripDeleted, matchesStateFilter, mergeTrips, newTrip, toCoxedType, TRIP_I18N_KEYS, TripReport } from '@okr/trip-util';
 
 
 /**
@@ -177,8 +177,9 @@ export const TripStore = signalStore(
         // legacy trips predate the `type` field — treat them as 'logbuch' (the original, sole type)
         (trip.type || 'logbuch') === type &&
         // soft-deleted trips stay out of the list unless explicitly asked for (AOC uses its own query);
-        // 'cancelled' is the trip_state category item name for the model's 'deleted' state.
-        (trip.state !== 'deleted' || selectedState === 'cancelled') &&
+        // 'cancelled' is the trip_state category item name for the model's 'deleted' state;
+        // matchesStateFilter keeps the purged ones ('deleted.permanent') out of it too.
+        (!isTripDeleted(trip.state) || selectedState === 'cancelled') &&
         nameMatches(trip.index, searchTerm) &&
         yearMatches(trip.startDate, store.selectedYear()) &&
         matchesStateFilter(trip.state, selectedState)

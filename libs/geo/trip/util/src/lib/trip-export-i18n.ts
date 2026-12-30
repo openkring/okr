@@ -35,6 +35,7 @@ export const TRIP_EXPORT_I18N_KEYS = {
   save_file:          PFX + 'result.save',
   empty:              PFX + 'result.empty',
   error:              PFX + 'result.error',
+  failed:             PFX + 'result.failed',
 
   // file contents
   chart_title_suffix: PFX + 'chart_title_suffix',

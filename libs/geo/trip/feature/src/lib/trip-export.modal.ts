@@ -10,7 +10,7 @@ import { DateFormat, getTodayStr } from '@okr/shared-util-core';
 import { needsFreshTap, saveExportFile } from '@okr/shared-util-angular';
 
 import { TripExportForm } from '@okr/trip-ui';
-import { newTripExportFormData, TRIP_EXPORT_I18N_KEYS, TripExportFormData, TripExportI18n } from '@okr/trip-util';
+import { isConnectionError, newTripExportFormData, TRIP_EXPORT_I18N_KEYS, TripExportFormData, TripExportI18n } from '@okr/trip-util';
 
 import { TripExportFile, TripExportService } from './trip-export.service';
 
@@ -121,10 +121,10 @@ export class TripExportModal {
     if (!file || this.isSaving) return;
     this.isSaving = true; // a second tap must not open a second share sheet
     try {
-      await this.save(file);
-      this.file = undefined;
+      // closed the share sheet: the file stays ready
+      if (await this.save(file)) this.file = undefined;
     } catch (error) {
-      if (isShareCancel(error)) return; // the share sheet was just closed: the file stays ready
+      if (isShareCancel(error)) return; // the native share sheet reports the same as an error
       this.file = undefined;
       this.showError(error);
     } finally {
@@ -142,14 +142,15 @@ export class TripExportModal {
     if (person) this.formData.update((data) => ({ ...data, person }));
   }
 
-  private async save(file: TripExportFile): Promise<void> {
-    await saveExportFile(file.blob, file.fileName, file.kind, file.audit);
-    this.showForm('');
+  private async save(file: TripExportFile): Promise<boolean> {
+    const isSaved = await saveExportFile(file.blob, file.fileName, file.kind, file.audit);
+    if (isSaved) this.showForm('');
+    return isSaved;
   }
 
   private showError(error: unknown): void {
     console.error('TripExportModal: the export failed:', error);
-    this.showForm(this.i18n.error());
+    this.showForm(isConnectionError(error, navigator.onLine) ? this.i18n.error() : this.i18n.failed());
   }
 
   private showForm(message: string): void {

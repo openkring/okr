@@ -65,7 +65,8 @@
       "ready": "Der Download ist bereit",
       "save": "Datei sichern",
       "empty": "Für diese Auswahl gibt es keine Ausfahrten.",
-      "error": "Die Daten konnten nicht geladen werden. Prüfe deine Verbindung und versuche es noch einmal."
+      "error": "Die Daten konnten nicht geladen werden. Prüfe deine Verbindung und versuche es noch einmal.",
+      "failed": "Der Export hat nicht geklappt. Lade die App neu und versuche es noch einmal."
     },
     "chart_title_suffix": "km pro Jahr",
     "col": {

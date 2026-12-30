@@ -65,7 +65,8 @@
       "ready": "La descarga está lista",
       "save": "Guardar el archivo",
       "empty": "No hay salidas para esta selección.",
-      "error": "No se pudieron cargar los datos. Comprueba tu conexión e inténtalo de nuevo."
+      "error": "No se pudieron cargar los datos. Comprueba tu conexión e inténtalo de nuevo.",
+      "failed": "La exportación no ha funcionado. Vuelve a cargar la aplicación e inténtalo de nuevo."
     },
     "chart_title_suffix": "km por año",
     "col": {

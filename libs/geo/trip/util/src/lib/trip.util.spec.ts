@@ -14,6 +14,7 @@ import {
   hasParticipant,
   isSameParticipant,
   uniqueParticipants,
+  isTripDeleted,
   matchesStateFilter,
   compareTripDate,
   formatTripTime,
@@ -206,6 +207,16 @@ describe('formatTripTime', () => {
   });
 });
 
+describe('isTripDeleted', () => {
+  it.each(['deleted', 'deleted.permanent'])('%s is gone from the lists', (state) => {
+    expect(isTripDeleted(state)).toBe(true);
+  });
+
+  it.each(['open', 'closed', 'closed.corr', 'deleted.corr', 'deleted.corr.rev', '', undefined])('%s stays', (state) => {
+    expect(isTripDeleted(state)).toBe(false);
+  });
+});
+
 describe('matchesStateFilter', () => {
   it('all matches everything', () => {
     expect(matchesStateFilter('open', 'all')).toBe(true);
@@ -225,6 +236,7 @@ describe('matchesStateFilter', () => {
 
   it('cancelled matches the deleted state', () => {
     expect(matchesStateFilter('deleted', 'cancelled')).toBe(true);
+    expect(matchesStateFilter('deleted.permanent', 'cancelled')).toBe(false);
     expect(matchesStateFilter('open', 'cancelled')).toBe(false);
   });
 

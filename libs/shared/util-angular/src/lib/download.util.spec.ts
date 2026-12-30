@@ -163,6 +163,20 @@ describe('download.util', () => {
       expect(revoke).toHaveBeenCalledWith('blob:x');
     });
 
+    it.each([
+      ['closed', new DOMException('Abort', 'AbortError'), false, 0],
+      ['used', undefined, true, 1],
+    ])('a share sheet that was %s: reports whether the file was handed over, and logs only that', async (_, failure, saved, logged) => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true }));
+      const share = failure ? vi.fn().mockRejectedValue(failure) : vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { ...navigator, share, canShare: () => true });
+      const blob = new Blob(['x']);
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, blob: () => Promise.resolve(blob) }));
+      vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: vi.fn() });
+      expect(await saveExportFile(blob, 'a.json', 'json', audit)).toBe(saved);
+      expect(activities).toHaveLength(logged);
+    });
+
     it('needsFreshTap is true on a touch device', () => {
       vi.stubGlobal('matchMedia', () => ({ matches: true }));
       expect(needsFreshTap()).toBe(true);

@@ -1,8 +1,8 @@
 import { AvatarInfo, TRACKER_TRIP_TYPE, TripModel, UserModel } from '@okr/shared-models';
 import { getFullName, isPrivilegedOr } from '@okr/shared-util-core';
 
-import { aggregateTripStats, TRIP_COUNTING_STATES } from './trip-stats.util';
-import { formatTripTime } from './trip.util';
+import { aggregateTripStats } from './trip-stats.util';
+import { formatTripTime, isTripDeleted } from './trip.util';
 
 /** First year the export knows; an earlier date in a trip is a typing error. */
 export const MIN_EXPORT_YEAR = 2000;
@@ -39,9 +39,6 @@ export interface TripStatsExportRow {
   years: TripStatsYear[]; // only in the comparison, without gaps
 }
 
-/** «deleted.permanent» is the tombstone of «Logbuch aufräumen»; `deleted.corr` stays, it counts in the statistics. */
-const DELETED_STATES: ReadonlySet<string> = new Set(['deleted', 'deleted.permanent']);
-
 /** Who may export the Logbuch (spec 1.252 §3). A gate in the interface; the rules let every member read the trips. */
 export function canExportTrips(user?: UserModel): boolean {
   return isPrivilegedOr('resourceAdmin', user);
@@ -71,7 +68,7 @@ export function selectTripsForExport(trips: TripModel[], data: TripExportFormDat
   if (data.listType !== 'trips') return selected;
   return selected
     // legacy trips predate the `type` field and belong to the Logbuch
-    .filter((trip) => (trip.type || 'logbuch') === listId && !DELETED_STATES.has(trip.state))
+    .filter((trip) => (trip.type || 'logbuch') === listId && !isTripDeleted(trip.state))
     .sort((a, b) => startOf(a).localeCompare(startOf(b)));
 }
 
@@ -84,17 +81,20 @@ export function buildStatsRows(
   const counted = isComparison ? trips.filter((trip) => isExportYear(yearOf(trip), currentYear)) : trips;
   const total = aggregateTripStats(counted, entityType);
 
+  const isShown = (key: string): boolean => entityType === 'boats' || !data.person || key === data.person.key;
+
   const perYear: { year: number; entries: ReturnType<typeof aggregateTripStats> }[] = [];
   if (isComparison) {
-    const years = counted.filter((trip) => TRIP_COUNTING_STATES.has(trip.state)).map(yearOf);
-    for (let year = Math.min(...years); year <= currentYear; year++) {
-      perYear.push({ year, entries: aggregateTripStats(counted.filter((trip) => yearOf(trip) === year), entityType) });
+    for (let year = MIN_EXPORT_YEAR; year <= currentYear; year++) {
+      const entries = aggregateTripStats(counted.filter((trip) => yearOf(trip) === year), entityType);
+      // start with the first year that has figures; a gap after it stays
+      if (perYear.length > 0 || Object.keys(entries).some(isShown)) perYear.push({ year, entries });
     }
   }
 
   const stored = storedNames(counted, entityType);
   return Object.entries(total)
-    .filter(([key]) => entityType === 'boats' || !data.person || key === data.person.key)
+    .filter(([key]) => isShown(key))
     .map(([key, { km, count }]) => ({
       key,
       ...nameOf(key, entityType, lookup, stored.get(key)),
@@ -103,6 +103,12 @@ export function buildStatsRows(
       years: perYear.map(({ year, entries }) => ({ year, km: roundKm(entries[key]?.km ?? 0), trips: entries[key]?.count ?? 0 }))
     }))
     .sort((a, b) => b.km - a.km || a.name.localeCompare(b.name));
+}
+
+/** True when the server could not be reached, so that trying again later can help. */
+export function isConnectionError(error: unknown, isOnline = true): boolean {
+  const code = (error as { code?: unknown } | undefined)?.code;
+  return !isOnline || code === 'unavailable' || code === 'deadline-exceeded';
 }
 
 /** The total per year over all rows of a comparison. */

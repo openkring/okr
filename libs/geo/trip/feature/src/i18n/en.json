@@ -65,7 +65,8 @@
       "ready": "The download is ready",
       "save": "Save file",
       "empty": "There are no trips for this selection.",
-      "error": "The data could not be loaded. Check your connection and try again."
+      "error": "The data could not be loaded. Check your connection and try again.",
+      "failed": "The export did not work. Reload the app and try again."
     },
     "chart_title_suffix": "km per year",
     "col": {
