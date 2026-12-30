@@ -31,6 +31,8 @@ export function teamGroupKeys(groups: { okey: string, tags?: string }[]): Set<st
 
 /**
  * Active members of the given org who are in no team: no current membership in a group of `teamKeys`.
+ * Active means the same as in the list of active members: state `active`, entered and not yet left. The state alone is
+ * not enough, as a membership that ended may still carry it.
  * A group membership counts while it has no exit date or one on/after `today` (yyyymmdd).
  * The memberships must be tenant-scoped by the caller's query and include the group memberships.
  */
@@ -50,7 +52,8 @@ export function noTeamFindings(
   const seen = new Set<string>();
   const members: MembershipModel[] = [];
   for (const m of memberships) {
-    if (m.orgKey !== orgKey || m.memberModelType !== 'person' || m.state !== 'active' || m.relIsLast !== true) continue;
+    if (m.orgKey !== orgKey || m.orgModelType !== 'org' || m.memberModelType !== 'person' || m.state !== 'active') continue;
+    if (hasMembershipEnded(m, today) || !hasMembershipStarted(m, today)) continue;
     if (inTeam.has(m.memberKey) || seen.has(m.memberKey)) continue;
     seen.add(m.memberKey);
     members.push(m);

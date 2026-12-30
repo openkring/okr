@@ -173,14 +173,27 @@ describe('noTeamFindings', () => {
     expect(endsToday).toEqual([]);
   });
 
-  it('ignores passive members, orgs as members, older memberships and other orgs', () => {
+  it('ignores passive members, orgs as members, ended memberships and other orgs', () => {
     const result = noTeamFindings([
       active({ okey: 'a', memberKey: 'p/a', state: 'passive' }),
       active({ okey: 'b', memberKey: 'p/b', memberModelType: 'org' }),
-      active({ okey: 'c', memberKey: 'p/c', relIsLast: false }),
+      active({ okey: 'c', memberKey: 'p/c', relIsLast: false, dateOfExit: '20251231' }),
       active({ okey: 'd', memberKey: 'p/d', orgKey: 'other' }),
     ], 'scs', new Set(['t1']), today, texts);
     expect(result).toEqual([]);
+  });
+
+  it('ignores a last membership that has ended although its state is still active', () => {
+    const result = noTeamFindings([active({ relIsLast: true, dateOfExit: '20251231' })], 'scs', new Set(), today, texts);
+    expect(result).toEqual([]);
+  });
+
+  it('takes the current membership, not the planned one, when a category change is ahead', () => {
+    const result = noTeamFindings([
+      active({ okey: 'next', dateOfEntry: '20270101', relIsLast: true }),
+      active({ okey: 'now', dateOfExit: '20261231', relIsLast: false }),
+    ], 'scs', new Set(), today, texts);
+    expect(result.map(f => f.id)).toEqual(['now']);
   });
 
   it('lists everyone active when the tenant has no team group yet', () => {
