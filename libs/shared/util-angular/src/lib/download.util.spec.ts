@@ -33,7 +33,7 @@ vi.mock('@capacitor/browser', () => ({
 
 vi.mock('@capacitor/filesystem', () => ({
   Directory: { Cache: 'CACHE' },
-  Filesystem: { writeFile: vi.fn() }
+  Filesystem: { writeFile: vi.fn(), rmdir: vi.fn() }
 }));
 
 vi.mock('@capacitor/share', () => ({
@@ -146,7 +146,8 @@ describe('download.util', () => {
         const { saveAs } = await import('file-saver');
         vi.mocked(Share.share).mockResolvedValue({ activityType: '' });
         await exportCsv([['A'], ['1']], 'test.xlsx', undefined, audit);
-        expect(Filesystem.writeFile).toHaveBeenCalledWith(expect.objectContaining({ path: 'test.csv', directory: 'CACHE' }));
+        expect(Filesystem.writeFile).toHaveBeenCalledWith(expect.objectContaining({ path: 'shared-files/test.csv', directory: 'CACHE' }));
+        expect(Filesystem.rmdir).toHaveBeenCalledWith({ path: 'shared-files', directory: 'CACHE', recursive: true });
         expect(Share.share).toHaveBeenCalledWith({ url: 'file:///cache/test.csv', title: 'test.csv' });
         expect(saveAs).not.toHaveBeenCalled();
         expect(activities).toHaveLength(1);
@@ -156,6 +157,13 @@ describe('download.util', () => {
         vi.mocked(Share.share).mockRejectedValue(new Error('Share canceled'));
         await expect(exportCsv([['A'], ['1']], 'test.csv', undefined, audit)).resolves.toBeUndefined();
         expect(activities).toHaveLength(0);
+      });
+
+      it('Android cannot tell a closed sheet from a share, so the export is logged', async () => {
+        vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('android');
+        vi.mocked(Share.share).mockRejectedValue(new Error('Share canceled'));
+        await exportCsv([['A'], ['1']], 'test.csv', undefined, audit);
+        expect(activities).toHaveLength(1);
       });
 
       it('passes on any other failure', async () => {

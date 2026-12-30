@@ -12,6 +12,7 @@ import { auditExport, DateFormat, type ExportAudit, getTodayStr, toStoragePath }
 
 import { error, showToast } from './alert.util';
 import { recoverFromStaleChunk } from './chunk-load-error-handler';
+import { clearSharedFiles, SHARED_FILES_DIR } from './offline-area-clear.util';
 // import * as papa from 'papaparse'; // for csv conversions
 
 /**
@@ -340,7 +341,9 @@ export function downloadFileAndStore(file: File) {
  * @returns false when the share sheet was closed without sharing: nothing was exported, so nothing is reported
  */
   export async function saveExportFile(blob: Blob, fileName: string, kind: string, audit: Required<ExportAudit>): Promise<boolean> {
-    if (needsFreshTap()) {
+    if (Capacitor.isNativePlatform()) {
+      if (!await saveBlob(blob, fileName)) return false;
+    } else if (needsFreshTap()) {
       const url = URL.createObjectURL(blob);
       try {
         if (!await downloadFile(url, fileName)) return false;
@@ -376,7 +379,7 @@ export function downloadFileAndStore(file: File) {
  * Save a file built in the app: the share sheet in the native app, straight to disk everywhere else.
  * The native web view ignores `<a download>`, so `saveAs` does nothing there and reports no error. This also holds for
  * the iOS app on a Mac.
- * @returns false when the native share sheet was closed without sharing
+ * @returns false when the native share sheet was closed without sharing (iOS only, Android cannot tell)
  */
   async function saveBlob(blob: Blob, fileName: string): Promise<boolean> {
     if (!Capacitor.isNativePlatform()) {
@@ -387,8 +390,9 @@ export function downloadFileAndStore(file: File) {
       await shareNatively(blob, fileName);
       return true;
     } catch (ex) {
-      // closing the share sheet rejects with «Share canceled»: the normal way to leave it
-      if (/cancel/i.test(ex instanceof Error ? ex.message : String(ex))) return false;
+      // Closing the share sheet rejects with exactly this message: the normal way to leave it. Android also sends it
+      // when a target was picked that never left the app, so there it counts as handed over (and is audited).
+      if ((ex instanceof Error ? ex.message : String(ex)) === 'Share canceled') return Capacitor.getPlatform() === 'android';
       throw ex;
     }
   }
@@ -396,7 +400,10 @@ export function downloadFileAndStore(file: File) {
 /** Write the file to the app's cache and open the native share sheet with it. Rejects when the sheet is closed. */
   async function shareNatively(blob: Blob, fileName: string): Promise<void> {
     const data = await blobToBase64(blob);
-    const written = await Filesystem.writeFile({ path: fileName, data, directory: Directory.Cache });
+    await clearSharedFiles();
+    const written = await Filesystem.writeFile({
+      path: `${SHARED_FILES_DIR}/${fileName}`, data, directory: Directory.Cache, recursive: true,
+    });
     await Share.share({ url: written.uri, title: fileName });
   }
 

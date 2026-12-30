@@ -6,11 +6,28 @@ const rmdir = vi.fn();
 
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => isNativePlatform() } }));
 vi.mock('@capacitor/filesystem', () => ({
-  Directory: { LibraryNoCloud: 'LIBRARY_NO_CLOUD' },
+  Directory: { LibraryNoCloud: 'LIBRARY_NO_CLOUD', Cache: 'CACHE' },
   Filesystem: { readdir: (o: unknown) => readdir(o), rmdir: (o: unknown) => rmdir(o) }
 }));
 
-import { clearOfflineAreasOfUser } from './offline-area-clear.util';
+import { clearOfflineAreasOfUser, clearSharedFiles } from './offline-area-clear.util';
+
+describe('clearSharedFiles', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('removes the shared files on native, and a missing folder is no error', async () => {
+    isNativePlatform.mockReturnValue(true);
+    rmdir.mockRejectedValueOnce(new Error('missing'));
+    await expect(clearSharedFiles()).resolves.toBeUndefined();
+    expect(rmdir).toHaveBeenCalledWith({ path: 'shared-files', directory: 'CACHE', recursive: true });
+  });
+
+  it('does nothing off native', async () => {
+    isNativePlatform.mockReturnValue(false);
+    await clearSharedFiles();
+    expect(rmdir).not.toHaveBeenCalled();
+  });
+});
 
 describe('clearOfflineAreasOfUser', () => {
   beforeEach(() => {

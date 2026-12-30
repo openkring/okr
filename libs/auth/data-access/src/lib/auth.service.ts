@@ -7,7 +7,7 @@ import { doc, getDoc } from 'firebase/firestore';
 
 import { AUTH, ENV, FIRESTORE, activeFirebaseApp } from '@okr/shared-config';
 import { AuthCredentials, UserCollection, UserModel } from '@okr/shared-models';
-import { AlertService, clearOfflineAreasOfUser, confirm, navigateByUrl } from '@okr/shared-util-angular';
+import { AlertService, clearOfflineAreasOfUser, clearSharedFiles, confirm, navigateByUrl } from '@okr/shared-util-angular';
 import { clearOfflineSnapshots, die, isUserOfTenant, warn } from '@okr/shared-util-core';
 import { I18nService } from '@okr/shared-i18n';
 import { ActivityService } from '@okr/activity-data-access';
@@ -414,6 +414,8 @@ export class AuthService {
             new Promise<void>(resolve => setTimeout(resolve, LOGOUT_AUDIT_TIMEOUT_MS)),
           ]);
         }
+        // Exported files with personal data as well; not awaited, it never fails.
+        void clearSharedFiles();
         await this.clearMatrixCredentials();
         await this.alertService.showToast(this.i18n.logout_conf());
         return true;
@@ -433,6 +435,7 @@ export class AuthService {
   public async signOutAfterAccountDeletion(): Promise<void> {
     await signOut(this.auth).catch((ex) => console.warn('AuthService.signOutAfterAccountDeletion: signOut failed:', ex));
     clearOfflineSnapshots('user.');
+    void clearSharedFiles();
     await this.clearMatrixCredentials().catch(() => undefined);
   }
 
