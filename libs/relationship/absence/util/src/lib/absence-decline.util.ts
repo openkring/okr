@@ -1,5 +1,5 @@
 import { CalEventModel, InvitationModel } from '@okr/shared-models';
-import { addDuration, getCaleventLastDay, isCaleventAttendanceClosed, prettyFormatDate } from '@okr/shared-util-core';
+import { addDuration, addTime, getCaleventLastDay, isCaleventAttendanceClosed, prettyFormatDate } from '@okr/shared-util-core';
 
 /** An event the person has to do with, and their invitation to it when there is one. */
 export interface DeclineItem {
@@ -20,6 +20,9 @@ export interface DeclinePlan {
 /** An event that began earlier and lasts longer is missed (accepted limit, design §7). */
 const LONGEST_EVENT_DAYS = 31;
 
+/** How long an event without a duration takes, as in the calendar export. */
+const DEFAULT_DURATION_MINUTES = 60;
+
 /** The first `startDate` to ask for, so that multi-day events reaching into the period are found. */
 export function declineQueryStart(from: string): string {
   return addDuration(from, { days: -LONGEST_EVENT_DAYS });
@@ -29,9 +32,10 @@ export function declineQueryStart(from: string): string {
  * Sorts the events of `from`..`to` (both inclusive) into what declining them would do. The person takes part when they
  * have accepted, have not answered yet or hold a pending invitation. Left out: events that are over, cancelled, archived
  * or imported, and the text columns of a poll, which are dated the day they were added.
+ * `today` (StoreDate) and `now` (hh:mm) are the local wall clock.
  */
 export function planDeclines(
-  events: CalEventModel[], invitations: InvitationModel[], personKey: string, from: string, to: string, today: string,
+  events: CalEventModel[], invitations: InvitationModel[], personKey: string, from: string, to: string, today: string, now: string,
 ): DeclinePlan {
   const plan: DeclinePlan = { open: [], locked: [], organising: [] };
   const key = personKey.toLowerCase();
@@ -42,7 +46,7 @@ export function planDeclines(
     if (event.isArchived || event.columnLabel) continue;
     if (!(event.startDate <= to && getCaleventLastDay(event) >= from)) continue;
     // the lock is a group of its own, hence not part of «closed» here
-    if (isCaleventAttendanceClosed({ ...event, isLocked: false }, today)) continue;
+    if (isCaleventAttendanceClosed({ ...event, isLocked: false }, today) || hasEndedToday(event, today, now)) continue;
 
     const own = invitations.filter((i) => i.caleventKey === event.okey && isPerson(i.inviteeKey));
     const invitation = own.find((i) => i.state === 'pending') ?? own[0];
@@ -68,6 +72,19 @@ export function declineDateText(event: CalEventModel): string {
   const lastDay = getCaleventLastDay(event);
   const start = prettyFormatDate(event.startDate);
   return lastDay === event.startDate ? start : `${start} – ${prettyFormatDate(lastDay)}`;
+}
+
+/**
+ * True when an event of today has ended by `now`. A full-day event and one of several days are over only after their last
+ * day, and so is one without a readable start time.
+ */
+function hasEndedToday(event: CalEventModel, today: string, now: string): boolean {
+  if (event.startDate !== today || getCaleventLastDay(event) !== today || event.fullDay) return false;
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(event.startTime ?? '')) return false;
+  const minutes = event.durationMinutes > 0 ? event.durationMinutes : DEFAULT_DURATION_MINUTES;
+  const end = addTime(event.startTime, 0, minutes);
+  // an end that is not after the start lies on the next day
+  return end > event.startTime && end <= now;
 }
 
 function sortKey(event: CalEventModel): string {

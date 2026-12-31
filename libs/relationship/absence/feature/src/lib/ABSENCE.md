@@ -11,7 +11,8 @@ Design: `planning/specs/2026-12-31-absence-design.md`.
 meaning: `AbsenceModel` in `@okr/shared-models`.
 
 Written by the person, privileged or memberAdmin. Deleting archives and keeps the reason; only the operator reads
-archived absences, so every query carries `isArchived == false`.
+archived absences, so every query carries `isArchived == false`. The rules list every field of `AbsenceModel` and
+`AvatarInfo` and cap the texts: a new field needs a rules deploy before the app writes it.
 
 ## Store
 
@@ -34,7 +35,7 @@ Only for one's own absence, once, on save, for the events that exist then. The c
 and starts unticked each time.
 
 1. `AbsenceDeclineService.find` reads events and invitations from the server (15 s limit). An error saves nothing.
-2. `planDeclines` (`util`) sorts them into declined, locked and organised by the person; `AbsenceDeclineModal` shows them.
+2. `planDeclines` (`util`) sorts them into declined, locked and organised by the person, without those already over today; `AbsenceDeclineModal` shows them.
    Closing it saves nothing.
 3. The absence is saved. If that fails, nothing is declined.
 4. `AbsenceDeclineService.declineConfirmed` checks the age of what was confirmed. If saving took more than 15 s, nothing is

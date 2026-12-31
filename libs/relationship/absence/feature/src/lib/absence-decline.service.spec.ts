@@ -83,6 +83,13 @@ describe('AbsenceDeclineService', () => {
       expect(plan.locked.map((i) => i.event.okey)).toEqual(['c']);
     });
 
+    it('leaves out what is already over today', async () => {
+      vi.setSystemTime(new Date(2027, 0, 3, 12));
+      getDataFromServerStrict.mockResolvedValue([{ ...event('over'), startTime: '08:00' }, { ...event('later'), startTime: '18:00' }]);
+      const plan = await service.find('p1', '20270103', '20270114');
+      expect(plan.open.map((i) => i.event.okey)).toEqual(['later']);
+    });
+
     it.each([['events', getDataFromServerStrict], ['invitations', readOfInvitee]])('throws when the %s cannot be read', async (_name, read) => {
       read.mockRejectedValue(new Error('unavailable'));
       await expect(service.find('p1', '20270102', '20270114')).rejects.toThrow('unavailable');

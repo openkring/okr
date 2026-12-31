@@ -7,6 +7,7 @@ import { declineDateText, declineQueryStart, hasDeclined, planDeclines } from '.
 const FROM = '20270102';
 const TO = '20270114';
 const TODAY = '20270101';
+const NOON = '12:00';
 
 const avatar = (key: string) => ({ key, name1: 'Anna', name2: 'Muster', modelType: 'person' }) as AvatarInfo;
 const answer = (state: Attendee['state'], key = 'p1'): Attendee => ({ person: avatar(key), state });
@@ -20,8 +21,8 @@ function invitation(caleventKey: string, fields: Partial<InvitationModel> = {}):
 }
 
 /** The okeys of each group. */
-function groups(events: CalEventModel[], invitations: InvitationModel[] = [], today = TODAY) {
-  const plan = planDeclines(events, invitations, 'p1', FROM, TO, today);
+function groups(events: CalEventModel[], invitations: InvitationModel[] = [], today = TODAY, now = NOON) {
+  const plan = planDeclines(events, invitations, 'p1', FROM, TO, today, now);
   const okeys = (items: { event: CalEventModel }[]) => items.map((item) => item.event.okey);
   return { open: okeys(plan.open), locked: okeys(plan.locked), organising: okeys(plan.organising) };
 }
@@ -36,7 +37,7 @@ describe('planDeclines', () => {
 
   it('takes an event with a pending invitation only, together with the invitation', () => {
     const pending = invitation('a');
-    const plan = planDeclines([event('a', FROM)], [pending], 'p1', FROM, TO, TODAY);
+    const plan = planDeclines([event('a', FROM)], [pending], 'p1', FROM, TO, TODAY, NOON);
     expect(plan.open).toEqual([{ event: expect.objectContaining({ okey: 'a' }), invitation: pending }]);
   });
 
@@ -46,13 +47,13 @@ describe('planDeclines', () => {
 
   it('lists an event with an answer and an invitation once, with the invitation', () => {
     const accepted = invitation('a', { state: 'accepted' });
-    const plan = planDeclines([event('a', FROM, { attendees: [answer('accepted')] })], [accepted], 'p1', FROM, TO, TODAY);
+    const plan = planDeclines([event('a', FROM, { attendees: [answer('accepted')] })], [accepted], 'p1', FROM, TO, TODAY, NOON);
     expect(plan.open).toHaveLength(1);
     expect(plan.open[0].invitation).toBe(accepted);
   });
 
   it('prefers the pending one of several invitations', () => {
-    const plan = planDeclines([event('a', FROM)], [invitation('a', { okey: 'old', state: 'declined' }), invitation('a')], 'p1', FROM, TO, TODAY);
+    const plan = planDeclines([event('a', FROM)], [invitation('a', { okey: 'old', state: 'declined' }), invitation('a')], 'p1', FROM, TO, TODAY, NOON);
     expect(plan.open[0].invitation?.okey).toBe('i-a');
   });
 
@@ -93,6 +94,42 @@ describe('planDeclines', () => {
       .toEqual({ ...NONE, open: ['c'] });
   });
 
+  describe('today', () => {
+    const own = { attendees: [answer('accepted')], responsiblePersons: [avatar('p1')] };
+    const today = (fields: Partial<CalEventModel>, now: string) => groups([event('a', FROM, { ...own, ...fields })], [], FROM, now).open.length === 1;
+
+    it('ignores an event whose end has passed, in every group', () => {
+      const morning = { ...own, startTime: '08:00', durationMinutes: 90 };
+      const events = [event('a', FROM, morning), event('b', FROM, { ...morning, isLocked: true }), event('c', FROM, { ...own, startTime: '18:00' })];
+      expect(groups(events, [], FROM, NOON)).toEqual({ open: ['c'], locked: [], organising: ['c'] });
+    });
+
+    it.each<[string, Partial<CalEventModel>, string, boolean]>([
+      ['still running', { startTime: '08:00', durationMinutes: 90 }, '09:29', true],
+      ['ending right now', { startTime: '08:00', durationMinutes: 90 }, '09:30', false],
+      ['running past midnight', { startTime: '22:00', durationMinutes: 180 }, '23:59', true],
+      ['ending at midnight', { startTime: '22:00', durationMinutes: 120 }, '23:59', true],
+      ['without a duration, counted as one hour', { startTime: '08:00', durationMinutes: 0 }, '08:59', true],
+      ['without a duration, after that hour', { startTime: '08:00', durationMinutes: undefined }, '09:00', false],
+      ['of a full day', { startTime: '08:00', durationMinutes: 60, fullDay: true }, '23:59', true],
+      ['of 24 hours', { startTime: '08:00', durationMinutes: 1440 }, '23:59', true],
+      ['without a start time', { startTime: '' }, '23:59', true],
+      ['with an unreadable start time', { startTime: '99:99' }, '23:59', true],
+      ['of several days, on its first day', { startTime: '08:00', durationMinutes: 60, endDate: '20270103' }, '23:59', true],
+    ])('an event %s', (_name, fields, now, isOpen) => {
+      expect(today(fields, now)).toBe(isOpen);
+    });
+
+    it('keeps an event of several days until its last day is over', () => {
+      const trip = event('a', '20261231', { ...own, startTime: '08:00', durationMinutes: 60, endDate: FROM });
+      expect(groups([trip], [], FROM, '23:59').open).toEqual(['a']);
+    });
+
+    it('keeps an early event of a later day', () => {
+      expect(groups([event('a', '20270103', { ...own, startTime: '08:00' })], [], FROM, '23:59').open).toEqual(['a']);
+    });
+  });
+
   it('lists what the person organises, and declines it only when they take part', () => {
     const organiser = { responsiblePersons: [avatar('p2'), avatar('p1')] };
     expect(groups([event('a', FROM, { ...organiser, attendees: [answer('accepted')] }), event('b', '20270103', organiser)]))
@@ -108,7 +145,7 @@ describe('planDeclines', () => {
   it('compares person keys in lower case and finds nothing for an empty key', () => {
     const events = [event('a', FROM, { attendees: [answer('accepted', 'P1')] }), event('b', FROM, { attendees: [answer('accepted', '')] })];
     expect(groups(events).open).toEqual(['a']);
-    expect(planDeclines(events, [invitation('a', { inviteeKey: '' })], '', FROM, TO, TODAY)).toEqual(NONE);
+    expect(planDeclines(events, [invitation('a', { inviteeKey: '' })], '', FROM, TO, TODAY, NOON)).toEqual(NONE);
   });
 
   it('sorts every group by start', () => {

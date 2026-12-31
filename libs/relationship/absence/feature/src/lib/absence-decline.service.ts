@@ -3,7 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { CalEventCollection, CalEventModel, InvitationModel, UserModel } from '@okr/shared-models';
-import { DateFormat, getAvatarInfoForCurrentUser, getSystemQuery, getTodayStr, warn } from '@okr/shared-util-core';
+import { DateFormat, getAvatarInfoForCurrentUser, getCurrentTime, getSystemQuery, getTodayStr, warn } from '@okr/shared-util-core';
 
 import { CalEventService } from '@okr/calendar-calevent-data-access';
 import { DeclineItem, DeclinePlan, declineQueryStart, hasDeclined, planDeclines } from '@okr/relationship-absence-util';
@@ -76,7 +76,7 @@ export class AbsenceDeclineService {
   }
 
   private plan(events: CalEventModel[], invitations: InvitationModel[], personKey: string, from: string, to: string): DeclinePlan {
-    return planDeclines(events, invitations, personKey, from, to, getTodayStr(DateFormat.StoreDate));
+    return planDeclines(events, invitations, personKey, from, to, getTodayStr(DateFormat.StoreDate), getCurrentTime());
   }
 
   private async read(personKey: string, from: string, to: string): Promise<{ events: CalEventModel[]; invitations: InvitationModel[] }> {
