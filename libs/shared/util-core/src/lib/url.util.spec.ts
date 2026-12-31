@@ -58,6 +58,8 @@ describe('url.util', () => {
         .toBe('https://hlkf.panomax.com/hanseatic-inspiration?shipMap=1&cu=de-DE');
       expect(getSafeEmbedUrl('https://experience.arcgis.com/experience/c87cf5f7f5ed42649e14dc11747050fe'))
         .toBe('https://experience.arcgis.com/experience/c87cf5f7f5ed42649e14dc11747050fe');
+      expect(getSafeEmbedUrl('https://bkg-website-54aef.web.app/assets/antarktis-schiffe'))
+        .toBe('https://bkg-website-54aef.web.app/assets/antarktis-schiffe');
     });
 
     it('preserves query parameters', () => {

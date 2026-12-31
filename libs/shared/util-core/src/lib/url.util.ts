@@ -13,6 +13,7 @@ export const ALLOWED_EMBED_HOSTS: readonly string[] = [
   'www.siscontrol.ch', // sc7 Loipenbericht (SisControl map + trail report)
   'hlkf.panomax.com', // bkg Schiffscockpit (webcam and route map of the HANSEATIC inspiration)
   'experience.arcgis.com', // bkg Landungsstellen (Antarctic Treaty Secretariat: visited sites in Antarctica)
+  'bkg-website-54aef.web.app', // bkg Andere Expeditionen (our own map of the expedition ships; only this one page can be framed)
 ];
 
 /**
