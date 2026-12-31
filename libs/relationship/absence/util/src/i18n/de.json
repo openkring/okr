@@ -1,4 +1,11 @@
 {
+  "away_until": "Abwesend bis {to}",
+  "details_title": "Abwesenheit",
+  "from": "Von",
+  "to": "Bis",
+  "reason": "Grund",
+  "hint_until": "{name} ist bis {to} abwesend",
+  "hint_period": "{name} ist vom {from} bis {to} abwesend",
   "validation": {
     "fromDate_required": "Bitte wähle den ersten Tag deiner Abwesenheit.",
     "toDate_required": "Bitte wähle den letzten Tag deiner Abwesenheit.",

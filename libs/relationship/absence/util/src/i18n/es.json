@@ -1,4 +1,11 @@
 {
+  "away_until": "Ausente hasta el {to}",
+  "details_title": "Ausencia",
+  "from": "Desde",
+  "to": "Hasta",
+  "reason": "Motivo",
+  "hint_until": "{name} está ausente hasta el {to}",
+  "hint_period": "{name} está ausente del {from} al {to}",
   "validation": {
     "fromDate_required": "Elige el primer día de tu ausencia.",
     "toDate_required": "Elige el último día de tu ausencia.",

@@ -85,7 +85,7 @@ function crewSectionRow(s: CrewTrackSection): TrackSectionRow {
                 <p class="view-label">{{ i18n.cox() }}</p>
                 <div class="participant-row">
                   <div class="participant" (click)="openPerson(cox)">
-                    <okr-avatar-display [avatars]="[cox]" [showName]="true" />
+                    <okr-avatar-display [avatars]="[cox]" [showName]="true" [showAbsence]="false" />
                   </div>
                 </div>
               </ion-label>
@@ -101,7 +101,7 @@ function crewSectionRow(s: CrewTrackSection): TrackSectionRow {
                   @for(participant of participants(); track $index) {
                     <!-- tapping a crew member opens their (read-only) person modal -->
                     <div class="participant" (click)="openPerson(participant[0])">
-                      <okr-avatar-display [avatars]="participant" [showName]="true" />
+                      <okr-avatar-display [avatars]="participant" [showName]="true" [showAbsence]="false" />
                     </div>
                   }
                 </div>

@@ -93,7 +93,7 @@ export interface ExpenseFormI18n {
         @if (transferTo() === 'member') {
           <ion-row>
             <ion-col size="12">
-              <okr-avatar-select name="member" [avatar]="memberAvatar()"
+              <okr-avatar-select name="member" [avatar]="memberAvatar()" [showAbsence]="false"
                 [title]="i18n().member_label()" [note]="i18n().member_iban_hint()" [selectLabel]="i18n().member_select()"
                 [clearable]="true" [readOnly]="false"
                 (selectClicked)="selectMember()" (clearClicked)="onMemberChange(undefined)" />

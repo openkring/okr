@@ -37,7 +37,7 @@ import { JournalStore } from './journal.store';
                 [attr.aria-hidden]="row.removable ? null : 'true'" [attr.aria-label]="i18n.people_remove()" (click)="remove($event, row)">
                 <ion-icon slot="icon-only" src="{{ 'cancel-circle' | svgIcon }}" />
               </ion-button>
-              <okr-avatar-display [avatars]="[row.person]" [showName]="true" [maxAvatarsToShow]="1" />
+              <okr-avatar-display [avatars]="[row.person]" [showName]="true" [maxAvatarsToShow]="1" [showAbsence]="false" />
               @if (row.email) {
                 <ion-note slot="end" class="email">{{ row.email }}</ion-note>
               }

@@ -143,7 +143,7 @@ export interface DiaryNeighbours {
             <div class="people">
               @for (person of people(); track person[0].key) {
                 <div class="person" (click)="openPerson()(person[0])">
-                  <okr-avatar-display [avatars]="person" [showName]="true" />
+                  <okr-avatar-display [avatars]="person" [showName]="true" [showAbsence]="false" />
                 </div>
               }
               @for (label of freeTextPeople(); track $index) { <ion-chip color="medium">{{ label }}</ion-chip> }

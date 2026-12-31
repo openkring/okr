@@ -8,12 +8,13 @@ import { coerceBoolean } from "@okr/shared-util-core";
 
 import { AvatarPipe } from './avatar.pipe';
 import { getDefaultIcon } from "@okr/avatar-util";
+import { AbsenceIcon } from '@okr/relationship-absence-ui';
 
 @Component({
   selector: 'okr-avatar-display',
   standalone: true,
   imports: [
-    ImgDirective, AvatarPipe, FullNamePipe,
+    ImgDirective, AvatarPipe, FullNamePipe, AbsenceIcon,
     IonAvatar, IonLabel, IonChip, IonNote
   ],
   styles: [`
@@ -44,7 +45,10 @@ import { getDefaultIcon } from "@okr/avatar-util";
                   <img okrImg src="{{ avatars[0].modelType + '.' + avatars[0].key | avatar:getDefaultIcon(avatars[0].modelType) }}" alt="Avatar of person or org" />
                 </ion-avatar>
                   <ion-label><small>{{ avatars[0].name1 | fullName:avatars[0].name2 }}</small></ion-label>
-              </ion-chip>   
+                @if(showAbsence() && avatars[0].modelType === 'person') {
+                  <okr-absence-icon [personKey]="avatars[0].key" />
+                }
+              </ion-chip>
             } @else {
               <ion-avatar>
                 <img okrImg src="{{ avatars[0].modelType + '.' + avatars[0].key | avatar:getDefaultIcon(avatars[0].modelType) }}" alt="Avatar of person or org" />
@@ -101,6 +105,8 @@ export class AvatarDisplay {
   public maxAvatarsToShow = input(5);
   /** non-empty: a key-less (free-text) entry shows this icon instead of the letter avatar, e.g. 'location'. */
   public textIcon = input('');
+  /** false: no absence icon after the name, e.g. in records of the past */
+  public showAbsence = input<boolean>(true);
   protected shouldShowName = computed(() => coerceBoolean(this.showName()));
 
   protected getDefaultIcon(modelType: string): string {

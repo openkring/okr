@@ -1,5 +1,5 @@
 import { AbsenceModel, AvatarInfo } from '@okr/shared-models';
-import { addIndexElement, getAvatarName, nameMatches } from '@okr/shared-util-core';
+import { addIndexElement, getAvatarName, nameMatches, prettyFormatDate } from '@okr/shared-util-core';
 
 /**
  * Pure rules of the Abwesenheit. Dates are StoreDate strings (yyyymmdd), both ends inclusive; `today` is passed
@@ -71,4 +71,18 @@ export function newAbsence(tenantId: string, person: AvatarInfo, createdByKey: s
 /** The search index holds the name only, never the reason. */
 export function getAbsenceIndex(absence: AbsenceModel): string {
   return addIndexElement('', 'n', getAvatarName(absence.person));
+}
+
+/** Replaces the placeholders in single braces, e.g. {name}; one without a value stays as it is. */
+export function fill(text: string, values: Record<string, string>): string {
+  return text.replace(/\{(\w+)\}/g, (placeholder, key: string) => values[key] ?? placeholder);
+}
+
+/** Fills {name}, {from} and {to} of a translated text from the absence. */
+export function fillAbsenceText(text: string, absence: AbsenceModel): string {
+  return fill(text, {
+    name: getAvatarName(absence.person),
+    from: prettyFormatDate(absence.fromDate),
+    to: prettyFormatDate(absence.toDate),
+  });
 }

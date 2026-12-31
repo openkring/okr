@@ -95,7 +95,7 @@ export type { AccountingI18n };
                   <okr-avatar-select name="ownerKey" [avatar]="ownerAvatar()"
                     [title]="ownerType() === 'person' ? i18n().person() : i18n().org()"
                     [selectLabel]="ownerType() === 'person' ? i18n().person_placeholder() : i18n().org_placeholder()"
-                    [note]="i18n().owner_type_helper()"
+                    [note]="i18n().owner_type_helper()" [showAbsence]="false"
                     [clearable]="true" [readOnly]="isReadOnly()"
                     (selectClicked)="selectOwner()" (clearClicked)="onFieldChange('ownerKey', '')" />
                   <okr-error-note [errors]="ownerKeyErrors()" />

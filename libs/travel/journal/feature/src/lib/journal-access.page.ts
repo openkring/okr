@@ -112,7 +112,7 @@ const BADGE_COLOR: Record<GuestAccessBadge, string> = { hint: 'warning', blocked
                 @for (row of shownRows(); track row.key) {
                   <div class="guest">
                     <button type="button" class="row" [attr.aria-expanded]="row.key === expandedKey()" (click)="toggle(row.key)">
-                      <span aria-hidden="true"><okr-avatar-display [avatars]="[row.person]" [showName]="false" /></span>
+                      <span aria-hidden="true"><okr-avatar-display [avatars]="[row.person]" [showName]="false" [showAbsence]="false" /></span>
                       <span class="main">
                         <span class="name">{{ row.name }}</span>&ngsp;
                         @for (badge of row.badges; track badge.key) { <ion-badge [color]="badge.color">{{ badge.text }}</ion-badge> }

@@ -27,6 +27,9 @@
     },
     {
       "path": "../../shared/ui/tsconfig.lib.json"
+    },
+    {
+      "path": "../../relationship/absence/ui/tsconfig.lib.json"
     }
   ]
 }

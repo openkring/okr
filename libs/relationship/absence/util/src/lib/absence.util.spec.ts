@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { AbsenceModel, AvatarInfo } from '@okr/shared-models';
 
-import { absenceForTask, absenceOn, absencesBetween, filterAbsences, getAbsenceIndex, isAbsenceEnabledIn, newAbsence } from './absence.util';
+import {
+  absenceForTask, absenceOn, absencesBetween, fill, fillAbsenceText, filterAbsences, getAbsenceIndex, isAbsenceEnabledIn, newAbsence,
+} from './absence.util';
 
 function avatar(key: string, name1: string, name2: string): AvatarInfo {
   return { key, name1, name2, modelType: 'person', type: '', subType: '', label: '' };
@@ -100,5 +102,26 @@ describe('getAbsenceIndex', () => {
     const index = getAbsenceIndex({ ...absence('p1', '20270102', '20270114'), reason: 'Spital' });
     expect(index).toContain('Anna Muster');
     expect(index.toLowerCase()).not.toContain('spital');
+  });
+});
+
+describe('fill', () => {
+  it('replaces every placeholder and keeps an unknown one', () => {
+    expect(fill('{a} und {a}, {b}', { a: '1' })).toBe('1 und 1, {b}');
+  });
+
+  it('takes a value literally', () => {
+    expect(fill('{name}', { name: '$& {to}' })).toBe('$& {to}');
+  });
+});
+
+describe('fillAbsenceText', () => {
+  it('fills name and dates', () => {
+    expect(fillAbsenceText('{name} ist vom {from} bis {to} abwesend', absence('p1', '20270102', '20270114')))
+      .toBe('Anna Muster ist vom 02.01.2027 bis 14.01.2027 abwesend');
+  });
+
+  it('is empty while the text is not loaded', () => {
+    expect(fillAbsenceText('', absence('p1', '20270102', '20270114'))).toBe('');
   });
 });

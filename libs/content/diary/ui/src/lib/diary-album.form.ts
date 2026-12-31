@@ -32,7 +32,7 @@ import { DiaryI18n, diaryAlbumValidations, eventSlug } from '@okr/content-diary-
                 <ion-row>
                   <ion-col size="12">
                     <okr-avatars [avatars]="refAvatars()" (avatarsChange)="onRefChange($event)"
-                      [readOnly]="isReadOnly() || !isNew()" [currentUser]="currentUser()" [maxLength]="1"
+                      [readOnly]="isReadOnly() || !isNew()" [currentUser]="currentUser()" [maxLength]="1" [showAbsence]="false"
                       [title]="kind() === 'person' ? i18n().albums_person_label() : i18n().albums_location_label()"
                       [label]="kind() === 'person' ? i18n().albums_person_select() : i18n().albums_location_select()"
                       [selectIcon]="kind() === 'person' ? 'person' : 'location'"

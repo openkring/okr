@@ -344,6 +344,7 @@
       "@okr/profile-ui": ["libs/profile/ui/src/index.ts"],
       "@okr/profile-util": ["libs/profile/util/src/index.ts"],
       "@okr/relationship-absence-data-access": ["libs/relationship/absence/data-access/src/index.ts"],
+      "@okr/relationship-absence-ui": ["libs/relationship/absence/ui/src/index.ts"],
       "@okr/relationship-absence-util": ["libs/relationship/absence/util/src/index.ts"],
       "@okr/relationship-invitation-data-access": ["libs/relationship/invitation/data-access/src/index.ts"],
       "@okr/relationship-invitation-feature": ["libs/relationship/invitation/feature/src/index.ts"],

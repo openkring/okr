@@ -11,6 +11,7 @@ import { AlertService, copyToClipboardWithConfirmation } from '@okr/shared-util-
 import { coerceBoolean, getAvatarName } from '@okr/shared-util-core';
 
 import { getDefaultIcon } from '@okr/avatar-util';
+import { AbsenceIcon } from '@okr/relationship-absence-ui';
 
 import { AvatarDisplay } from './avatar-display';
 import { AvatarPipe } from './avatar.pipe';
@@ -26,7 +27,7 @@ import { AvatarPipe } from './avatar.pipe';
   standalone: true,
   imports: [
     ImgDirective, SvgIconPipe, AvatarPipe,
-    AvatarDisplay,
+    AvatarDisplay, AbsenceIcon,
     IonList, IonItem, IonLabel, IonNote, IonIcon, IonReorderGroup, IonReorder, IonCard, IonCardHeader, IonCardContent, IonCardTitle, IonButton, IonAvatar, IonGrid, IonRow, IonCol
 ],
   styles: [`
@@ -46,6 +47,8 @@ import { AvatarPipe } from './avatar.pipe';
     ion-card-header { padding: 0; }
     ion-avatar { width: 30px; height: 30px; }
     .add-icon { font-size: 32px; }
+    /* only as wide as the name, so the absence icon follows it directly */
+    ion-label.name { flex: 0 1 auto; }
   `],
   template: `
     <ion-card>
@@ -124,7 +127,10 @@ import { AvatarPipe } from './avatar.pipe';
                     <ion-avatar slot="start">
                       <img okrImg src="{{ avatar.modelType + '.' + avatar.key | avatar:iconOf(avatar) }}" alt="Avatar" />
                     </ion-avatar>
-                    <ion-label>{{ getAvatarName(avatar) }}</ion-label>
+                    <ion-label class="name">{{ getAvatarName(avatar) }}</ion-label>
+                    @if (showAbsence() && avatar.modelType === 'person') {
+                      <okr-absence-icon [personKey]="avatar.key" />
+                    }
                     @if ($index === 0 && firstNote().length > 0) {
                       <ion-note slot="end">{{ firstNote() }}</ion-note>
                     }
@@ -183,6 +189,8 @@ export class Avatars {
   public textIcon = input('');
   /** false: no drag handles, the order is not meaningful (e.g. a trip's crew). */
   public sortable = input(true);
+  /** false: no absence icon after the name, e.g. in records of the past */
+  public showAbsence = input<boolean>(true);
 
   // coerced boolean inputs
   protected isCopyable = computed(() => coerceBoolean(this.copyable()));

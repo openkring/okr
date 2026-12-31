@@ -1,0 +1,35 @@
+import { Component, computed, inject, input } from '@angular/core';
+
+import { AbsenceService } from '@okr/relationship-absence-data-access';
+
+import { AbsenceIconButton } from './absence-icon-button';
+
+/**
+ * Shows that a person is away; place it right after the name. A tap opens the details.
+ *
+ * It sits in rows of lists with thousands of persons: for somebody who is not away it is one lookup, no text is
+ * loaded and nothing is rendered (`display: contents` leaves no gap either).
+ */
+@Component({
+  selector: 'okr-absence-icon',
+  standalone: true,
+  imports: [AbsenceIconButton],
+  styles: [`:host { display: contents; }`],
+  template: `
+    @if (absence(); as absence) {
+      <okr-absence-icon-button [absence]="absence" />
+    }
+  `,
+})
+export class AbsenceIcon {
+  private readonly absenceService = inject(AbsenceService);
+
+  public readonly personKey = input.required<string | undefined>();
+  /** StoreDate; '' = today */
+  public readonly date = input<string>('');
+
+  protected readonly absence = computed(() => {
+    const date = this.date();
+    return date ? this.absenceService.absenceOn(this.personKey(), date) : this.absenceService.current(this.personKey());
+  });
+}

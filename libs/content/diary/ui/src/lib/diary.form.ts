@@ -140,7 +140,7 @@ import {
         @if (currentUser(); as currentUser) {
           <okr-avatars (selectClicked)="personSelectClicked.emit()" [avatars]="people()"
             (avatarsChange)="onFieldChange('people', $event)" [readOnly]="isReadOnly()" [currentUser]="currentUser"
-            [title]="i18n().form_people_label()" [label]="i18n().form_people_select()" [showButton]="!isReadOnly()" />
+            [title]="i18n().form_people_label()" [label]="i18n().form_people_select()" [showButton]="!isReadOnly()" [showAbsence]="false" />
           <okr-error-note [errors]="peopleErrors()" />
         }
 

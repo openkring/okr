@@ -3,7 +3,15 @@ import { Signal } from '@angular/core';
 /** The Abwesenheit strings live in this lib's scope: `src/i18n/*.json` is served as `assets/i18n/relationship/absence/util/<lang>.json`. */
 const PFX = '@relationship/absence/util.';
 
-export const ABSENCE_I18N_KEYS = {} satisfies Record<string, string>;
+export const ABSENCE_I18N_KEYS = {
+  away_until:    PFX + 'away_until',
+  details_title: PFX + 'details_title',
+  from:          PFX + 'from',
+  to:            PFX + 'to',
+  reason:        PFX + 'reason',
+  hint_until:    PFX + 'hint_until',
+  hint_period:   PFX + 'hint_period',
+} satisfies Record<string, string>;
 
 export type AbsenceI18n = { [K in keyof typeof ABSENCE_I18N_KEYS]: Signal<string> };
 

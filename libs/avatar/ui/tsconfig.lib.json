@@ -19,6 +19,7 @@
   "references": [
     { "path": "../data-access/tsconfig.lib.json" },
     { "path": "../util/tsconfig.lib.json" },
+    { "path": "../../relationship/absence/ui/tsconfig.lib.json" },
     { "path": "../../shared/categories/tsconfig.lib.json" },
     { "path": "../../shared/constants/tsconfig.lib.json" },
     { "path": "../../shared/i18n/tsconfig.lib.json" },

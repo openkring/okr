@@ -187,6 +187,7 @@ import { formatTripTime, isCoxOptional, isTrainingCrewBoat, MAX_TRIP_DISTANCE_KM
           [label]="personLabel()"
           [showButton]="true"
           [sortable]="false"
+          [showAbsence]="false"
         />
         @if(showTrainingButton()) {
           <ion-item lines="none">
