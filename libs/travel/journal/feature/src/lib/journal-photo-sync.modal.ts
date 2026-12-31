@@ -148,6 +148,9 @@ export function peerStatusText(i18n: JournalI18n, peer: JournalPeerStatus | unde
             <p class="safety" [class.local]="store.journalSafety() === 'local'" [class.server]="store.journalSafety() === 'server'">{{ journalLine }}</p>
           }
           <p>{{ statusText() }}</p>
+          @if (store.draftPhotosWait()) {
+            <p>{{ i18n.photos_drafts_wait() }}</p>
+          }
           @if (store.syncStatus().skippedRecords > 0) {
             <p>{{ skippedText() }}</p>
           }

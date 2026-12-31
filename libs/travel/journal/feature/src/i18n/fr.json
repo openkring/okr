@@ -86,6 +86,8 @@
     "added": "{count} photo(s) ajoutée(s)",
     "skipped": "{count} photo(s) ignorée(s)",
     "on_ipad": "{count} photos sont encore sur l’iPad.",
+    "on_ipad_draft": "{count} photos sont encore sur l’iPad. Elles seront envoyées dès que tu publies le footprint.",
+    "drafts_wait": "Les photos des brouillons restent sur l’iPad jusqu’à ce que tu publies le footprint.",
     "uploading": "Envoi des photos : {done} sur {total}"
   },
   "error": {

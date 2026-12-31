@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  advanceCursor, allPhotoFiles, classifyUploadError, coalesced, CURSOR_OVERLAP_MS, downloadStart, pagesOf, parsePhotoMode, photoFileName, publishedPhotoFiles,
+  advanceCursor, allPhotoFiles, classifyUploadError, coalesced, CURSOR_OVERLAP_MS, downloadStart, hasWaitingDraftPhotos, pagesOf, parsePhotoMode, photoFileName, publishedPhotoFiles,
   isAuthoredJournal, nextPending, remoteChangeOf, retryWithBackoff, PEER_SECRET_REFRESH_MS, shouldRefreshPeerSecret,
 } from './journal-sync.util';
 import { formatHlc } from './journal-hlc.util';
@@ -56,6 +56,22 @@ describe('journal sync util', () => {
     expect(files).toEqual(['a-2048.jpg', 'a-400.jpg']);
     expect(allPhotoFiles(images)).toEqual(['a-2048.jpg', 'a-400.jpg', 'b-2048.jpg', 'b-400.jpg']);
     expect(photoFileName('journals/j1/x.jpg')).toBe('x.jpg');
+  });
+
+  it('a draft with photos that are not uploaded is reported', () => {
+    const images = new Map([['a', image('a')], ['b', image('b')]]);
+    const uploaded = (key: string) => ({ [`${key}-2048.jpg`]: { uploaded: true }, [`${key}-400.jpg`]: { uploaded: true } });
+    expect(hasWaitingDraftPhotos([footprint('f1', 'draft', ['a'])], images, {})).toBe(true); // no row: not on this device
+    expect(hasWaitingDraftPhotos([footprint('f1', 'draft', ['a'])], images, { 'a-2048.jpg': { uploaded: false } })).toBe(true);
+    expect(hasWaitingDraftPhotos([footprint('f1', 'draft', ['a'])], images, uploaded('a'))).toBe(false);
+    expect(hasWaitingDraftPhotos([footprint('f1', 'published', ['a'])], images, {})).toBe(false); // the sync counts these itself
+    expect(hasWaitingDraftPhotos([footprint('f1', 'published', ['a']), footprint('f2', 'draft', ['a'])], images, {})).toBe(false);
+    expect(hasWaitingDraftPhotos([footprint('f1', 'draft', [])], images, {})).toBe(false);
+  });
+
+  it('a waiting clip in a draft is not a waiting photo', () => {
+    const clip = { ...image('c'), path2048: '', path400: '', videoPath: 'journals/j1/c-video.mp4' };
+    expect(hasWaitingDraftPhotos([footprint('f1', 'draft', ['c'])], new Map([['c', clip]]), {})).toBe(false);
   });
 
   it('with the journal state, the photos of a published track section are uploaded too (spec 1.154 §6)', () => {

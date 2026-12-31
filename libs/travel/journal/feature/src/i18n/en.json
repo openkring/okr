@@ -86,6 +86,8 @@
     "added": "{count} photo(s) added",
     "skipped": "{count} photo(s) skipped",
     "on_ipad": "{count} photos are still on the iPad.",
+    "on_ipad_draft": "{count} photos are still on the iPad. They are uploaded once you publish the footprint.",
+    "drafts_wait": "Photos in drafts stay on the iPad until you publish the footprint.",
     "uploading": "Uploading photos: {done} of {total}"
   },
   "error": {
