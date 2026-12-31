@@ -26,7 +26,7 @@ import { mergeLocationLists, missingLocationKeys } from '@okr/location-util';
 import { CalEventService } from '@okr/calendar-calevent-data-access';
 import { AliasMintService } from '@okr/system-alias-data-access';
 import { SeenService } from '@okr/user-data-access';
-import { addInvitedAttendee, applyAttendanceFor, applyInvitationAnswer, canAttendCalevent, isCaleventAttendee, mayJoinOpenCalevent, courseKeyChanged, courseKeysOf, lockedCoursesOf, seriesPlanCourseKeys, toAttendeeState, CALEVENT_I18N_KEYS, EXTERNAL_CALENDAR_I18N_KEYS, resetActivity, resetAttendance, confirmedOccurrences, seenKeyFor, toSeenCounts, unseenActivityFor, findConflictingCalEvents, duplicateEventFindings, groupAttendeesForEmail, ATTENDEE_EMAIL_CATEGORIES, type AttendeeEmailCategory, buildCalEventLink, buildSchedulePollLink, formatSchedulePollInviteMessage, formatScheduleCloseMessage, getCaleventGroupKey, getCaleventIndex, isAttendanceClosed, getSeriesUpdateFields, isCalEvent, newCalEvent, isCaleventInView, isPersonalCalendarName, mergeAttendee, planSeriesReconcile, resolveCalendars, SchedulePollFormData, SchedulePollRow, stampActedBy, type CaleventRange, defaultListRange, mergeMonthSnapshots, monthQuery, monthsToLoad, overlapsRange, pollProposals, isOrganiserOnlyEdit, newOrganiserKeys, organiserChanged, organiserMessageDraft, withOrganiserReminder, ORGANISER_MESSAGE_MAX, getWrittenCountLabel } from '@okr/calendar-calevent-util';
+import { addInvitedAttendee, applyInvitationAnswer, canAttendCalevent, isCaleventAttendee, mayJoinOpenCalevent, courseKeyChanged, courseKeysOf, lockedCoursesOf, seriesPlanCourseKeys, toAttendeeState, CALEVENT_I18N_KEYS, EXTERNAL_CALENDAR_I18N_KEYS, resetActivity, resetAttendance, confirmedOccurrences, seenKeyFor, toSeenCounts, unseenActivityFor, findConflictingCalEvents, duplicateEventFindings, groupAttendeesForEmail, ATTENDEE_EMAIL_CATEGORIES, type AttendeeEmailCategory, buildCalEventLink, buildSchedulePollLink, formatSchedulePollInviteMessage, formatScheduleCloseMessage, getCaleventGroupKey, getCaleventIndex, isAttendanceClosed, getSeriesUpdateFields, isCalEvent, newCalEvent, isCaleventInView, isPersonalCalendarName, mergeAttendee, planSeriesReconcile, resolveCalendars, SchedulePollFormData, SchedulePollRow, stampActedBy, type CaleventRange, defaultListRange, mergeMonthSnapshots, monthQuery, monthsToLoad, overlapsRange, pollProposals, isOrganiserOnlyEdit, newOrganiserKeys, organiserChanged, organiserMessageDraft, withOrganiserReminder, ORGANISER_MESSAGE_MAX, getWrittenCountLabel } from '@okr/calendar-calevent-util';
 import { RegressionSelectionModal, showCalEventInfo } from '@okr/calendar-calevent-ui';
 import { GrantorAttendanceService } from '@okr/relationship-mandate-feature';
 import { MANDATE_I18N_KEYS } from '@okr/relationship-mandate-util';
@@ -1683,19 +1683,11 @@ export const CalEventStore = signalStore(
         // an existing entry keeps its stored person; only a new one needs the current user's avatar
         const subject = getAttendee(calEvent, currentUser.personKey ?? '')?.person ?? getAvatarInfoForCurrentUser(currentUser);
         if (!subject) return;
-        // the cap is read BEFORE the write: afterwards this user is part of the accepted count
-        let waitlisted = false;
-        // computed from the STORED list, never from calEvent.attendees: a stale copy would erase every answer
-        // given since it was loaded (2026-12-17). A field write: attendance fields must never ride along.
-        const written = await store.appStore.firestoreService.updateFieldsFromStored<CalEventModel>(CalEventCollection, calEvent.okey, stored => {
-          const result = applyAttendanceFor(stored.attendees, subject, newState, subject.key, stored.maxAttendees);
-          waitlisted = result.waitlisted;
-          return { attendees: result.attendees };
-        }, store.i18n.update_error());
+        const written = await store.calEventService.answerAttendance(calEvent.okey, subject, newState, { errorMessage: store.i18n.update_error() });
         if (!written) return;
-        calEvent.attendees = written['attendees'] as Attendee[];
+        calEvent.attendees = written.attendees;
         await showToast(store.toastController, store.i18n.update_conf());
-        if (waitlisted) await showToast(store.toastController, store.i18n.attendance_waitlist_hint());
+        if (written.waitlisted) await showToast(store.toastController, store.i18n.attendance_waitlist_hint());
       },
 
       /** The grantors I may sign up or off for on this event (spec 1.180 §5.2), each with their current state. */

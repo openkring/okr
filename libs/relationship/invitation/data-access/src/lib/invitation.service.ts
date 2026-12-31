@@ -5,7 +5,7 @@ import { combineLatest, firstValueFrom, map, Observable, of } from 'rxjs';
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
-import { AvatarInfo, CalEventCollection, CalEventModel, CommentCollection, InvitationCollection, InvitationModel, InvitationModelName, InvitationState, PersonModelName, UserModel } from '@okr/shared-models';
+import { Attendee, AvatarInfo, CalEventCollection, CalEventModel, CommentCollection, InvitationCollection, InvitationModel, InvitationModelName, InvitationState, PersonModelName, UserModel } from '@okr/shared-models';
 import { DateFormat, getFullName, getSystemQuery, getTodayStr, removeKeyFromOkrModel } from '@okr/shared-util-core';
 
 import { applyAttendanceFor, applyInvitationAnswer, removeInvitedAttendee, stampActedBy } from '@okr/calendar-calevent-util';
@@ -66,15 +66,17 @@ export class InvitationService {
    * Update an existing invitation relationship with new values.
    * @param invitation the invitation to update
    * @param currentUser the user who is updating the invitation
+   * @param options `silent` shows no toast; a failure is reported to Sentry instead
    * @returns the document id of the updated invitation or undefined if the operation failed
    */
-  public async update(invitation: InvitationModel, currentUser?: UserModel): Promise<string | undefined> {
+  public async update(invitation: InvitationModel, currentUser?: UserModel, options?: { silent?: boolean }): Promise<string | undefined> {
     const model = normaliseInvitation(invitation) as InvitationModel;   // legacy StoreDate timestamps -> StoreDateTime
     model.index = getInvitationIndex(model);
     // sentAt/respondedAt are stamped here, not entered: the form shows them read-only
     if (!model.sentAt) model.sentAt = getTodayStr(DateFormat.StoreDateTime);
     if (model.state !== 'pending' && !model.respondedAt) model.respondedAt = getTodayStr(DateFormat.StoreDateTime);
-    return await this.firestoreService.updateModel<InvitationModel>(InvitationCollection, model, false, this.i18n.update_conf(), this.i18n.update_error(), currentUser);
+    return await this.firestoreService.updateModel<InvitationModel>(InvitationCollection, model, false,
+      options?.silent ? undefined : this.i18n.update_conf(), this.i18n.update_error(), currentUser, options?.silent ?? false);
   }
 
   /*-------------------------- responses --------------------------------*/
@@ -95,10 +97,16 @@ export class InvitationService {
    * @param actedByKey personKey of who answers FOR the invitee under a Vollmacht (spec 1.180 §4.3); omitted or equal
    *                   to `inviteeKey` = the invitee answers themself. Stamped on the invitation and the attendee entry,
    *                   and removed from both on a self answer. The comment author stays `currentUser` (the one acting).
-   * @returns true when the answer was written, false when the invitation is locked
+   * @param options    `silent` shows no toast at all, for a caller that answers many invitations and shows one summary
+   * @returns true when the answer was written; false when the invitation is locked, or could not be written (nothing
+   *          else is written then and `invitation` is as before). When only the event's attendee list could not be
+   *          written, a normal answer throws and a silent one returns false; the invitation is answered in both cases.
+   *          A failed comment throws in both modes: a bulk caller treats a throw like false.
    */
-  public async respond(invitation: InvitationModel, newState: InvitationState, currentUser?: UserModel, note?: string, actedByKey?: string): Promise<boolean> {
+  public async respond(invitation: InvitationModel, newState: InvitationState, currentUser?: UserModel, note?: string, actedByKey?: string,
+    options?: { silent?: boolean }): Promise<boolean> {
     if (invitation.isLocked) return false;
+    const { state, respondedAt, actedByKey: stamp } = invitation;
     const delegatedBy = actedByKey && actedByKey !== invitation.inviteeKey ? actedByKey : undefined;
     const hadStamp = !!invitation.actedByKey;
     invitation.state = newState;
@@ -107,14 +115,20 @@ export class InvitationService {
     else delete invitation.actedByKey;
     // deliberately without currentUser: that would add FirestoreService's generic 'record changed'
     // comment on top of the specific one below, and every answer would show up twice in the thread
-    await this.update(invitation);
+    if (!await this.update(invitation, undefined, options)) {
+      Object.assign(invitation, { state, respondedAt });
+      if (stamp === undefined) delete invitation.actedByKey;
+      else invitation.actedByKey = stamp;
+      return false;
+    }
     // update() merges, so an omitted field stays: a self answer after a delegated one removes the stamp explicitly
     if (!delegatedBy && hadStamp) {
-      await this.firestoreService.updateFields(InvitationCollection, invitation.okey, { actedByKey: deleteField() }, this.i18n.update_error());
+      const fields = { actedByKey: deleteField() };
+      if (options?.silent) await this.firestoreService.updateFieldsFromStored(InvitationCollection, invitation.okey, () => fields, undefined, true);
+      else await this.firestoreService.updateFields(InvitationCollection, invitation.okey, fields, this.i18n.update_error());
     }
     await this.addResponseComment(invitation, getResponseComment(newState, note), currentUser);
-    await this.recordAnswerOnCalevent(invitation, newState, delegatedBy);
-    return true;
+    return await this.recordAnswerOnCalevent(invitation, newState, delegatedBy, options?.silent);
   }
 
   /**
@@ -147,10 +161,11 @@ export class InvitationService {
    * A delegated yes/no (`actedByKey`, Vollmacht) goes through `applyAttendanceFor`, the write every sign-up for
    * somebody else uses; a self answer keeps `applyInvitationAnswer` and only loses a stamp an earlier delegated
    * answer may have left (`stampActedBy` returns the list unchanged when there is none).
+   *
+   * @returns false when a `silent` write failed (reported to Sentry); a normal one throws. A skipped event counts as true.
    */
-  private async recordAnswerOnCalevent(invitation: InvitationModel, newState: InvitationState, actedByKey?: string): Promise<void> {
-    if (!invitation.caleventKey || !invitation.inviteeKey) return;
-    const ref = doc(this.firestoreService.firestore, `${CalEventCollection}/${invitation.caleventKey}`);
+  private async recordAnswerOnCalevent(invitation: InvitationModel, newState: InvitationState, actedByKey?: string, silent = false): Promise<boolean> {
+    if (!invitation.caleventKey || !invitation.inviteeKey) return true;
     const person: AvatarInfo = {
       key: invitation.inviteeKey,
       name1: invitation.inviteeFirstName,
@@ -160,16 +175,23 @@ export class InvitationService {
       subType: '',
       label: '',
     };
-    await runTransaction(this.firestoreService.firestore, async (transaction) => {
-      const snapshot = await transaction.get(ref);
-      if (!snapshot.exists()) return;
-      const calevent = snapshot.data() as CalEventModel;
+    const decide = (calevent: CalEventModel): { attendees: Attendee[] } => {
       const attendees = calevent.attendees ?? [];
       const next = actedByKey && (newState === 'accepted' || newState === 'declined')
         ? applyAttendanceFor(attendees, person, newState, actedByKey, calevent.maxAttendees).attendees
         : stampActedBy(applyInvitationAnswer(attendees, person, newState), person.key, actedByKey);
-      transaction.update(ref, { attendees: next });
+      return { attendees: next };
+    };
+    if (silent) {
+      return await this.firestoreService.updateFieldsFromStored<CalEventModel>(CalEventCollection, invitation.caleventKey, decide, undefined, true) !== undefined;
+    }
+    const ref = doc(this.firestoreService.firestore, `${CalEventCollection}/${invitation.caleventKey}`);
+    await runTransaction(this.firestoreService.firestore, async (transaction) => {
+      const snapshot = await transaction.get(ref);
+      if (!snapshot.exists()) return;
+      transaction.update(ref, decide(snapshot.data() as CalEventModel));
     });
+    return true;
   }
 
   /**
@@ -286,6 +308,13 @@ export class InvitationService {
     const lists = await Promise.all(chunks.map(chunk => this.firestoreService.getDataOnce<InvitationModel>(InvitationCollection,
       [...getSystemQuery(this.env.tenantId), { key: 'caleventKey', operator: 'in', value: chunk }], 'none')));
     return lists.flat();
+  }
+
+  /** The live invitations of one person, read once from the server. Throws when the server cannot be reached. */
+  public async readOfInvitee(personKey: string): Promise<InvitationModel[]> {
+    if (!personKey) return [];
+    return await this.firestoreService.getDataFromServerStrict<InvitationModel>(InvitationCollection,
+      [...getSystemQuery(this.env.tenantId), { key: 'inviteeKey', operator: '==', value: personKey }]);
   }
 
   /** Every invitation of the tenant — for the admin list only. */

@@ -436,10 +436,15 @@ export class AttendeesAccordion {
       return;
     }
     // show the answer at once; the service writes it to Firestore
-    const attendees = this.withState(this.attendees(), attendee, newState);
-    this.calevent().attendees = attendees;
+    const calevent = this.calevent();
+    const previous = this.attendees();
+    const attendees = this.withState(previous, attendee, newState);
+    calevent.attendees = attendees;
     this.attendees.set(attendees);
-    await this.invitationService.respond(invitation, newState, this.currentUser());
+    if (await this.invitationService.respond(invitation, newState, this.currentUser())) return;
+    // not written: take it back, unless a newer list replaced it meanwhile
+    if (calevent.attendees === attendees) calevent.attendees = previous;
+    if (this.attendees() === attendees) this.attendees.set(previous);
   }
 
   /** The current user's invitation to this occurrence, if any (same cached query as CalEventStore). */

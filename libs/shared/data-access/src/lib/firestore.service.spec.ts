@@ -1544,3 +1544,36 @@ describe('FirestoreService.forkModel', () => {
     expect(docMock).toHaveBeenCalledWith(expect.anything(), 'pages/p1_scs');
   });
 });
+
+// A bulk caller (declining many events) shows one summary itself: no toast per write, but the failure must
+// still be observable, exactly as in updateModel.
+describe('FirestoreService.updateFieldsFromStored error toast', () => {
+  const create = vi.fn(async () => ({ present: vi.fn() }));
+
+  async function failingWrite(...suppress: [boolean?]): Promise<unknown> {
+    const svc = makeService();
+    Object.assign(TestBed.inject(ToastController), { create });
+    runTransactionMock.mockRejectedValueOnce(Object.assign(new Error('backend unavailable'), { code: 'unavailable' }));
+    return svc.updateFieldsFromStored('calevents', 'e1', () => ({ a: 1 }), 'not saved', ...suppress);
+  }
+
+  beforeEach(() => {
+    TestBed.resetTestingModule();
+    vi.clearAllMocks();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('shows the toast and reports nothing by default', async () => {
+    expect(await failingWrite()).toBeUndefined();
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ message: 'not saved' }));
+    expect(captureMessageMock).not.toHaveBeenCalled();
+  });
+
+  it('reports the failure instead of showing a toast when suppressed', async () => {
+    expect(await failingWrite(true)).toBeUndefined();
+    expect(create).not.toHaveBeenCalled();
+    expect(captureMessageMock.mock.calls[0][0])
+      .toBe('FirestoreService.updateFieldsFromStored(calevents/…) failed silently: unavailable');
+  });
+});

@@ -989,6 +989,8 @@ export class FirestoreService {
    *
    * @param decide gets the stored document (without `okey`) and returns the fields to write, or
    *        undefined to write nothing. Runs again when the transaction is retried: no side effects.
+   * @param suppressErrorToast when true, a failed write shows no toast; it is logged and reported to
+   *        Sentry instead, as in {@link updateModel}
    * @returns the fields written, `null` when `decide` wrote nothing or the document does not
    *        exist, undefined on error
    */
@@ -997,6 +999,7 @@ export class FirestoreService {
     key: string,
     decide: (stored: T) => Record<string, unknown> | undefined,
     errorMessage?: string,
+    suppressErrorToast = false,
   ): Promise<Record<string, unknown> | null | undefined> {
     if (!isBrowser(this.platformId)) {
       return this.okrError(undefined, 'FirestoreService.updateFieldsFromStored: This method can only be called in the browser context.', true);
@@ -1020,7 +1023,8 @@ export class FirestoreService {
     }
     catch (ex) {
       console.error(`FirestoreService.updateFieldsFromStored(${collectionName}/${key}) -> ERROR: `, ex);
-      return this.okrError(this.toastController, errorMessage ?? `Could not update ${collectionName}/${key} in the database.`);
+      if (suppressErrorToast) this.reportSilentWriteFailure(`updateFieldsFromStored(${collectionName}/${key})`, ex);
+      return this.okrError(suppressErrorToast ? undefined : this.toastController, errorMessage ?? `Could not update ${collectionName}/${key} in the database.`);
     }
   }
 

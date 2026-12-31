@@ -5,10 +5,10 @@ import { Observable } from 'rxjs';
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
-import { CalEventCollection, CalEventModel, UserModel } from '@okr/shared-models';
+import { Attendee, AvatarInfo, CalEventCollection, CalEventModel, UserModel } from '@okr/shared-models';
 import { addTime, die, getDeletePatch, getSystemQuery } from '@okr/shared-util-core';
 
-import { getCaleventIndex, withoutCourseFields } from '@okr/calendar-calevent-util';
+import { applyAttendanceFor, getCaleventIndex, withoutCourseFields } from '@okr/calendar-calevent-util';
 import { ActivityService } from '@okr/activity-data-access';
 import { PFX } from './scope';
 
@@ -75,6 +75,30 @@ export class CalEventService {
     const payload = `${calEvent.startDate} ${calEvent.startTime}: ${calEvent.name}`;
     if (key) void this.activityService.log('calevent', 'update', currentUser, payload);
     return key;
+  }
+
+  /**
+   * Records a person's own answer in the event's `attendees` and writes nothing else. Shows no success toast: that is
+   * up to the caller. The rules of the waiting list live in `applyAttendanceFor`; the lock is NOT checked here.
+   * @param okey the document id of the event
+   * @param subject the person who answers; an existing entry keeps its stored person
+   * @param newState the answer
+   * @param options `errorMessage` replaces the generic error toast; `silent` shows none, a failure is reported to Sentry
+   * @returns the written list and whether the sign-up landed on the waiting list; undefined when nothing was written
+   *          (the write failed or the event does not exist)
+   */
+  public async answerAttendance(okey: string, subject: AvatarInfo, newState: 'accepted' | 'declined',
+    options?: { silent?: boolean; errorMessage?: string }): Promise<{ attendees: Attendee[]; waitlisted: boolean } | undefined> {
+    // the cap is read BEFORE the write: afterwards this person is part of the accepted count
+    let waitlisted = false;
+    // computed from the STORED list, never from the client's copy: a stale copy would erase every answer
+    // given since it was loaded (2026-12-17). A field write: attendance fields must never ride along.
+    const written = await this.firestoreService.updateFieldsFromStored<CalEventModel>(CalEventCollection, okey, stored => {
+      const result = applyAttendanceFor(stored.attendees, subject, newState, subject.key, stored.maxAttendees);
+      waitlisted = result.waitlisted;
+      return { attendees: result.attendees };
+    }, options?.errorMessage ?? this.i18n.update_error(), options?.silent ?? false);
+    return written ? { attendees: written['attendees'] as Attendee[], waitlisted } : undefined;
   }
 
   /**
