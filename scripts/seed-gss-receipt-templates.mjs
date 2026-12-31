@@ -65,10 +65,12 @@ function replaceOnce(text, from, to) {
   return text.replace(from, () => to);
 }
 
-/** Version 6 with the payment table; without `payments` the single date and amount stay. */
+/** Version 6 with the payment table and the new wording; without `payments` the single date and amount stay. */
 export function withPayments(html) {
   let out = replaceOnce(html, '  .legal {', `${CSS}  .legal {`);
-  out = replaceOnce(out, 'bestätigen wir gerne deine Zuwendung</p>', 'bestätigen wir gerne deine Zuwendung{{#if payments.[1]}}en{{/if}}</p>');
+  out = replaceOnce(out, 'finanzielle Unterstützung des Jugendsports im Seeclub Stäfa.</p>', 'finanzielle Unterstützung an den Gönnerverein Seeclub Stäfa (GSS).</p>');
+  out = replaceOnce(out, 'bestätigen wir gerne deine Zuwendung</p>', 'bestätigen wir gerne deinen Beitrag</p>');
+  out = replaceOnce(out, 'Mit freundlichen Grüssen und bestem Dank,', 'Herzliche Grüsse,');
   out = replaceOnce(out, '    <div class="field">\n      <div class="label">Datum:', `${TABLE}    <div class="field">\n      <div class="label">Datum:`);
   return replaceOnce(out, '    <p class="legal">', '    {{/if}}\n\n    <p class="legal">');
 }
@@ -86,7 +88,7 @@ const PAYMENTS = [
 
 const CHANGES = [
   {
-    key: 'gss-spendenbestaetigung', from: 6, changelog: 'Jede Zahlung mit Datum und Art statt nur Datum und Total',
+    key: 'gss-spendenbestaetigung', from: 6, changelog: 'Jede Zahlung mit Datum und Art statt nur Datum und Total, neue Formulierungen',
     version: (v) => ({ html: withPayments(v.html) }),
     doc: (d) => ({
       sampleData: JSON.stringify({ ...JSON.parse(d.sampleData), year: '2026', date: '09.11.2026', amount: '1’500.00', total: '1’500.00', payments: PAYMENTS }, null, 2),
