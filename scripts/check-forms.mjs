@@ -4,7 +4,9 @@
  * unsaveable: the change-confirmation banner is gated on the Vest suite being valid, so a rule the
  * user can neither see nor satisfy reads as "the save button is gone".
  *
- *   1. no length cap on a selector value, a generated value, or a foreign key
+ *   1. no length cap on a selector value, a generated value, or a foreign key. A field that has the
+ *      name of a selector but is free text is listed in FREE_TEXT_ALLOWLIST (file and field), each
+ *      with its reason.
  *   2. a template [maxLength] must be the constant the suite enforces, bound as a member
  *   3. every validated field must render its errors under itself
  *   4. a modal that collects input is header + change-confirmation + one form component:
@@ -42,6 +44,17 @@ const SELECTOR = new Set(['state', 'currency', 'periodicity', 'action', 'roleNee
   'type', 'subType', 'category', 'membershipCategory', 'membershipCategoryNew', 'reason',
   'priority', 'importance', 'countryCode', 'addressChannel', 'addressUsage', 'albumStyle',
   'source', 'usage', 'parentModelType', 'modelType', 'icon', 'avatar']);
+/**
+ * Fields named like a selector that the user types as free text in this one suite, so a cap is right.
+ * Keyed by file, then field; every entry needs a reason. An entry that no longer exempts anything is
+ * reported as stale. The same field name in any other file stays under rule 1.
+ */
+const FREE_TEXT_ALLOWLIST = {
+  'libs/relationship/absence/util/src/lib/absence.validations.ts': {
+    reason: 'free text typed by the person, at most 100 characters (absence design §3)',
+  },
+};
+const freeTextHits = new Set();   // `${file} ${field}` of the entries that were needed
 /** values produced by code: the user cannot shorten them, so a cap can only ever be wrong */
 const GENERATED = new Set(['okey', 'index', 'uid', 'seriesId', 'fullPath', 'path', 'roomId',
   'placeId']);
@@ -76,7 +89,8 @@ for (const path of files('*.validations.ts')) {
     const [, field, value, cap] = m;
     if (cap && cap !== 'undefined') {
       caps.set(field, cap);
-      if (SELECTOR.has(field)) report(path, i + 1, `rule 1: '${field}' is a selector value — drop the ${cap} cap (pass undefined)`);
+      if (SELECTOR.has(field) && FREE_TEXT_ALLOWLIST[path]?.[field]) freeTextHits.add(`${path} ${field}`);
+      else if (SELECTOR.has(field)) report(path, i + 1, `rule 1: '${field}' is a selector value — drop the ${cap} cap (pass undefined)`);
       else if (isGenerated(field)) report(path, i + 1, `rule 1: '${field}' is generated — drop the ${cap} cap (pass undefined)`);
       else if (LONG_TEXT.has(field) && CONSTANTS[cap] !== CONSTANTS.DESCRIPTION_LENGTH) report(path, i + 1, `rule 3: '${field}' is prose — use DESCRIPTION_LENGTH, not ${cap}`);
     }
@@ -95,6 +109,12 @@ for (const path of files('*.validations.ts')) {
   // nested test() — the inner helpers file under their own field and the wrapper always passes
   const nested = src.match(/test\([^)]*\)\s*=>\s*\{[^}]*[A-Za-z]+Validations\(/s);
   if (nested) report(path, 1, 'nested test(): move the helpers into an omitWhen() block instead');
+}
+
+for (const [path, fields] of Object.entries(FREE_TEXT_ALLOWLIST)) {
+  for (const field of Object.keys(fields)) {
+    if (!freeTextHits.has(`${path} ${field}`)) report(path, 1, `rule 1: stale FREE_TEXT_ALLOWLIST entry '${field}' (file gone or field no longer capped) — remove it`);
+  }
 }
 
 // ---------------------------------------------------------------- forms
