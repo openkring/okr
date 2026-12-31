@@ -2,6 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable, of } from 'rxjs';
 import { map } from 'rxjs/operators';
 
+import { activeFirebaseApp } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { HouseholdCollection, HouseholdModel } from '@okr/shared-models';
 import { die } from '@okr/shared-util-core';
@@ -64,7 +65,7 @@ export class HouseholdService {
   /** The `firebase/functions` import is dynamic (as in `TrainerBillingService`): SSR-safe and out of the eager bundle. */
   private async callFunction<Req, Res>(name: string, data: Req): Promise<Res> {
     const { getFunctions, httpsCallable } = await import('firebase/functions');
-    const fn = httpsCallable<Req, Res>(getFunctions(undefined, 'europe-west6'), name);
+    const fn = httpsCallable<Req, Res>(getFunctions(activeFirebaseApp(), 'europe-west6'), name);
     return (await fn(data)).data;
   }
 }

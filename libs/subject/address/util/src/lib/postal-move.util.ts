@@ -3,7 +3,7 @@ import { AddressModel, UserModel } from '@okr/shared-models';
 import { dayBefore, isAfterDate, residenceStatus } from '@okr/shared-util-core';
 
 import { ADDRESSES_I18N_KEYS } from './address-i18n';
-import { ManualAddressInput, PostalMoveFormModel, SwissAddressHit } from './postal-move.validations';
+import { ManualAddressInput, PostalMoveFormModel, PostalMoveMode, SwissAddressHit } from './postal-move.validations';
 
 /**
  * Whether the user may write (create, update, archive) postal rows of a parent — the same gate as the
@@ -126,6 +126,22 @@ export function postalMoveErrorKind(error: unknown): PostalMoveErrorKind {
     case 'already-exists': return 'exists';
     default: return 'unknown';
   }
+}
+
+export type PostalAction = 'search' | PostalMoveMode | 'cancel';
+
+export interface PostalFailureReport { message: string; tags: Record<string, string> }
+
+/**
+ * What Sentry gets when a postal callable fails unexpectedly; undefined for a refusal the user can act on.
+ * The report itself holds only the action and the error code (else the error's class name), never the query or the address.
+ * The error text still reaches Sentry as the console breadcrumb of warn(): keep address data out of server error texts.
+ */
+export function postalFailureReport(action: PostalAction, error: unknown): PostalFailureReport | undefined {
+  if (postalMoveErrorKind(error) !== 'unknown') return undefined;
+  const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown };
+  const reason = [code, name].find((v): v is string => typeof v === 'string' && /^[\w/-]{1,60}$/.test(v)) ?? 'unknown';
+  return { message: `Postal address ${action} failed (${reason})`, tags: { postalAction: action, postalError: reason } };
 }
 
 /** The toast text (a key of ADDRESSES_I18N_KEYS) for each kind of refused move. */

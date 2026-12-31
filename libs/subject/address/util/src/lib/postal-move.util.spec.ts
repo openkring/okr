@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 
 import { AddressModel, UserModel } from '@okr/shared-models';
 import {
-  canWritePostal, checkEditMove, checkMove, hiddenInAccordion, moveActionKind, postalHistoryStatus, postalMoveErrorKind, postalTarget, predecessorOf, residenceDateLabel, sortPostalHistory, usageOf,
+  canWritePostal, checkEditMove, checkMove, hiddenInAccordion, moveActionKind, postalFailureReport, postalHistoryStatus, postalMoveErrorKind, postalTarget, predecessorOf, residenceDateLabel, sortPostalHistory, usageOf,
 } from './postal-move.util';
 import { newPostalMoveFormModel } from './postal-move.validations';
 
@@ -160,6 +160,27 @@ describe('postalMoveErrorKind', () => {
   it('falls back to unknown', () => {
     expect(postalMoveErrorKind(new Error('boom'))).toBe('unknown');
     expect(postalMoveErrorKind(undefined)).toBe('unknown');
+  });
+});
+
+describe('postalFailureReport', () => {
+  it('reports an unexpected failure with its code only', () => {
+    const error = Object.assign(new Error('Testweg 1, 8000 Zürich'), { name: 'FirebaseError', code: 'app/no-app' });
+    expect(postalFailureReport('search', error)).toEqual({
+      message: 'Postal address search failed (app/no-app)', tags: { postalAction: 'search', postalError: 'app/no-app' },
+    });
+  });
+
+  it('never passes on free text: neither the error message nor an odd code', () => {
+    const report = postalFailureReport('move', Object.assign(new TypeError('Testweg 1'), { code: 'Testweg 1, Zürich' }));
+    expect(report?.message).toBe('Postal address move failed (TypeError)');
+    expect(JSON.stringify(report)).not.toContain('Testweg');
+    expect(postalFailureReport('cancel', undefined)?.message).toBe('Postal address cancel failed (unknown)');
+  });
+
+  it('stays silent on a refusal the user is told about', () => {
+    expect(postalFailureReport('correct', { code: 'functions/permission-denied' })).toBeUndefined();
+    expect(postalFailureReport('edit-move', { code: 'functions/aborted' })).toBeUndefined();
   });
 });
 

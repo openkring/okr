@@ -6,7 +6,7 @@ import {
   lastDayOfMonth, TRAINER_BILLING_I18N_KEYS, trainerAgreementPayload, trainerProfileCreatePayload, trainerProfileUpdateFields,
   workEntryCreatePayload, workEntryUpdateFields
 } from '@okr/finance-trainer-billing-util';
-import { ENV } from '@okr/shared-config';
+import { activeFirebaseApp, ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
 import {
@@ -313,7 +313,7 @@ export class TrainerBillingService {
   /** The `firebase/functions` import is dynamic (as in `CourseService`): SSR-safe and out of the eager bundle. */
   private async callFunction<Req, Res>(name: string, data: Req): Promise<Res> {
     const { getFunctions, httpsCallable } = await import('firebase/functions');
-    const fn = httpsCallable<Req, Res>(getFunctions(undefined, 'europe-west6'), name);
+    const fn = httpsCallable<Req, Res>(getFunctions(activeFirebaseApp(), 'europe-west6'), name);
     return (await fn(data)).data;
   }
 }

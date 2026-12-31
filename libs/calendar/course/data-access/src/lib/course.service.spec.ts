@@ -12,9 +12,11 @@ const fns = vi.hoisted(() => ({
   httpsCallable: vi.fn(),
 }));
 vi.mock('firebase/functions', () => ({
-  getFunctions: vi.fn(() => 'functions'),
+  getFunctions: (app: unknown, region: string) => ({ app, region }),
   httpsCallable: fns.httpsCallable,
 }));
+// the app of the tenant: the Kring portal has no default Firebase app
+vi.mock('@okr/shared-config', async (original) => ({ ...(await original<object>()), activeFirebaseApp: () => 'tenant-app' }));
 
 import { inject } from '@angular/core';
 
@@ -209,7 +211,7 @@ describe('CourseService', () => {
     it('calls requestCourseCompensation with the course and the books, and returns its data', async () => {
       fns.httpsCallable.mockReturnValue(fns.callable);
       const result = await service.requestCompensation('c1', 'gss');
-      expect(fns.httpsCallable).toHaveBeenCalledWith('functions', 'requestCourseCompensation');
+      expect(fns.httpsCallable).toHaveBeenCalledWith({ app: 'tenant-app', region: 'europe-west6' }, 'requestCourseCompensation');
       expect(fns.callable).toHaveBeenCalledWith({ courseKey: 'c1', accountingTenantId: 'gss' });
       expect(result).toEqual({ written: 2 });
     });

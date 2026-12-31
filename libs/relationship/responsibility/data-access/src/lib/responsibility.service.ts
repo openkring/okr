@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { map, Observable, of } from 'rxjs';
 
-import { ENV } from '@okr/shared-config';
+import { activeFirebaseApp, ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
 import { I18nService } from '@okr/shared-i18n';
 import { MailAliasCollection, MailAliasModel, mailAliasDocId, ResponsibilityCollection, ResponsibilityModel, UserModel } from '@okr/shared-models';
@@ -41,7 +41,7 @@ export class ResponsibilityService {
   public async resendMailAliasConfirmation(okey: string): Promise<number> {
     const { getFunctions, httpsCallable } = await import('firebase/functions');
     const fn = httpsCallable<{ aliasKey: string }, { resent: number }>(
-      getFunctions(undefined, 'europe-west6'), 'resendMailAliasConfirmation');
+      getFunctions(activeFirebaseApp(), 'europe-west6'), 'resendMailAliasConfirmation');
     const result = await fn({ aliasKey: mailAliasDocId(`responsibility.${okey}`) });
     return result.data.resent;
   }

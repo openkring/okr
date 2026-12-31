@@ -19,6 +19,7 @@
     "@okr/shared-util-core": "*",
     "@okr/subject-address-data-access": "*",
     "@okr/subject-address-ui": "*",
+    "@sentry/angular": "*",
     "tslib": "^2.8.1",
     "@okr/subject-address-util": "*",
     "@okr/web-extract-feature": "*"

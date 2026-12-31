@@ -15,6 +15,8 @@ import {
   PostalMoveMode, postalTarget, SwissAddressHit,
 } from '@okr/subject-address-util';
 
+import { reportPostalFailure } from './report-postal-failure';
+
 const SEARCH_DEBOUNCE_MS = 300;
 const MIN_QUERY_LENGTH = 3;
 
@@ -144,6 +146,7 @@ export class PostalMoveModal implements OnInit {
     } catch (error) {
       if (seq !== this.searchSeq) return;
       warn(`PostalMoveModal.search: ${(error as Error)?.message ?? error}`);
+      reportPostalFailure('search', error);
       this.hits.set([]);
       this.searchState.set('error');   // the form falls back to the manual fields
     }
@@ -187,6 +190,7 @@ export class PostalMoveModal implements OnInit {
       await dismissOverlay(this.modalController, model, 'confirm');
     } catch (error) {
       warn(`PostalMoveModal.save(${this.mode()}): ${(error as Error)?.message ?? error}`);
+      reportPostalFailure(this.mode(), error);
       const message = this.announcedCancelled()
         ? this.i18n.move_edit_removed()
         : this.i18n[POSTAL_MOVE_ERROR_I18N[postalMoveErrorKind(error)]]();

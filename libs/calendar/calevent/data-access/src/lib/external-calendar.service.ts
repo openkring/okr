@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 
 import type { ExternalCalendarSubscribeData } from '@okr/calendar-calevent-util';
+import { activeFirebaseApp } from '@okr/shared-config';
 
 export interface ExternalCalendarSubscribeResult { calendarKey: string; written: number; skipped: number }
 export interface ExternalCalendarRefreshResult { written: number; archived: number; skipped: number }
@@ -35,7 +36,7 @@ export class ExternalCalendarService {
 
   private async call<I, O>(name: string, data: I): Promise<O> {
     const { getFunctions, httpsCallable } = await import('firebase/functions');
-    const fn = httpsCallable<I, O>(getFunctions(undefined, 'europe-west6'), name);
+    const fn = httpsCallable<I, O>(getFunctions(activeFirebaseApp(), 'europe-west6'), name);
     return (await fn(data)).data;
   }
 }

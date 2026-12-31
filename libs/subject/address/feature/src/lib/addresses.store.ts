@@ -24,6 +24,7 @@ import { TaskService } from '@okr/project-task-data-access';
 import { ADDRESSES_I18N_KEYS, browseUrl, canExtractFromWeb, canWritePostal, copyAddress, directoryEntryToAddress, getWebUrl, hiddenInAccordion, isAddress, loginEmailDivergence, openExternalUrl, POSTAL_MOVE_ERROR_I18N, PostalMoveMode, postalMoveErrorKind, readsAddressVault, shouldBecomeFavorite, stringifyPostalAddress, SubjectChange } from '@okr/subject-address-util';
 
 import { AddressEditModal } from './address-edit.modal';
+import { reportPostalFailure } from './report-postal-failure';
 import { DEFAULT_ADDRESS_CHANNEL, DEFAULT_ADDRESS_USAGE, DEFAULT_MIMETYPES } from '@okr/shared-constants';
 import { I18nService } from '@okr/shared-i18n';
 
@@ -355,6 +356,7 @@ export const AddressStore = signalStore(
           await showToast(store.toastController, store.i18n.move_cancelled());
         } catch (error) {
           warn(`AddressStore.cancelMove: ${(error as Error)?.message ?? error}`);
+          reportPostalFailure('cancel', error);
           await showToast(store.toastController, store.i18n[POSTAL_MOVE_ERROR_I18N[postalMoveErrorKind(error)]]());
         }
         this.reload();

@@ -2,7 +2,7 @@ import { Injectable, inject } from "@angular/core";
 import { arrayRemove } from "firebase/firestore";
 import { Observable, map, of } from "rxjs";
 
-import { ENV } from "@okr/shared-config";
+import { activeFirebaseApp, ENV } from "@okr/shared-config";
 import { FirestoreService } from "@okr/shared-data-access";
 import { AddressCollection, AddressModel, UserModel } from "@okr/shared-models";
 import { ADDRESS_VALUE_FIELDS, die, getDeletePatch, getSystemQuery, pickCurrentFavoritePostal, vaultDatesByPerson } from "@okr/shared-util-core";
@@ -383,7 +383,7 @@ export class AddressService {
   private async callPostal<Req, Res>(name: string, data: Req): Promise<Res> {
     // dynamic: keeps firebase/functions out of the eager bundle of every page that shows an address
     const { getFunctions, httpsCallable } = await import('firebase/functions');
-    const fn = httpsCallable<Req, Res>(getFunctions(undefined, 'europe-west6'), name);
+    const fn = httpsCallable<Req, Res>(getFunctions(activeFirebaseApp(), 'europe-west6'), name);
     return (await fn(data)).data;
   }
 }

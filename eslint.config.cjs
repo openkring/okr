@@ -26,6 +26,15 @@ const RESTRICTED_IMPORTS = [
     { paths: [{ name: '@ionic/angular', importNames: ['IonImg'], message: 'Use <img okrImg> (ImgDirective from @okr/shared-ui) instead of the deprecated ion-img.' }] },
   ];
 
+/**
+ * Client code only (the apps/functions block leaves it out). In runtime mode (the Kring portal) the Firebase app is named
+ * after the tenant and there is no default app, so getFunctions() without an app throws app/no-app there.
+ */
+const EXPLICIT_FIREBASE_APP = {
+  selector: "CallExpression:matches([callee.name='getFunctions'], [callee.property.name='getFunctions']):matches([arguments.length=0], [arguments.0.type='Identifier'][arguments.0.name='undefined'], [arguments.0.raw='null'], [arguments.0.callee.name='getApp'][arguments.0.arguments.length=0])",
+  message: 'Pass the app: getFunctions(activeFirebaseApp(), region), from @okr/shared-config. The Kring portal has no default Firebase app.',
+};
+
 /** Restricted syntax of every TypeScript file; the apps/functions block repeats them. */
 const RESTRICTED_SYNTAX = [
     'error',
@@ -155,7 +164,7 @@ module.exports = [
       // surface of the editor. An import() of it makes every export eager (lazy-loading skill). The Angular
       // compiler writes such an import() itself for a component that a file uses only inside @defer. Passed on by another
       // barrel it would be out of reach of this guard.
-      'no-restricted-syntax': RESTRICTED_SYNTAX,
+      'no-restricted-syntax': [...RESTRICTED_SYNTAX, EXPLICIT_FIREBASE_APP],
     },
   },
   // Spec 1.228 Plan D: every callable goes through onSecureCall, which counts denied calls. Only the wrapper itself may

@@ -35,7 +35,7 @@ export class CalendarFeedService {
   public async ensureToken(regenerate = false): Promise<string> {
     const { getFunctions, httpsCallable } = await import('firebase/functions');
     const fn = httpsCallable<{ regenerate: boolean }, { token: string }>(
-      getFunctions(undefined, 'europe-west6'), 'ensureCalendarFeedToken');
+      getFunctions(activeFirebaseApp(), 'europe-west6'), 'ensureCalendarFeedToken');
     return (await fn({ regenerate })).data.token;
   }
 
