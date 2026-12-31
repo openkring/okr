@@ -1,0 +1,74 @@
+import { AbsenceModel, AvatarInfo } from '@okr/shared-models';
+import { addIndexElement, getAvatarName, nameMatches } from '@okr/shared-util-core';
+
+/**
+ * Pure rules of the Abwesenheit. Dates are StoreDate strings (yyyymmdd), both ends inclusive; `today` is passed
+ * in by the caller — these functions never read the clock. Person keys are compared in lower case.
+ */
+
+/** The id of the feature block `absence`. */
+export const ABSENCE_FEATURE_ID = 'absence';
+
+/** A tenant without a stored `enabledFeatures` list has every block on. */
+export function isAbsenceEnabledIn(enabledFeatures: unknown): boolean {
+  return !Array.isArray(enabledFeatures) || enabledFeatures.includes(ABSENCE_FEATURE_ID);
+}
+
+/** The absences of a person that touch the period `from`..`to`; none for an empty key. */
+export function absencesBetween(absences: AbsenceModel[], personKey: string | undefined, from: string, to: string): AbsenceModel[] {
+  if (!personKey) return [];
+  const key = personKey.toLowerCase();
+  return absences.filter((a) => (a.personKey ?? '').toLowerCase() === key && a.fromDate <= to && a.toDate >= from);
+}
+
+/** The absence covering `date`; of several overlapping ones the one that ends last. */
+export function absenceOn(absences: AbsenceModel[], personKey: string | undefined, date: string): AbsenceModel | undefined {
+  return absencesBetween(absences, personKey, date, date)
+    .reduce<AbsenceModel | undefined>((latest, a) => (!latest || a.toDate > latest.toDate ? a : latest), undefined);
+}
+
+/**
+ * The absence to warn about when a task goes to a person: the one on the due date, else today's when the task
+ * has no due date or is due before the person returns.
+ */
+export function absenceForTask(
+  absences: AbsenceModel[],
+  personKey: string | undefined,
+  dueDate: string,
+  today: string,
+): AbsenceModel | undefined {
+  const onDueDate = absenceOn(absences, personKey, dueDate);
+  if (onDueDate) return onDueDate;
+  const now = absenceOn(absences, personKey, today);
+  return now && (dueDate === '' || dueDate <= now.toDate) ? now : undefined;
+}
+
+/** The list view: filtered by name, day (`''` = any) and person keys (a group), sorted by start, then name. */
+export function filterAbsences(
+  absences: AbsenceModel[],
+  filter: { searchTerm: string; date: string; personKeys?: ReadonlySet<string> },
+): AbsenceModel[] {
+  const { searchTerm, date } = filter;
+  const personKeys = filter.personKeys && new Set([...filter.personKeys].map((key) => key.toLowerCase()));
+  return absences
+    .filter((a) =>
+      nameMatches(getAvatarName(a.person), searchTerm)
+      && (!date || (a.fromDate <= date && date <= a.toDate))
+      && (!personKeys || personKeys.has((a.personKey ?? '').toLowerCase())))
+    .sort((a, b) => a.fromDate.localeCompare(b.fromDate) || getAvatarName(a.person).localeCompare(getAvatarName(b.person)));
+}
+
+/** A new absence of `person`, starting today; the end has still to be chosen. */
+export function newAbsence(tenantId: string, person: AvatarInfo, createdByKey: string, today: string): AbsenceModel {
+  const absence = new AbsenceModel(tenantId);
+  absence.personKey = person.key;
+  absence.person = person;
+  absence.createdByKey = createdByKey;
+  absence.fromDate = today;
+  return absence;
+}
+
+/** The search index holds the name only, never the reason. */
+export function getAbsenceIndex(absence: AbsenceModel): string {
+  return addIndexElement('', 'n', getAvatarName(absence.person));
+}

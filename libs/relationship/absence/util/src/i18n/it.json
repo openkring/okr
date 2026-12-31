@@ -1,0 +1,8 @@
+{
+  "validation": {
+    "fromDate_required": "Scegli il primo giorno della tua assenza.",
+    "toDate_required": "Scegli l’ultimo giorno della tua assenza.",
+    "toDate_before_fromDate": "La fine è precedente all’inizio.",
+    "toDate_past": "L’assenza non può terminare nel passato."
+  }
+}
