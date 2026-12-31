@@ -1,5 +1,5 @@
 import { isPlatformBrowser } from '@angular/common';
-import { computed, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { filter, fromEvent, merge, Observable, of, switchMap } from 'rxjs';
 
@@ -28,9 +28,12 @@ export class AbsenceService {
   private readonly platformId = inject(PLATFORM_ID);
 
   private readonly currentDay = signal(getTodayStr(DateFormat.StoreDate));
-  /** Today as StoreDate, refreshed when the app returns to the foreground. */
+  private midnightTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Today as StoreDate, renewed at midnight and when the app returns to the foreground. */
   public readonly today = this.currentDay.asReadonly();
-  public readonly isEnabled = computed(() => isAbsenceEnabledIn(this.appStore.appConfig().enabledFeatures));
+  /** Whether the feature block is on; false until the app config is here, as a missing feature list means «on». */
+  public readonly isEnabled = computed(() =>
+    this.appStore.isAppConfigSettled() && isAbsenceEnabledIn(this.appStore.appConfig().enabledFeatures));
 
   /** What the live query depends on; `tenantId` is '' while there is nothing to listen to. */
   private readonly params = computed(
@@ -53,18 +56,26 @@ export class AbsenceService {
   );
   /** Current and future absences of this tenant; empty as well while loading and after a failure. */
   public readonly all = computed(() => this.answer()?.items ?? NO_ABSENCES);
-  /** Nothing is known yet: no answer at all, or an empty cache that the server has still to confirm (for some seconds). */
-  public readonly isLoading = computed(() => this.params().tenantId !== '' && (this.answer()?.state ?? 'loading') === 'loading');
+  /**
+   * Nothing is known yet: the app config is still on its way, no answer at all, or an empty cache that the server has
+   * still to confirm (for some seconds).
+   */
+  public readonly isLoading = computed(() => {
+    if (this.params().tenantId === '') return !!this.appStore.currentUser() && !this.appStore.isAppConfigSettled();
+    return (this.answer()?.state ?? 'loading') === 'loading';
+  });
   /** The query failed, or the server did not confirm an empty cache: an empty `all` does not mean that nobody is away. */
   public readonly loadFailed = computed(() => this.params().tenantId !== '' && this.answer()?.state === 'failed');
 
   constructor() {
     // an app left open overnight has to be right in the morning
     if (isPlatformBrowser(this.platformId)) {
+      this.scheduleMidnight();
+      inject(DestroyRef).onDestroy(() => clearTimeout(this.midnightTimer));
       merge(
         fromEvent(document, 'visibilitychange').pipe(filter(() => document.visibilityState === 'visible')),
         fromEvent(window, 'focus'),
-      ).pipe(takeUntilDestroyed()).subscribe(() => this.currentDay.set(getTodayStr(DateFormat.StoreDate)));
+      ).pipe(takeUntilDestroyed()).subscribe(() => this.refreshToday());
     }
   }
 
@@ -112,6 +123,20 @@ export class AbsenceService {
   public async delete(absence: AbsenceModel, errorMessage?: string): Promise<string | undefined> {
     return await this.firestoreService.deleteModel<AbsenceModel>(
       AbsenceCollection, structuredClone(absence), undefined, errorMessage);
+  }
+
+  private refreshToday(): void {
+    this.currentDay.set(getTodayStr(DateFormat.StoreDate));
+    // the timer stands still while the device sleeps, so it is set anew
+    this.scheduleMidnight();
+  }
+
+  /** Wakes up at the next local midnight. A plain timer: the app is zoneless, so it does not count as pending work. */
+  private scheduleMidnight(): void {
+    clearTimeout(this.midnightTimer);
+    const now = new Date();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    this.midnightTimer = setTimeout(() => this.refreshToday(), midnight.getTime() - now.getTime());
   }
 
   private withIndex(absence: AbsenceModel): AbsenceModel {

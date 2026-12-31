@@ -26,6 +26,8 @@ export interface AppStoreMin {
   /** Groups AND ad-hoc chats — chat only (see AppStore.allGroupsAndChats). */
   readonly allGroupsAndChats: Signal<GroupModel[]>;
   readonly appConfig: Signal<AppConfig>;
+  /** False while `appConfig` still holds the class defaults (see AppStore.isAppConfigSettled). */
+  readonly isAppConfigSettled: Signal<boolean>;
   readonly appOrigin: Signal<string>;
   readonly tenantId: Signal<string>;
   readonly fbUser: Signal<User | null | undefined>;

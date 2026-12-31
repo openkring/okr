@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { PLATFORM_ID, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -33,6 +33,7 @@ describe('AbsenceService', () => {
   let deleteModel: ReturnType<typeof vi.fn>;
   const currentUser = signal<UserModel | undefined>(undefined);
   const appConfig = signal({} as AppConfig);
+  const isAppConfigSettled = signal(true);
   const tenantId = signal('scs');
   const user = { personKey: 'Own1' } as UserModel;
 
@@ -51,6 +52,7 @@ describe('AbsenceService', () => {
     vi.setSystemTime(new Date(2027, 0, 3, 12));
     currentUser.set(user);
     appConfig.set({} as AppConfig);
+    isAppConfigSettled.set(true);
     tenantId.set('scs');
     answers = new Subject();
     searchDataWithMeta = vi.fn(() => answers);
@@ -61,7 +63,7 @@ describe('AbsenceService', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: FirestoreService, useValue: { searchData, searchDataWithMeta, createModel, updateModel, deleteModel } },
-        { provide: APP_STORE_MIN, useValue: { currentUser, appConfig, tenantId } },
+        { provide: APP_STORE_MIN, useValue: { currentUser, appConfig, isAppConfigSettled, tenantId } },
       ],
     });
   });
@@ -81,6 +83,34 @@ describe('AbsenceService', () => {
     expect(service.isEnabled()).toBe(false);
     expect(searchDataWithMeta).not.toHaveBeenCalled();
     expect(service.all()).toEqual([]);
+  });
+
+  it('waits for the app config, then opens the query for a tenant without a stored feature list', () => {
+    isAppConfigSettled.set(false);
+    const service = create();
+    expect(service.isEnabled()).toBe(false);
+    expect(searchDataWithMeta).not.toHaveBeenCalled();
+    expect([service.isLoading(), service.loadFailed()]).toEqual([true, false]); // «nobody is away» would be wrong
+    isAppConfigSettled.set(true);
+    TestBed.tick();
+    expect(service.isEnabled()).toBe(true);
+    expect(searchDataWithMeta).toHaveBeenCalledTimes(1);
+  });
+
+  it('never opens a query when the loaded app config has the block off', () => {
+    isAppConfigSettled.set(false);
+    const service = create();
+    appConfig.set({ enabledFeatures: ['calevent'] } as unknown as AppConfig);
+    isAppConfigSettled.set(true);
+    TestBed.tick();
+    expect(searchDataWithMeta).not.toHaveBeenCalled();
+    expect(service.isLoading()).toBe(false);
+  });
+
+  it('is not loading while nobody is signed in, also before the app config is here', () => {
+    currentUser.set(undefined);
+    isAppConfigSettled.set(false);
+    expect(create().isLoading()).toBe(false);
   });
 
   it('queries this tenant, not archived, ending today or later', () => {
@@ -211,6 +241,48 @@ describe('AbsenceService', () => {
     expect(lastQueryValue('toDate')).toBe('20270104');
     expect(service.all()).toBe(before); // kept until the new query answers
     expect(service.current('p1')).toBeUndefined(); // ended on 20270103, before the new query answers
+  });
+
+  describe('while the app stays open', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+      vi.setSystemTime(new Date(2027, 0, 3, 23, 59, 30));
+    });
+
+    it('moves to the new day at every local midnight', () => {
+      const service = create();
+      vi.advanceTimersByTime(29_999);
+      expect(service.today()).toBe('20270103');
+      vi.advanceTimersByTime(1);
+      TestBed.tick();
+      expect(service.today()).toBe('20270104');
+      expect(lastQueryValue('toDate')).toBe('20270104');
+      vi.advanceTimersByTime(24 * 3_600_000);
+      expect(service.today()).toBe('20270105');
+    });
+
+    it('waits for the next midnight after the app was asleep', () => {
+      const service = create();
+      vi.setSystemTime(new Date(2027, 0, 5, 23, 59)); // the timer stood still meanwhile
+      window.dispatchEvent(new Event('focus'));
+      expect(service.today()).toBe('20270105');
+      vi.advanceTimersByTime(60_000);
+      expect(service.today()).toBe('20270106');
+      expect(vi.getTimerCount()).toBe(1);
+    });
+
+    it('leaves no timer behind', () => {
+      create();
+      expect(vi.getTimerCount()).toBe(1);
+      TestBed.resetTestingModule();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('sets no timer on the server', () => {
+      TestBed.overrideProvider(PLATFORM_ID, { useValue: 'server' });
+      create();
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 
   it('warns about a task for somebody who is away', () => {
