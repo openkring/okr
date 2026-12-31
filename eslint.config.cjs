@@ -10,12 +10,12 @@ const prettierConfig = require('eslint-config-prettier');
 const LAYER_TYPES = ['type:util', 'type:model', 'type:constants', 'type:config'];
 
 /**
- * Domains that attach to any record rather than owning one — activity log, avatar, comments,
+ * Domains that attach to any record rather than owning one — absence icon, activity log, avatar, comments,
  * navigation entries, attached documents/templates. Four or more of the constrained domains
  * already depend on each of them, so listing them per domain would be noise that hides the
  * dependencies worth reading.
  */
-const CROSS_CUTTING = ['scope:activity', 'scope:avatar', 'scope:comment', 'scope:content', 'scope:menu'];
+const CROSS_CUTTING = ['scope:absence', 'scope:activity', 'scope:avatar', 'scope:comment', 'scope:content', 'scope:menu'];
 
 /** What every constrained domain gets before its own specific dependencies. */
 const SCOPE_BASE = (own) => [`scope:${own}`, 'scope:shared', ...LAYER_TYPES, ...CROSS_CUTTING];
@@ -144,7 +144,8 @@ module.exports = [
             // Shared scope for cross-domain utilities/models. Deliberately NOT given the
             // cross-cutting set: shared sits below the domains, so what it reaches upward is
             // the interesting part and stays enumerated.
-            { sourceTag: 'scope:shared', onlyDependOnLibsWithTags: ['scope:shared', ...LAYER_TYPES, 'scope:avatar', 'scope:location', 'scope:menu', 'scope:responsibility', 'scope:session'] },
+            // scope:absence — spec 1.254: the person selection shows the absence icon after a name (absence-ui), like the avatar.
+            { sourceTag: 'scope:shared', onlyDependOnLibsWithTags: ['scope:shared', ...LAYER_TYPES, 'scope:absence', 'scope:avatar', 'scope:location', 'scope:menu', 'scope:responsibility', 'scope:session'] },
           ],
         },
       ],
