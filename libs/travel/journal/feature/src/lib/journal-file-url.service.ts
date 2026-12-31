@@ -10,7 +10,7 @@ import { JournalSyncService } from '@okr/travel-journal-data-access';
  * load. The Documents URI is read once; until then `url()` returns ''. `refresh()` is called when photo
  * files arrived later (P2P or Firebase): the version query makes the WebView load an image again that it
  * had failed to load before. In the browser (plan 8, web view for authors) there are no local files: the URLs are
- * signed links of the published photos, fetched in batches; drafts' photos stay empty.
+ * signed links of the uploaded photos, fetched in batches; photos not in the bucket yet stay empty.
  */
 /** signJournalPhotos links live 15 minutes; renew them a little before. */
 const SIGNED_URL_RENEW_MS = 12 * 60 * 1000;

@@ -11,7 +11,7 @@ export type JournalSafety = 'local' | 'peer' | 'server';
 export interface SafetyInput {
   ownPendingSeqs: number[]; // seqs of this device's not-uploaded changes of the page
   peerHeldSeq: number; // the highest own seq any peer has acknowledged for this journal (0 = none)
-  photos: { file: string; uploaded: boolean; peerHeld: boolean }[]; // the page's published files, both sizes, videos included
+  photos: { file: string; uploaded: boolean; peerHeld: boolean }[]; // the page's files, both sizes, videos included
 }
 
 const HINT_AFTER_MS = 24 * 3600_000;
@@ -60,11 +60,10 @@ export interface JournalSafetyData {
 }
 
 /**
- * The files a page holds for the safety promise: both sizes and the clip of each of its images — only for a published
- * page, since a draft's photos never leave the device (`publishedPhotoFiles`).
+ * The files a page holds for the safety promise: both sizes and the clip of each of its images, drafts included
+ * (`uploadPhotoFiles`).
  */
-export function footprintPhotoFiles(publishState: string, keys: Set<string>, images: Map<string, ImageView>): string[] {
-  if (publishState !== 'published') return [];
+export function footprintPhotoFiles(keys: Set<string>, images: Map<string, ImageView>): string[] {
   const files = new Set<string>();
   for (const key of keys) {
     const image = images.get(key);

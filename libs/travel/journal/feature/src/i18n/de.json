@@ -86,8 +86,6 @@
     "added": "{count} Foto(s) hinzugefügt",
     "skipped": "{count} Foto(s) übersprungen",
     "on_ipad": "{count} Fotos sind noch auf dem iPad.",
-    "on_ipad_draft": "{count} Fotos sind noch auf dem iPad. Sie werden hochgeladen, sobald du den Footprint veröffentlichst.",
-    "drafts_wait": "Fotos in Entwürfen bleiben auf dem iPad, bis du den Footprint veröffentlichst.",
     "uploading": "Fotos werden hochgeladen: {done} von {total}"
   },
   "error": {
@@ -156,10 +154,10 @@
     "before_3": "Schalte an Bord für das WLAN des Schiffs den Datensparmodus ein, auf dem iPad und auf dem iPhone (Einstellungen → WLAN → das Netz → Datensparmodus). So lädt kein Gerät nebenbei Fotos in iCloud.",
     "before_4": "Stelle im Reisetagebuch die Foto-Übertragung auf «Nur hochladen».",
     "internet_h": "Mit Internet",
-    "internet": "Sobald das iPad Internet hat, gleicht das Reisetagebuch von selbst ab: beim Start, wenn die Verbindung zurückkommt, und alle zwei Minuten. Texte sind klein und gehen immer mit. Fotos gehen nur aus veröffentlichten Footprints hinaus – ein Bild in guter Grösse und ein kleines Vorschaubild, zusammen etwa 0,5 bis 1 MB pro Foto. Entwürfe und Originale bleiben auf dem iPad.",
+    "internet": "Sobald das iPad Internet hat, gleicht das Reisetagebuch von selbst ab: beim Start, wenn die Verbindung zurückkommt, und alle zwei Minuten. Texte sind klein und gehen immer mit. Fotos gehen aus allen Footprints hinaus, auch aus Entwürfen – ein Bild in guter Grösse und ein kleines Vorschaubild, zusammen etwa 0,5 bis 1 MB pro Foto. Gäste sehen Entwürfe nicht. Die Originale bleiben auf dem iPad.",
     "modes_h": "Foto-Übertragung",
-    "mode_all": "Alle Fotos: Deine veröffentlichten Fotos gehen hinaus, und die Fotos der anderen Person kommen herein. Für zu Hause.",
-    "mode_upload": "Nur hochladen: Deine veröffentlichten Fotos gehen hinaus, es kommt nichts herein. Für unterwegs – die Fotos der anderen Person kommen an Bord direkt von ihrem iPad.",
+    "mode_all": "Alle Fotos: Deine Fotos gehen hinaus, und die Fotos der anderen Person kommen herein. Für zu Hause.",
+    "mode_upload": "Nur hochladen: Deine Fotos gehen hinaus, es kommt nichts herein. Für unterwegs – die Fotos der anderen Person kommen an Bord direkt von ihrem iPad.",
     "mode_paused": "Pausiert: Es gehen nur Texte hin und her, keine Fotos. Wenn die Verbindung sehr knapp oder teuer ist.",
     "local_h": "Zwischen den beiden iPads",
     "local": "An Bord tauschen die beiden iPads ihre Einträge und Fotos direkt miteinander aus, ganz ohne Internet: über das WLAN des Schiffs oder, wenn es keines gibt, über eine direkte Funkverbindung, solange die iPads nahe beieinander sind. Dabei geht nichts über den Satelliten. Lass dafür WLAN und Bluetooth eingeschaltet, auch wenn du mit keinem Netz verbunden bist.",

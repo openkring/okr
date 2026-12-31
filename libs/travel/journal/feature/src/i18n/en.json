@@ -86,8 +86,6 @@
     "added": "{count} photo(s) added",
     "skipped": "{count} photo(s) skipped",
     "on_ipad": "{count} photos are still on the iPad.",
-    "on_ipad_draft": "{count} photos are still on the iPad. They are uploaded once you publish the footprint.",
-    "drafts_wait": "Photos in drafts stay on the iPad until you publish the footprint.",
     "uploading": "Uploading photos: {done} of {total}"
   },
   "error": {
@@ -156,10 +154,10 @@
     "before_3": "On board, turn on Low Data Mode for the ship’s Wi-Fi on both the iPad and the iPhone (Settings → Wi-Fi → the network → Low Data Mode). Then no device quietly uploads photos to iCloud.",
     "before_4": "Set the journal’s photo transfer to «Upload only».",
     "internet_h": "With Internet",
-    "internet": "As soon as the iPad has Internet, the journal syncs by itself: at start, when the connection comes back, and every two minutes. Texts are small and always go along. Photos only go out from published footprints – one picture in a good size and a small preview, together about 0.5 to 1 MB per photo. Drafts and originals stay on the iPad.",
+    "internet": "As soon as the iPad has Internet, the journal syncs by itself: at start, when the connection comes back, and every two minutes. Texts are small and always go along. Photos go out from all footprints, drafts included – one picture in a good size and a small preview, together about 0.5 to 1 MB per photo. Guests do not see drafts. The originals stay on the iPad.",
     "modes_h": "Photo transfer",
-    "mode_all": "All photos: your published photos go out, and the other person’s photos come in. For home.",
-    "mode_upload": "Upload only: your published photos go out, nothing comes in. For the trip – on board the other person’s photos come straight from their iPad.",
+    "mode_all": "All photos: your photos go out, and the other person’s photos come in. For home.",
+    "mode_upload": "Upload only: your photos go out, nothing comes in. For the trip – on board the other person’s photos come straight from their iPad.",
     "mode_paused": "Paused: only texts are exchanged, no photos. For a very slow or expensive connection.",
     "local_h": "Between the two iPads",
     "local": "On board the two iPads exchange their entries and photos directly, without any Internet: over the ship’s Wi-Fi or, if there is none, over a direct radio link while the iPads are close to each other. Nothing goes over the satellite. Keep Wi-Fi and Bluetooth turned on for this, even when you are not connected to a network.",

@@ -71,10 +71,9 @@ describe('footprintPhotoFiles', () => {
     ...(video ? { videoPath: `photos/j1/${key}-video.mp4` } : {}),
   });
   const images = new Map([['i1', image('i1')], ['c1', image('c1', true)]]);
-  it('names both sizes and the clip of a published page', () =>
-    expect(footprintPhotoFiles('published', new Set(['fp1', 'i1', 'c1', 'x']), images).sort())
+  it('names both sizes and the clip of a page', () =>
+    expect(footprintPhotoFiles(new Set(['fp1', 'i1', 'c1', 'x']), images).sort())
       .toEqual(['c1-2048.jpg', 'c1-400.jpg', 'c1-video.mp4', 'i1-2048.jpg', 'i1-400.jpg']));
-  it('names nothing for a draft: its photos are not uploaded', () => expect(footprintPhotoFiles('draft', new Set(['i1']), images)).toEqual([]));
 });
 
 describe('safetyOfKeys', () => {

@@ -41,7 +41,7 @@ interface StorySection {
   clips: VideoClip[];
   overlayText: HeroOverlayText | undefined; // the leading hero only
   lead: boolean; // the leading hero: it carries the footprint's lines, so the plain title is not shown
-  missing: number; // browser: photos signed but not in the bucket yet (still drafts on the iPad)
+  missing: number; // browser: photos signed but not in the bucket yet (still on the iPad)
   images: ImageConfig[]; // article, album: the images shown, urls resolved
   map: JournalSectionMap | undefined; // a map section, resolved
   track: JournalSectionTrack | undefined; // a track section, resolved
@@ -142,7 +142,7 @@ const SECTION_TYPE_I18N = '@cms/section/feature.section_type';
               (baseLayerSelected)="store.selectBaseLayer($event)" (googleTileError)="store.renewGoogle($event)" />
           </div>
           @if (item.missing > 0) {
-            <p class="note">{{ missingNote(item.missing) }}</p>
+            <p class="note">{{ onIpad(item.missing) }}</p>
           }
         }
       }
@@ -356,7 +356,7 @@ export class JournalStoryPage {
     }
     const hero = properties['hero'] as ImageConfig | undefined;
     if (section.type === 'hero' && hero?.label) {
-      // browser: a cover signed but not in the bucket yet (a draft photo on the iPad) has no url, like the album photos
+      // browser: a cover signed but not in the bucket yet (still on the iPad) has no url, like the album photos
       const heroMissing = isMissing(hero.label);
       if (heroMissing) missing += 1;
       properties['hero'] = heroMissing ? { ...hero, url: '' } : withUrl(hero);
@@ -402,12 +402,6 @@ export class JournalStoryPage {
   /** The name of the person editing this section right now, if somebody else is. */
   protected lockedBy(view: SectionView): string | undefined {
     return this.store.lockOf(view.key)?.name;
-  }
-
-  /** Browser: why photos are not shown — a draft's photos are uploaded only once it is published. */
-  protected missingNote(count: number): string {
-    const draft = this.footprint()?.publishState !== 'published';
-    return draft ? fill(this.store.i18n.photos_on_ipad_draft(), { count }) : this.onIpad(count);
   }
 
   protected onIpad(count: number): string {

@@ -86,8 +86,6 @@
     "added": "{count} foto aggiunte",
     "skipped": "{count} foto saltate",
     "on_ipad": "{count} foto sono ancora sull’iPad.",
-    "on_ipad_draft": "{count} foto sono ancora sull’iPad. Verranno caricate appena pubblichi il footprint.",
-    "drafts_wait": "Le foto nelle bozze restano sull’iPad finché non pubblichi il footprint.",
     "uploading": "Caricamento delle foto: {done} di {total}"
   },
   "error": {
@@ -156,10 +154,10 @@
     "before_3": "A bordo attiva la modalità dati ridotti per il Wi-Fi della nave, sull’iPad e sull’iPhone (Impostazioni → Wi-Fi → la rete → Modalità dati ridotti). Così nessun dispositivo carica foto su iCloud in sottofondo.",
     "before_4": "Imposta il trasferimento foto del diario su «Solo caricare».",
     "internet_h": "Con Internet",
-    "internet": "Appena l’iPad ha Internet, il diario si sincronizza da solo: all’avvio, quando torna la connessione e ogni due minuti. I testi sono piccoli e partono sempre. Le foto partono solo dai footprint pubblicati – un’immagine di buone dimensioni e una piccola anteprima, circa 0,5–1 MB per foto. Bozze e originali restano sull’iPad.",
+    "internet": "Appena l’iPad ha Internet, il diario si sincronizza da solo: all’avvio, quando torna la connessione e ogni due minuti. I testi sono piccoli e partono sempre. Le foto partono da tutti i footprint, anche dalle bozze – un’immagine di buone dimensioni e una piccola anteprima, circa 0,5–1 MB per foto. Gli ospiti non vedono le bozze. Gli originali restano sull’iPad.",
     "modes_h": "Trasferimento foto",
-    "mode_all": "Tutte le foto: le tue foto pubblicate partono e arrivano quelle dell’altra persona. Per casa.",
-    "mode_upload": "Solo caricare: le tue foto pubblicate partono, non arriva nulla. Per il viaggio – a bordo le foto dell’altra persona arrivano direttamente dal suo iPad.",
+    "mode_all": "Tutte le foto: le tue foto partono e arrivano quelle dell’altra persona. Per casa.",
+    "mode_upload": "Solo caricare: le tue foto partono, non arriva nulla. Per il viaggio – a bordo le foto dell’altra persona arrivano direttamente dal suo iPad.",
     "mode_paused": "In pausa: si scambiano solo i testi, nessuna foto. Per una connessione molto lenta o costosa.",
     "local_h": "Tra i due iPad",
     "local": "A bordo i due iPad si scambiano voci e foto direttamente, senza Internet: tramite il Wi-Fi della nave o, se non c’è, tramite un collegamento radio diretto finché gli iPad sono vicini. Niente passa dal satellite. Per questo lascia attivi Wi-Fi e Bluetooth, anche se non sei connesso a nessuna rete.",

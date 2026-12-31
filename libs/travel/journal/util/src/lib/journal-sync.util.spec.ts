@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  advanceCursor, allPhotoFiles, classifyUploadError, coalesced, CURSOR_OVERLAP_MS, downloadStart, hasWaitingDraftPhotos, pagesOf, parsePhotoMode, photoFileName, publishedPhotoFiles,
+  advanceCursor, allPhotoFiles, classifyUploadError, coalesced, CURSOR_OVERLAP_MS, downloadStart, pagesOf, parsePhotoMode, photoFileName, uploadPhotoFiles,
   isAuthoredJournal, nextPending, remoteChangeOf, retryWithBackoff, PEER_SECRET_REFRESH_MS, shouldRefreshPeerSecret,
 } from './journal-sync.util';
 import { formatHlc } from './journal-hlc.util';
@@ -50,31 +50,15 @@ describe('journal sync util', () => {
     expect(downloadStart(10)).toBe(0);
   });
 
-  it('only photos of published footprints are uploaded', () => {
-    const images = new Map([['a', image('a')], ['b', image('b')]]);
-    const files = publishedPhotoFiles([footprint('f1', 'published', ['a', 'missing']), footprint('f2', 'draft', ['b'])], images);
-    expect(files).toEqual(['a-2048.jpg', 'a-400.jpg']);
-    expect(allPhotoFiles(images)).toEqual(['a-2048.jpg', 'a-400.jpg', 'b-2048.jpg', 'b-400.jpg']);
+  it('photos of drafts are uploaded too, a photo in no footprint is not', () => {
+    const images = new Map([['a', image('a')], ['b', image('b')], ['c', image('c')]]);
+    const files = uploadPhotoFiles([footprint('f1', 'published', ['a', 'missing']), footprint('f2', 'draft', ['b'])], images);
+    expect(files).toEqual(['a-2048.jpg', 'a-400.jpg', 'b-2048.jpg', 'b-400.jpg']);
+    expect(allPhotoFiles(images)).toEqual(['a-2048.jpg', 'a-400.jpg', 'b-2048.jpg', 'b-400.jpg', 'c-2048.jpg', 'c-400.jpg']);
     expect(photoFileName('journals/j1/x.jpg')).toBe('x.jpg');
   });
 
-  it('a draft with photos that are not uploaded is reported', () => {
-    const images = new Map([['a', image('a')], ['b', image('b')]]);
-    const uploaded = (key: string) => ({ [`${key}-2048.jpg`]: { uploaded: true }, [`${key}-400.jpg`]: { uploaded: true } });
-    expect(hasWaitingDraftPhotos([footprint('f1', 'draft', ['a'])], images, {})).toBe(true); // no row: not on this device
-    expect(hasWaitingDraftPhotos([footprint('f1', 'draft', ['a'])], images, { 'a-2048.jpg': { uploaded: false } })).toBe(true);
-    expect(hasWaitingDraftPhotos([footprint('f1', 'draft', ['a'])], images, uploaded('a'))).toBe(false);
-    expect(hasWaitingDraftPhotos([footprint('f1', 'published', ['a'])], images, {})).toBe(false); // the sync counts these itself
-    expect(hasWaitingDraftPhotos([footprint('f1', 'published', ['a']), footprint('f2', 'draft', ['a'])], images, {})).toBe(false);
-    expect(hasWaitingDraftPhotos([footprint('f1', 'draft', [])], images, {})).toBe(false);
-  });
-
-  it('a waiting clip in a draft is not a waiting photo', () => {
-    const clip = { ...image('c'), path2048: '', path400: '', videoPath: 'journals/j1/c-video.mp4' };
-    expect(hasWaitingDraftPhotos([footprint('f1', 'draft', ['c'])], new Map([['c', clip]]), {})).toBe(false);
-  });
-
-  it('with the journal state, the photos of a published track section are uploaded too (spec 1.154 §6)', () => {
+  it('with the journal state, the photos of a track section are uploaded too (spec 1.154 §6)', () => {
     const images = new Map([['t', image('t')]]);
     const state = materialize([{
       id: 'r1', journalKey: 'j1', deviceId: 'dev-b', seq: 1, hlc: formatHlc({ wall: 100, counter: 0, deviceId: 'dev-b' }), authorKey: 'bruno',
@@ -85,9 +69,9 @@ describe('journal sync util', () => {
       ...footprint('f1', 'published', []),
       sections: [{ key: 's1', type: 'track', title: '', htmlContent: '', properties: { track: { trackKey: 'trk__j1__t1' } }, authorKey: 'bruno', order: 'V', hlcs: {}, conflict: false }],
     };
-    expect(publishedPhotoFiles([fp], images, state)).toEqual(['t-2048.jpg', 't-400.jpg']);
-    expect(publishedPhotoFiles([fp], images)).toEqual([]);
-    expect(publishedPhotoFiles([{ ...fp, publishState: 'draft' }], images, state)).toEqual([]);
+    expect(uploadPhotoFiles([fp], images, state)).toEqual(['t-2048.jpg', 't-400.jpg']);
+    expect(uploadPhotoFiles([fp], images)).toEqual([]);
+    expect(uploadPhotoFiles([{ ...fp, publishState: 'draft' }], images, state)).toEqual(['t-2048.jpg', 't-400.jpg']);
   });
 
   it('photo mode: stored value, else the old pause flag, else all', () => {
@@ -148,11 +132,11 @@ describe('remoteChangeOf', () => {
     expect(remoteChangeOf(data(1000, { bases: 'h1' }), 2000)).not.toHaveProperty('bases');
   });
 
-  it('publishedPhotoFiles and allPhotoFiles include the mp4', () => {
+  it('uploadPhotoFiles and allPhotoFiles include the mp4', () => {
     const video: ImageView = { ...image('n'), videoPath: 'journals/j1/n-video.mp4', durationSec: 12 };
     const images = new Map([['n', video]]);
     expect(allPhotoFiles(images)).toEqual(expect.arrayContaining(['n-2048.jpg', 'n-400.jpg', 'n-video.mp4']));
-    expect(publishedPhotoFiles([footprint('f1', 'published', ['n'])], images)).toEqual(expect.arrayContaining(['n-2048.jpg', 'n-400.jpg', 'n-video.mp4']));
+    expect(uploadPhotoFiles([footprint('f1', 'published', ['n'])], images)).toEqual(expect.arrayContaining(['n-2048.jpg', 'n-400.jpg', 'n-video.mp4']));
   });
 });
 

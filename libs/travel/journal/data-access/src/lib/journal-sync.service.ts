@@ -27,8 +27,8 @@ export interface JournalSyncContext {
   tenantId: string;
   personKey: string;
   photoMode: JournalPhotoMode;
-  /** Photo files of a journal from the merged state: published ones go up, all of them are wanted locally. */
-  photoFiles: (journalKey: string) => { published: string[]; all: string[] };
+  /** Photo files of a journal from the merged state: `upload` (shown in a footprint, drafts included) go up, `all` are wanted locally. */
+  photoFiles: (journalKey: string) => { upload: string[]; all: string[] };
   /** Called after records were downloaded, before the photo phase — the store reloads its state. */
   onRecordsStored: () => Promise<void>;
   /** Called after photo files were downloaded — the pages reload their images. */
@@ -296,8 +296,8 @@ export class JournalSyncService {
   private async countPendingPhotos(ctx: JournalSyncContext, journalKeys: string[]): Promise<number> {
     let n = 0;
     for (const journalKey of journalKeys) {
-      const published = new Set(ctx.photoFiles(journalKey).published);
-      n += (await this.db.photoFiles(journalKey)).filter((f) => published.has(f.file) && f.present && !f.uploaded).length;
+      const wanted = new Set(ctx.photoFiles(journalKey).upload);
+      n += (await this.db.photoFiles(journalKey)).filter((f) => wanted.has(f.file) && f.present && !f.uploaded).length;
     }
     return n;
   }
@@ -308,18 +308,18 @@ export class JournalSyncService {
     let pendingVideoBytes = 0;
     try {
       for (const journalKey of journalKeys) {
-        const published = new Set(ctx.photoFiles(journalKey).published);
+        const wanted = new Set(ctx.photoFiles(journalKey).upload);
         const rows = await this.db.photoFiles(journalKey);
-        const count = pendingVideoStats(rows, published, {});
+        const count = pendingVideoStats(rows, wanted, {});
         if (count.count === 0) continue;
-        const files = rows.filter((r) => published.has(r.file) && r.present && !r.uploaded && /-video\.mp4$/.test(r.file)).map((r) => r.file);
+        const files = rows.filter((r) => wanted.has(r.file) && r.present && !r.uploaded && /-video\.mp4$/.test(r.file)).map((r) => r.file);
         let sizes: Record<string, number> = {};
         try {
           sizes = (await JournalPhotos.fileSizes({ journalKey, files })).sizes;
         } catch {
           // older plugin: sizes unknown
         }
-        const stats = pendingVideoStats(rows, published, sizes);
+        const stats = pendingVideoStats(rows, wanted, sizes);
         pendingVideos += stats.count;
         pendingVideoBytes += stats.bytes;
       }
@@ -330,7 +330,7 @@ export class JournalSyncService {
   }
 
   /**
-   * Uploads published photos this device holds — small photos of all journals first, then large ones, then
+   * Uploads the footprints' photos this device holds (drafts included) — small photos of all journals first, then large ones, then
    * videos (`photoUploadOrder`) — and, with `download`, fetches the missing ones; returns what is still waiting
    * for upload. The bytes moved each way go into the usage log.
    */
@@ -340,7 +340,7 @@ export class JournalSyncService {
     const toUpload: { journalKey: string; file: string }[] = [];
     const rowsOf = new Map<string, { file: string; present: boolean }[]>();
     for (const journalKey of journalKeys) {
-      const { published, all } = ctx.photoFiles(journalKey);
+      const { upload: wanted, all } = ctx.photoFiles(journalKey);
       await this.db.notePhotoFiles(journalKey, all, false);
       const notPresent = (await this.db.photoFiles(journalKey)).filter((f) => !f.present).map((f) => f.file);
       for (const chunk of pagesOf(notPresent, PHOTO_CHUNK)) {
@@ -349,8 +349,8 @@ export class JournalSyncService {
       }
       const rows = await this.db.photoFiles(journalKey);
       rowsOf.set(journalKey, rows);
-      const publishedSet = new Set(published);
-      for (const f of rows) if (publishedSet.has(f.file) && f.present && !f.uploaded) toUpload.push({ journalKey, file: f.file });
+      const uploadSet = new Set(wanted);
+      for (const f of rows) if (uploadSet.has(f.file) && f.present && !f.uploaded) toUpload.push({ journalKey, file: f.file });
     }
 
     for (const { journalKey, files } of this.journalChunks(photoUploadOrder(toUpload))) {
@@ -468,7 +468,7 @@ export class JournalSyncService {
     };
   }
 
-  /** Signed URLs (15 min) for published photo files of a journal — the web view has no local files. */
+  /** Signed URLs (15 min) for the photo files of a journal — the web view has no local files. */
   public async signPhotos(journalKey: string, files: string[]): Promise<Record<string, string>> {
     const urls: Record<string, string> = {};
     for (const chunk of pagesOf(files, PHOTO_CHUNK)) Object.assign(urls, (await this.call<{ urls: Record<string, string> }>('signJournalPhotos', { journalKey, files: chunk })).urls);

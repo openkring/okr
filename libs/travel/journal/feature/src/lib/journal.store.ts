@@ -21,7 +21,7 @@ import {
 } from '@okr/travel-journal-data-access';
 import {
   BOOK_I18N_KEYS, BOOK_LABEL_MAX, journalPeriod, JournalFormModel, removableAuthorKeys, authorsWithout, bookLabelsOf, JournalBookI18n, bookPrintCandidates, entityStateKey, hasOthersSections, pagesOf, PRINT_FILL_LONG_PX, PRINT_FILL_SHORT_PX, FootprintFormModel, JOURNAL_I18N_KEYS, JournalI18n, FootprintView, footprintPosition, footprintsOf, ImageView, imagesOf, JournalState,
-  allPhotoFiles, feedbackFootprints, sectionFootprintKey, sectionMoveRecords, commentsOf, CommentView, COMMENT_MAX, commentsOfParent, FeedbackComment, isReactionActive, parseParentKey, reactionKey, reactionsOf, ReactionSummary, reactionWrite, JournalPhotoMode, JournalTileSource, journalsOf, journalTilePlan, MapArea, mapLayers, MapPlace, mapPlaces, parseMapAreas, parsePhotoMode, TileJob, JournalWriteRefused, lastSectionOrder, materialize, orderBetween, reorderedOrders, CONFLICT_FIELDS, dismissedField, SectionView, publishedPhotoFiles, hasWaitingDraftPhotos, viewOf, MAX_VIDEOS_PER_BLOCK, isVideoFile, coalesced, filesOnDevice, filesToCheckOnDevice,
+  allPhotoFiles, feedbackFootprints, sectionFootprintKey, sectionMoveRecords, commentsOf, CommentView, COMMENT_MAX, commentsOfParent, FeedbackComment, isReactionActive, parseParentKey, reactionKey, reactionsOf, ReactionSummary, reactionWrite, JournalPhotoMode, JournalTileSource, journalsOf, journalTilePlan, MapArea, mapLayers, MapPlace, mapPlaces, parseMapAreas, parsePhotoMode, TileJob, JournalWriteRefused, lastSectionOrder, materialize, orderBetween, reorderedOrders, CONFLICT_FIELDS, dismissedField, SectionView, uploadPhotoFiles, viewOf, MAX_VIDEOS_PER_BLOCK, isVideoFile, coalesced, filesOnDevice, filesToCheckOnDevice,
   changedSectionFields, heroCoverPatch, JournalSectionType, newFootprintSections, sectionClipKeys, sectionImageKeys, stripUndefined,
   JournalLock, LOCK_HEARTBEAT_MS, LOCK_TTL_MS, lockedBy, mergeLocks, BoundAuthor, JournalWriteSlow, mergePending,
   AreaLayer, areaForWrite, areaLayerTilePlan, BaseLayerOption, baseLayerOptions, Bbox, finishRun, isUsable, layerDetailLevels, layerKindsFor,
@@ -202,7 +202,7 @@ export const JournalStore = signalStore(
         const images = imagesOf(state, journalKey);
         for (const fp of footprintsOf(state, journalKey)) {
           const keys = footprintEntityKeys(fp, state);
-          const files = footprintPhotoFiles(fp.publishState, keys, images);
+          const files = footprintPhotoFiles(keys, images);
           marks.set(fp.key, { safety: safetyOfKeys(keys, files, data, deviceId), clipWaiting: waitingClip(files, data.photoRows) });
         }
       }
@@ -213,7 +213,7 @@ export const JournalStore = signalStore(
       const journalKey = store.activeJournalKey();
       const data = store.safety()[journalKey];
       const state = store.journalState();
-      const files = data ? publishedPhotoFiles(footprintsOf(state, journalKey), imagesOf(state, journalKey), state) : [];
+      const files = data ? uploadPhotoFiles(footprintsOf(state, journalKey), imagesOf(state, journalKey), state) : [];
       return knownSafety(undefined, files, data, store.identity.deviceId());
     });
     return {
@@ -221,14 +221,11 @@ export const JournalStore = signalStore(
       pageSafety: computed(() => new Map([...pageMarks()].map(([key, mark]) => [key, mark.safety]))),
       /** Footprint keys of pages with a clip on this iPad that waits for upload. */
       clipWaiting: computed(() => new Set([...pageMarks()].filter(([, mark]) => mark.clipWaiting).map(([key]) => key))),
-      /** The active journal's state (worst of its records and published photos); undefined while unknown. */
+      /** The active journal's state (worst of its records and photos); undefined while unknown. */
       journalSafety,
       /** True once the active journal has been «only on this iPad» for 24 hours. */
       localHintDue: computed(() => journalSafety() === 'local'
         && localHintDue(store.safety()[store.activeJournalKey()]?.localSince, Math.max(store.safetyAt(), store.lockClock()))),
-      /** True when a draft holds photos that wait for its publishing; false in the browser (no `safety` there). */
-      draftPhotosWait: computed(() => Object.entries(store.safety()).some(([journalKey, data]) =>
-        hasWaitingDraftPhotos(footprintsOf(store.journalState(), journalKey), imagesOf(store.journalState(), journalKey), data.photoRows, store.journalState()))),
       /** The pages of all journals that exist only on this iPad, by journal and page order. */
       localPages: computed(() => journalsOf(store.journalState()).flatMap((j) => footprintsOf(store.journalState(), j.key)
         .filter((fp) => pageMarks().get(fp.key)?.safety === 'local')
@@ -570,7 +567,7 @@ export const JournalStore = signalStore(
 
     /**
      * iPad: loads what «Gesichert» needs from SQLite for every journal — the records still waiting, the peer receipts
-     * and the photo rows of the published files (unknown ones are looked up on disk and registered, as a sync round
+     * and the photo rows of the files to upload (unknown ones are looked up on disk and registered, as a sync round
      * does) — and keeps `localSince:<journalKey>` while a journal is only on this iPad (spec 1.232 §5.1).
      */
     let safetyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -615,9 +612,9 @@ export const JournalStore = signalStore(
       const now = Date.now();
       const safety: JournalStoreState['safety'] = {};
       for (const { key: journalKey } of journalsOf(state)) {
-        const published = publishedPhotoFiles(footprintsOf(state, journalKey), imagesOf(state, journalKey), state);
+        const upload = uploadPhotoFiles(footprintsOf(state, journalKey), imagesOf(state, journalKey), state);
         let rows = await photoRowsOf(journalKey);
-        const unknown = published.filter((file) => !rows[file]); // a row with present = 0 is known: the sync round updates it
+        const unknown = upload.filter((file) => !rows[file]); // a row with present = 0 is known: the sync round updates it
         if (unknown.length > 0) {
           await store.db.notePhotoFiles(journalKey, unknown, false);
           for (const chunk of pagesOf(unknown, PRINT_CHUNK)) {
@@ -633,7 +630,7 @@ export const JournalStore = signalStore(
         };
         const stored = Number(await store.db.getMeta(META_LOCAL_SINCE + journalKey)) || undefined;
         let localSince = stored;
-        if (safetyOfKeys(undefined, published, data, deviceId) === 'local') localSince ??= now;
+        if (safetyOfKeys(undefined, upload, data, deviceId) === 'local') localSince ??= now;
         else localSince = undefined;
         if (localSince !== stored) await store.db.setMeta(META_LOCAL_SINCE + journalKey, localSince ? String(localSince) : '');
         safety[journalKey] = { ...data, localSince };
@@ -657,7 +654,7 @@ export const JournalStore = signalStore(
         photoMode,
         photoFiles: (journalKey) => {
           const images = imagesOf(store.journalState(), journalKey);
-          return { published: publishedPhotoFiles(footprintsOf(store.journalState(), journalKey), images, store.journalState()), all: allPhotoFiles(images) };
+          return { upload: uploadPhotoFiles(footprintsOf(store.journalState(), journalKey), images, store.journalState()), all: allPhotoFiles(images) };
         },
         onRecordsStored: async () => {
           await reload();
