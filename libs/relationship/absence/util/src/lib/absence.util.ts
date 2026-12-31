@@ -1,5 +1,5 @@
-import { AbsenceModel, AvatarInfo } from '@okr/shared-models';
-import { addIndexElement, fill, getAvatarName, nameMatches, prettyFormatDate } from '@okr/shared-util-core';
+import { AbsenceModel, AvatarInfo, UserModel } from '@okr/shared-models';
+import { addIndexElement, fill, getAvatarName, hasRole, nameMatches, prettyFormatDate } from '@okr/shared-util-core';
 
 /**
  * Pure rules of the Abwesenheit. Dates are StoreDate strings (yyyymmdd), both ends inclusive; `today` is passed
@@ -56,6 +56,25 @@ export function filterAbsences(
       && (!date || (a.fromDate <= date && date <= a.toDate))
       && (!personKeys || personKeys.has((a.personKey ?? '').toLowerCase())))
     .sort((a, b) => a.fromDate.localeCompare(b.fromDate) || getAvatarName(a.person).localeCompare(getAvatarName(b.person)));
+}
+
+/** Over: the last day lies before `today`. */
+export function isPastAbsence(absence: AbsenceModel, today: string): boolean {
+  return absence.toDate < today;
+}
+
+/** The absences of one person: current and future ones by start, then the past ones, newest first. */
+export function sortOwnAbsences(absences: AbsenceModel[], today: string): AbsenceModel[] {
+  const coming = absences.filter((a) => !isPastAbsence(a, today)).sort((a, b) => a.fromDate.localeCompare(b.fromDate));
+  const past = absences.filter((a) => isPastAbsence(a, today)).sort((a, b) => b.toDate.localeCompare(a.toDate));
+  return [...coming, ...past];
+}
+
+/** Who may enter, change or delete an absence: the person themself, privileged or memberAdmin (the rules check the same). */
+export function mayChangeAbsence(absence: AbsenceModel, user: UserModel | undefined): boolean {
+  if (!user) return false;
+  const isOwn = !!user.personKey && user.personKey.toLowerCase() === absence.personKey?.toLowerCase();
+  return isOwn || hasRole('privileged', user) || hasRole('memberAdmin', user);
 }
 
 /** A new absence of `person`, starting today; the end has still to be chosen. */

@@ -13,6 +13,7 @@ import { PersonDocumentsAccordion } from '@okr/content-document-feature';
 import { PersonFormModel } from '@okr/subject-person-util';
 import { ProfileDataAccordion, ProfileDiaryRequestsAccordion, ProfileDiarySourcesAccordion, ProfileNotificationsAccordion, ProfilePrivacyAccordion, ProfileSettingsAccordion } from '@okr/profile-ui';
 import { profileIntroHtml } from '@okr/profile-util';
+import { AbsenceService } from '@okr/relationship-absence-data-access';
 import { ProfileStore } from './profile.store';
 import { EmailSignatureAccordion } from './email-signature.accordion';
 import { AccountDeletionAccordion } from './account-deletion.accordion';
@@ -22,6 +23,7 @@ import { MacConnectAccordion } from './mac-connect.accordion';
 import { MaintenanceAccordion } from './maintenance.accordion';
 import { HouseholdAccordion } from './household.accordion';
 import { MandatesAccordion } from './mandates.accordion';
+import { AbsencesAccordion } from './absences.accordion';
 import { DonorReceiptAccordion } from './donor-receipt.accordion';
 import { MyNewsletters } from '@okr/relationship-newsletter-feature';
 import type { VaultProfileAccordion } from '@okr/security-vault-feature';
@@ -32,7 +34,7 @@ import type { VaultProfileAccordion } from '@okr/security-vault-feature';
   imports: [
     AvatarToolbar, Header, AddressesAccordion, ProfileDataAccordion,
     ChangeConfirmation, ProfileSettingsAccordion, ProfileNotificationsAccordion, ProfilePrivacyAccordion, EmailSignatureAccordion,
-    DataRightsAccordion, AccountDeletionAccordion, MacConnectAccordion, MaintenanceAccordion, HouseholdAccordion, MandatesAccordion, DonorReceiptAccordion, MyNewsletters, PasskeysAccordion, PersonDocumentsAccordion, ProfileDiarySourcesAccordion, ProfileDiaryRequestsAccordion,
+    DataRightsAccordion, AccountDeletionAccordion, MacConnectAccordion, MaintenanceAccordion, HouseholdAccordion, MandatesAccordion, AbsencesAccordion, DonorReceiptAccordion, MyNewsletters, PasskeysAccordion, PersonDocumentsAccordion, ProfileDiarySourcesAccordion, ProfileDiaryRequestsAccordion,
     IonContent, IonItem, IonAccordionGroup, IonLabel, IonCard, IonCardContent
   ],
   providers: [ProfileStore],
@@ -83,6 +85,9 @@ import type { VaultProfileAccordion } from '@okr/security-vault-feature';
             <okr-household-accordion [i18n]="store.i18n" />
             <!-- spec 1.180: Vollmachten given and received -->
             <okr-mandates-accordion />
+            @if (absenceService.isEnabled() && currentUser()?.personKey) {
+              <okr-absences-accordion />
+            }
             @if(userFormData(); as userFormData) {
               <okr-profile-settings-accordion
                 [formData]="userFormData"
@@ -177,6 +182,7 @@ import type { VaultProfileAccordion } from '@okr/security-vault-feature';
 })
 export class ProfileEditPage {
   protected readonly store = inject(ProfileStore);
+  protected readonly absenceService = inject(AbsenceService);
 
   // inputs
   // readOnly is always false for profile page as we work with the current user's own profile

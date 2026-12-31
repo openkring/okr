@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { AbsenceModel, AvatarInfo } from '@okr/shared-models';
+import { AbsenceModel, AvatarInfo, Roles, UserModel } from '@okr/shared-models';
 
 import {
-  absenceForTask, absenceOn, absencesBetween, fillAbsenceText, filterAbsences, getAbsenceIndex, isAbsenceEnabledIn, newAbsence,
+  absenceForTask, absenceOn, absencesBetween, fillAbsenceText, filterAbsences, getAbsenceIndex, isAbsenceEnabledIn, isPastAbsence,
+  mayChangeAbsence, newAbsence, sortOwnAbsences,
 } from './absence.util';
 
 function avatar(key: string, name1: string, name2: string): AvatarInfo {
@@ -84,6 +85,47 @@ describe('filterAbsences', () => {
   it('sorts absences with the same start by name', () => {
     const same = [absence('p1', '20270102', '20270105', 'Beat', 'Keller'), absence('p2', '20270102', '20270105', 'Anna', 'Muster')];
     expect(keys(filterAbsences(same, { searchTerm: '', date: '' }))).toEqual(['p2', 'p1']);
+  });
+});
+
+describe('isPastAbsence', () => {
+  it('is past from the day after the last one', () => {
+    expect(isPastAbsence(absence('p1', '20270102', '20270114'), '20270114')).toBe(false);
+    expect(isPastAbsence(absence('p1', '20270102', '20270114'), '20270115')).toBe(true);
+  });
+});
+
+describe('sortOwnAbsences', () => {
+  it('lists current and future ones by start, then past ones, newest first', () => {
+    const oldest = absence('p1', '20260101', '20260105');
+    const recent = absence('p1', '20261201', '20261224');
+    const current = absence('p1', '20261230', '20270114');
+    const future = absence('p1', '20270301', '20270302');
+    const list = [oldest, recent, future, current];
+    expect(sortOwnAbsences(list, '20270103')).toEqual([current, future, recent, oldest]);
+    expect(list).toEqual([oldest, recent, future, current]); // the input is not reordered
+  });
+});
+
+describe('mayChangeAbsence', () => {
+  const user = (personKey: string, roles: Roles = { registered: true }): UserModel =>
+    ({ ...new UserModel('scs'), personKey, roles });
+  const own = absence('AbC1', '20270102', '20270114');
+
+  it('allows the person themself, whatever the case of the key', () => {
+    expect(mayChangeAbsence(own, user('abc1'))).toBe(true);
+    expect(mayChangeAbsence(own, user('p2'))).toBe(false);
+  });
+
+  it('allows privileged and memberAdmin, but no other role', () => {
+    expect(mayChangeAbsence(own, user('p2', { privileged: true }))).toBe(true);
+    expect(mayChangeAbsence(own, user('p2', { memberAdmin: true }))).toBe(true);
+    expect(mayChangeAbsence(own, user('p2', { eventAdmin: true }))).toBe(false);
+  });
+
+  it('refuses without a user, and an empty key matches nobody', () => {
+    expect(mayChangeAbsence(own, undefined)).toBe(false);
+    expect(mayChangeAbsence(absence('', '20270102', '20270114'), user(''))).toBe(false);
   });
 });
 

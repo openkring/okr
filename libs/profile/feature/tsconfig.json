@@ -83,6 +83,15 @@
       "path": "../../relationship/newsletter/feature/tsconfig.lib.json"
     },
     {
+      "path": "../../relationship/absence/data-access/tsconfig.lib.json"
+    },
+    {
+      "path": "../../relationship/absence/feature/tsconfig.lib.json"
+    },
+    {
+      "path": "../../relationship/absence/util/tsconfig.lib.json"
+    },
+    {
       "path": "../../relationship/mandate/feature/tsconfig.lib.json"
     },
     {

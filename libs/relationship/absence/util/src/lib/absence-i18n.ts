@@ -11,6 +11,21 @@ export const ABSENCE_I18N_KEYS = {
   reason:        PFX + 'reason',
   hint_until:    PFX + 'hint_until',
   hint_period:   PFX + 'hint_period',
+  // profile section «Abwesenheit» and the edit modal
+  add:              PFX + 'add',
+  edit:             PFX + 'edit',
+  date_placeholder: PFX + 'date_placeholder',
+  reason_note:      PFX + 'reason_note',
+  decline:          PFX + 'decline',
+  empty:            PFX + 'empty',
+  past:             PFX + 'past',
+  delete_confirm:   PFX + 'delete_confirm',
+  delete_conf:      PFX + 'delete_conf',
+  delete_error:     PFX + 'delete_error',
+  save_offline:     PFX + 'save_offline',
+  save_error:       PFX + 'save_error',
+  cancel:           '@cancel',
+  delete:           '@delete.label',
 } satisfies Record<string, string>;
 
 export type AbsenceI18n = { [K in keyof typeof ABSENCE_I18N_KEYS]: Signal<string> };

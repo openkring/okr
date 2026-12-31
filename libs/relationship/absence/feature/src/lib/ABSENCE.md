@@ -1,0 +1,39 @@
+# Abwesenheiten (absences)
+
+## Overview
+
+Whole days a person is away. Every member of the tenant sees period and reason; the icon next to the name shows it.
+Design: `planning/specs/2026-12-31-absence-design.md`.
+
+## Firestore collection
+
+`absences`: one document per absence, `tenants` = `[tenantId]`. Periods of one person may overlap. Fields and their
+meaning: `AbsenceModel` in `@okr/shared-models`.
+
+Written by the person, privileged or memberAdmin. Deleting archives and keeps the reason; only the operator reads
+archived absences, so every query carries `isArchived == false`.
+
+## Store
+
+`AbsenceStore` (root), loaded with `loadAbsenceStore()` so that store, modal and form stay out of the start bundle:
+
+- `own`: the signed-in person's absences, current and future ones first, then the past ones
+- `mayChange(absence)`, `add(person?)`, `edit(absence)`, `remove(absence)`
+
+`createdByKey` is always the caller, also when an admin enters the absence for somebody else.
+
+## Saving
+
+`AbsenceEditModal` saves and answers with an `AbsenceEditResult`. Without a connection it says so and stays open:
+Firestore would keep the write waiting and never answer. After a failed write it stays open too; the one error toast
+comes from `FirestoreService`, which gets its text from the modal.
+
+## Components
+
+- `AbsenceForm` (`ui`), `AbsenceEditModal` (`feature`)
+- `AbsencesAccordion` (`@okr/profile-feature`): the section «Abwesenheit» in the profile
+- `AbsenceIcon` and `AbsenceHint` (`ui`): show an absence next to a name or in a form
+
+## Library path
+
+`libs/relationship/absence/{data-access,feature,ui,util}` — `@okr/relationship-absence-*`.
