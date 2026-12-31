@@ -13,7 +13,6 @@ export const ALLOWED_EMBED_HOSTS: readonly string[] = [
   'www.siscontrol.ch', // sc7 Loipenbericht (SisControl map + trail report)
   'hlkf.panomax.com', // bkg Schiffscockpit (webcam and route map of the HANSEATIC inspiration)
   'experience.arcgis.com', // bkg Landungsstellen (Antarctic Treaty Secretariat: visited sites in Antarctica)
-  'bkg-website-54aef.web.app', // bkg Andere Expeditionen (our own map of the expedition ships; only this one page can be framed)
 ];
 
 /**
@@ -38,6 +37,19 @@ export function getSafeEmbedUrl(
   if (parsed.protocol !== 'https:') return null;
   if (!allowedHosts.includes(parsed.hostname.toLowerCase())) return null;
   return parsed.toString();
+}
+
+/** a page the app ships itself: `src/assets/embed/<name>.html` of the app; no query, no dots, no other folder */
+const OWN_EMBED_PATH = /^\/assets\/embed\/[a-z0-9-]+\.html$/;
+
+/** Whether an iframe section shows a page that ships with the app (`/assets/embed/<name>.html`) and not another website. */
+export function isOwnEmbedPath(url: string | undefined | null): boolean {
+  return !!url && OWN_EMBED_PATH.test(url);
+}
+
+/** The address an iframe section may show: a page of the app itself or one on the embed allowlist ({@link getSafeEmbedUrl}), else `null`. */
+export function getSafeFrameUrl(url: string | undefined | null): string | null {
+  return url && isOwnEmbedPath(url) ? url : getSafeEmbedUrl(url);
 }
 
 /**

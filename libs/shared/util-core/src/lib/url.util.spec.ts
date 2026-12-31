@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appLinkOrigins, getDeepLinkPath, isOwnStorageUrl, getSafeEmbedUrl, getSafeLinkUrl, getSafeReturnUrl, isSafeLinkTarget, stripReturnUrlSecrets, isWebOrigin, publicAppOrigin, publicWebsiteOrigin, resolveAppOrigin } from './url.util';
+import { appLinkOrigins, getDeepLinkPath, isOwnStorageUrl, getSafeEmbedUrl, getSafeFrameUrl, getSafeLinkUrl, getSafeReturnUrl, isSafeLinkTarget, stripReturnUrlSecrets, isWebOrigin, publicAppOrigin, publicWebsiteOrigin, resolveAppOrigin } from './url.util';
 
 describe('url.util', () => {
   describe('isSafeLinkTarget', () => {
@@ -46,6 +46,26 @@ describe('url.util', () => {
     });
   });
 
+  describe('getSafeFrameUrl', () => {
+    it('accepts a page the app ships itself', () => {
+      expect(getSafeFrameUrl('/assets/embed/antarktis-schiffe.html')).toBe('/assets/embed/antarktis-schiffe.html');
+      expect(getSafeEmbedUrl('/assets/embed/antarktis-schiffe.html')).toBeNull();
+    });
+
+    it('accepts pages on the embed allowlist and no others', () => {
+      expect(getSafeFrameUrl('https://www.youtube.com/embed/x')).toBe('https://www.youtube.com/embed/x');
+      expect(getSafeFrameUrl('https://evil.com/embed')).toBeNull();
+      expect(getSafeFrameUrl(undefined)).toBeNull();
+    });
+
+    it('rejects every other path of the app', () => {
+      for (const url of ['/', '/private/home', '/assets/embed/../../index.html', '/assets/embed/x.html?a=1', '/assets/embed/x.html#a', '/assets/embed/x.js',
+        '//evil.com/assets/embed/x.html', '/assets/embed//evil.html', '/assets/embed/x.html\n', 'https://evil.com/assets/embed/x.html', 'javascript:/assets/embed/x.html']) {
+        expect(getSafeFrameUrl(url)).toBeNull();
+      }
+    });
+  });
+
   describe('getSafeEmbedUrl', () => {
     it('accepts https URLs on allowlisted hosts', () => {
       expect(getSafeEmbedUrl('https://www.youtube.com/embed/dQw4w9WgXcQ'))
@@ -58,8 +78,6 @@ describe('url.util', () => {
         .toBe('https://hlkf.panomax.com/hanseatic-inspiration?shipMap=1&cu=de-DE');
       expect(getSafeEmbedUrl('https://experience.arcgis.com/experience/c87cf5f7f5ed42649e14dc11747050fe'))
         .toBe('https://experience.arcgis.com/experience/c87cf5f7f5ed42649e14dc11747050fe');
-      expect(getSafeEmbedUrl('https://bkg-website-54aef.web.app/assets/antarktis-schiffe'))
-        .toBe('https://bkg-website-54aef.web.app/assets/antarktis-schiffe');
     });
 
     it('preserves query parameters', () => {

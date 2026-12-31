@@ -9,6 +9,11 @@ describe('parseIframeSource', () => {
     expect(parseIframeSource(OSM)).toEqual({ url: OSM, host: 'www.openstreetmap.org', allowed: true });
   });
 
+  it('accepts a page the app ships itself', () => {
+    expect(parseIframeSource('/assets/embed/map.html')).toEqual({ url: '/assets/embed/map.html', host: 'map.html', allowed: true });
+    expect(parseIframeSource('/private/home')).toBeUndefined();
+  });
+
   it('takes the src out of an embed code and decodes &amp;', () => {
     const code = `<iframe width="425" height="350" src="${OSM.replace('&', '&amp;')}" style="border: 1px solid black"></iframe>`;
     expect(parseIframeSource(code)?.url).toBe(OSM);

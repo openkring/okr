@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { iframeHost, iframeProblemOf, initialIframeState, isFramableInIosApp, nextIframeState } from './iframe-load.util';
+import { iframeHost, iframeLoadEvent, iframeProblemOf, initialIframeState, isFramableInIosApp, nextIframeState } from './iframe-load.util';
 
 describe('initialIframeState', () => {
   it('loads an allowed page only when online', () => {
@@ -58,6 +58,20 @@ describe('isFramableInIosApp', () => {
     expect(isFramableInIosApp('WWW.siscontrol.ch')).toBe(false);
     expect(isFramableInIosApp('live.andermatt-sedrun-disentis.ch')).toBe(true);
     expect(isFramableInIosApp('')).toBe(true);
+  });
+});
+
+describe('iframeLoadEvent', () => {
+  it('counts an unreadable document as the page of another website', () => {
+    expect(iframeLoadEvent(undefined, false)).toBe('load');
+    expect(iframeLoadEvent('about:blank', false)).toBeUndefined();
+  });
+
+  it('counts a page of the app only once its own document is there', () => {
+    expect(iframeLoadEvent('about:blank', true)).toBeUndefined();
+    expect(iframeLoadEvent('https://app.example.com/assets/embed/map.html', true)).toBe('load');
+    expect(iframeLoadEvent('capacitor://localhost/assets/embed/map.html', true)).toBe('load');
+    expect(iframeLoadEvent(undefined, true)).toBe('refused');
   });
 });
 

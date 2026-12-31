@@ -7,9 +7,9 @@ import { I18nService } from '@okr/shared-i18n';
 import { IframeSection } from '@okr/shared-models';
 import { OptionalCardHeader, Spinner } from '@okr/shared-ui';
 import { isIosApp } from '@okr/shared-util-angular';
-import { DateFormat, fill, getSafeEmbedUrl, getTodayStr } from '@okr/shared-util-core';
+import { DateFormat, fill, getSafeFrameUrl, getTodayStr, isOwnEmbedPath } from '@okr/shared-util-core';
 import {
-  IFRAME_SECTION_I18N_KEYS, IFRAME_TIMEOUT_MS, IframeEvent, iframeHeightCss, iframeHost, iframeProblemOf, IframeSectionI18n, IframeState,
+  IFRAME_SECTION_I18N_KEYS, IFRAME_TIMEOUT_MS, IframeEvent, iframeHeightCss, iframeHost, iframeLoadEvent, iframeProblemOf, IframeSectionI18n, IframeState,
   initialIframeState, isFramableInIosApp, nextIframeState
 } from '@okr/cms-section-util';
 
@@ -108,11 +108,15 @@ export class IframeSectionComponent {
   protected subTitle = computed(() => this.section()?.subTitle);
   protected readonly link = computed(() => this.section()?.properties?.url ?? '');
   protected readonly host = computed(() => iframeHost(this.link()));
+  /** a page that ships with the app: it has no host and needs no connection (service worker, native bundle) */
+  private readonly isOwn = computed(() => isOwnEmbedPath(this.link()));
+  /** what the messages call the page */
+  private readonly pageName = computed(() => this.host() || this.title());
   // Only trust the editor-supplied URL after validating it against the embed
   // host allowlist (H-3) — otherwise a javascript:/data: or foreign-host URL
   // would be stored XSS. An invalid URL renders no iframe at all: binding a
   // plain string to [src] makes Angular throw NG0904 on every CD pass (SC7-6).
-  private readonly safeUrl = computed(() => getSafeEmbedUrl(this.link()));
+  private readonly safeUrl = computed(() => getSafeFrameUrl(this.link()));
   // Offline there is no iframe either: it could only show the browser's own error page. Nor for a page this client cannot frame.
   protected url = computed(() => {
     const safe = this.state() === 'offline' || this.state() === 'external' ? null : this.safeUrl();
@@ -124,13 +128,13 @@ export class IframeSectionComponent {
   protected readonly attempt = signal(0);
   protected readonly startedAt = signal('');
   protected readonly problem = computed(() => iframeProblemOf(this.state()));
-  protected readonly loadingText = computed(() => fill(this.i18n.loading(), { host: this.host() }));
+  protected readonly loadingText = computed(() => fill(this.i18n.loading(), { host: this.pageName() }));
   protected readonly message = computed(() => {
     const problem = this.problem();
     if (!problem) return undefined;
     return {
       title: this.i18n[`${problem}_title`](),
-      text: fill(this.i18n[`${problem}_text`](), { host: this.host(), seconds: IFRAME_TIMEOUT_MS / 1000 }),
+      text: fill(this.i18n[`${problem}_text`](), { host: this.pageName(), seconds: IFRAME_TIMEOUT_MS / 1000 }),
     };
   });
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -157,18 +161,18 @@ export class IframeSectionComponent {
   protected start(): void {
     clearTimeout(this.timer);
     this.startedAt.set(getTodayStr(DateFormat.ViewDateTime));
-    this.state.set(initialIframeState(this.safeUrl() !== null, navigator.onLine, !isIosApp() || isFramableInIosApp(this.host())));
+    this.state.set(initialIframeState(this.safeUrl() !== null, this.isOwn() || navigator.onLine, !isIosApp() || isFramableInIosApp(this.host())));
     this.attempt.update(n => n + 1);
     if (this.state() === 'loading') this.timer = setTimeout(() => this.onEvent('timeout'), IFRAME_TIMEOUT_MS);
   }
 
-  /** A new iframe first loads an empty page of our own; only then `contentDocument` is readable. That one does not count. */
+  /** The empty page every new iframe starts with does not count, see `iframeLoadEvent`. */
   protected onLoad(event: Event): void {
-    if ((event.target as HTMLIFrameElement).contentDocument) return;
-    this.onEvent('load');
+    const loaded = iframeLoadEvent((event.target as HTMLIFrameElement).contentDocument?.URL, this.isOwn());
+    if (loaded) this.onEvent(loaded);
   }
 
   protected onEvent(event: IframeEvent): void {
-    this.state.update(state => nextIframeState(state, event, navigator.onLine));
+    this.state.update(state => nextIframeState(state, event, this.isOwn() || navigator.onLine));
   }
 }
