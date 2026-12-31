@@ -69,6 +69,11 @@ export function isTaskCompleted(task: TaskModel): boolean {
   return (task.completionDate ?? '').length > 0;
 }
 
+/** The person whose absence matters for the task: its assignee, while the task is open. */
+export function getAbsencePersonKey(task: TaskModel): string | undefined {
+  return task.assignee?.modelType === 'person' && !isTaskCompleted(task) ? task.assignee.key : undefined;
+}
+
 /**
  * The expense a task belongs to, '' for any other task. A treasurer opening such a task gets the
  * expense edit modal instead of the task modal. `linkKey || relatedKey` mirrors the `expense` handler of `onTaskDocWritten`:

@@ -12,7 +12,7 @@ import { getItemLabel } from '@okr/shared-util-core';
 
 import { AvatarPipe } from '@okr/avatar-ui';
 import { AbsenceIcon } from '@okr/relationship-absence-ui';
-import { isTerminalTaskState, TaskBoardColumn } from '@okr/project-task-util';
+import { getAbsencePersonKey, isTerminalTaskState, TaskBoardColumn } from '@okr/project-task-util';
 import { TaskMove, TaskStore } from './task.store';
 
 /**
@@ -83,7 +83,7 @@ import { TaskMove, TaskStore } from './task.store';
                         <ion-avatar>
                           <img okrImg src="{{ task.assignee.modelType + '.' + task.assignee.key | avatar }}" alt="Avatar" />
                         </ion-avatar>
-                        <okr-absence-icon [personKey]="task.assignee.modelType === 'person' ? task.assignee.key : undefined" />
+                        <okr-absence-icon [personKey]="getAbsencePersonKey(task)" />
                       }
                       @for(tag of tagsOf(task); track tag) {
                         <ion-chip color="primary"><ion-label>{{ tag }}</ion-label></ion-chip>
@@ -104,6 +104,7 @@ import { TaskMove, TaskStore } from './task.store';
 })
 export class TaskBoard {
   protected readonly store = inject(TaskStore);   // provided by the parent (TaskList) — do NOT re-provide
+  protected readonly getAbsencePersonKey = getAbsencePersonKey;
 
   public readonly taskSelected = output<TaskModel>();
   public readonly taskMoved = output<TaskMove>();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AvatarInfo, TaskModel, UserModel } from '@okr/shared-models';
 
-import { canChangeTask, canCreateTask, canDeleteTask, getCompletionPatch, getRestorePatch, getTaskExpenseKey, isTaskCompleted, opensExpense } from './task-permission.util';
+import { canChangeTask, canCreateTask, canDeleteTask, getAbsencePersonKey, getCompletionPatch, getRestorePatch, getTaskExpenseKey, isTaskCompleted, opensExpense } from './task-permission.util';
 
 function user(personKey: string, roles: Record<string, boolean> = { registered: true }): UserModel {
   const u = new UserModel('test');
@@ -57,6 +57,18 @@ describe('task completion', () => {
     const t = task();
     (t as unknown as { completionDate?: string }).completionDate = undefined;
     expect(isTaskCompleted(t)).toBe(false);
+  });
+});
+
+describe('getAbsencePersonKey', () => {
+  const assigned = (modelType: string, completionDate = '') =>
+    ({ ...task(), assignee: { key: 'p1', modelType } as AvatarInfo, completionDate }) as TaskModel;
+
+  it('is the assignee of an open task', () => expect(getAbsencePersonKey(assigned('person'))).toBe('p1'));
+  it('is nobody for a completed task', () => expect(getAbsencePersonKey(assigned('person', '20260901'))).toBeUndefined());
+  it('is nobody for an org or without an assignee', () => {
+    expect(getAbsencePersonKey(assigned('org'))).toBeUndefined();
+    expect(getAbsencePersonKey(task())).toBeUndefined();
   });
 });
 

@@ -14,7 +14,7 @@ import { AbsenceService } from '@okr/relationship-absence-data-access';
 import { AbsenceIcon } from '@okr/relationship-absence-ui';
 import { ABSENCE_I18N_KEYS, fillAbsenceText } from '@okr/relationship-absence-util';
 import { Menu } from '@okr/cms-menu-feature';
-import { isTaskCompleted } from '@okr/project-task-util';
+import { getAbsencePersonKey, isTaskCompleted } from '@okr/project-task-util';
 import { TaskBoard } from './task-board';
 import { TaskMove, TaskStore } from './task.store';
 
@@ -142,7 +142,7 @@ const ABSENCE_TOAST_MS = 6000;
                   <ion-avatar>
                     <img okrImg src="{{ task.assignee.modelType + '.' + task.assignee.key | avatar }}" alt="Avatar of the assigned person" />
                   </ion-avatar>
-                  <okr-absence-icon [personKey]="task.assignee.modelType === 'person' ? task.assignee.key : undefined" />
+                  <okr-absence-icon [personKey]="getAbsencePersonKey(task)" />
                 }
                 <div class="tags ion-hide-md-down">
                   @for (tag of task.tags.split(','); track tag) {
@@ -171,6 +171,7 @@ const ABSENCE_TOAST_MS = 6000;
 })
 export class TaskList {
   protected store = inject(TaskStore);
+  protected readonly getAbsencePersonKey = getAbsencePersonKey;
   private actionSheetController = inject(ActionSheetController);
   private readonly modalController = inject(ModalController);
   private readonly quickEntryService = inject(QuickEntryService);

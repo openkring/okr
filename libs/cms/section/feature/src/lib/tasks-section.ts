@@ -10,7 +10,7 @@ import { TaskModel, TasksConfig, TasksSection } from '@okr/shared-models';
 
 import { AvatarPipe } from '@okr/avatar-ui';
 import { AbsenceIcon } from '@okr/relationship-absence-ui';
-import { isTaskCompleted } from '@okr/project-task-util';
+import { getAbsencePersonKey, isTaskCompleted } from '@okr/project-task-util';
 
 import { TasksStore } from './tasks-section.store';
 import { reservedListHeight } from './list-reservation';
@@ -73,7 +73,7 @@ import { reservedListHeight } from './list-reservation';
                                 <ion-avatar>
                                     <img okrImg src="{{ task.assignee.modelType + '.' + task.assignee.key | avatar }}" alt="Avatar of the assigned person" />
                                 </ion-avatar>
-                                <okr-absence-icon [personKey]="task.assignee.modelType === 'person' ? task.assignee.key : undefined" />
+                                <okr-absence-icon [personKey]="getAbsencePersonKey(task)" />
                                 }
                             </ion-item>
                         }
@@ -89,6 +89,7 @@ import { reservedListHeight } from './list-reservation';
 })
 export class TasksSectionComponent implements OnInit {
   protected store = inject(TasksStore);
+  protected readonly getAbsencePersonKey = getAbsencePersonKey;
   private readonly platformId = inject(PLATFORM_ID);
   private actionSheetController = inject(ActionSheetController);
   
