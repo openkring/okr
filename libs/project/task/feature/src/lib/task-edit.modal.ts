@@ -12,7 +12,7 @@ import { coerceBoolean, hasRole, newAvatarInfo, safeStructuredClone, warn } from
 
 import { CommentsAccordion } from '@okr/comment-feature';
 import { ApplicationTaskCard, TaskForm } from '@okr/project-task-ui';
-import { parseApplicationTask } from '@okr/project-task-util';
+import { isTaskCompleted, parseApplicationTask } from '@okr/project-task-util';
 import { AvatarSelect } from '@okr/avatar-ui';
 import { AlertService, dismissOverlay, navigateByUrl, resourceParams } from '@okr/shared-util-angular';
 import { ApprovalService } from '@okr/system-workflow-data-access';
@@ -91,6 +91,10 @@ const COURSE_HELP_OPEN_KEY = '@calendar/course/feature.help.open';
           (valid)="formValid.set($event)"
           (relatedClicked)="openRelated($event)"
         />
+        <!-- collapsed, the assignee is hidden but the due date is still editable -->
+        @if (!showAdvanced()) {
+          <okr-absence-hint [absence]="assigneeAbsence()" text="period" />
+        }
       }
       @if(applicationInfo(); as info) {
         <okr-application-task-card [info]="info" [i18n]="store.i18n" [senderName]="senderName()"
@@ -205,7 +209,11 @@ export class TaskEditModal {
   protected author = computed(() => this.formData()?.author);
   protected assignee = computed(() => this.formData()?.assignee);
   // a warning only: saving stays possible
-  protected readonly assigneeAbsence = computed(() => this.absenceService.forTask(this.assignee(), this.formData()?.dueDate ?? ''));
+  protected readonly assigneeAbsence = computed(() => {
+    const task = this.formData();
+    if (!task || this.isReadOnly() || isTaskCompleted(task)) return undefined;
+    return this.absenceService.forTask(task.assignee, task.dueDate ?? '');
+  });
   // The create rule denies setting an author other than yourself unless privileged (spec 1.72
   // §4); the author picker must not offer what the rules would reject. `hasRole('privileged', …)`
   // also covers admin (see auth.util.ts).

@@ -1,14 +1,13 @@
 import { Component, computed, effect, inject, input, PLATFORM_ID, signal } from '@angular/core';
 import { ActionSheetController, ActionSheetOptions, IonAvatar, IonButton, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonTextarea, IonTitle, IonToolbar, ModalController, ToastController } from '@ionic/angular';
 
-import { TOAST_LENGTH } from '@okr/shared-constants';
 import { I18nService } from '@okr/shared-i18n';
 import { PersonModel, RoleName, TaskModel } from '@okr/shared-models';
 import { ModelSelectService } from '@okr/shared-feature';
 import { PrettyDatePipe, SvgIconPipe } from '@okr/shared-pipes';
 import { DateTimeSelectModal, EmptyList, ListFilter, ImgDirective } from '@okr/shared-ui';
 import { createActionSheetButton, createActionSheetDivider, createActionSheetOptions, error, isBrowser, keepDefaultTrue, QuickEntryService } from '@okr/shared-util-angular';
-import { convertDateFormatToString, DateFormat, getAvatarInfo, getAvatarInfoForCurrentUser, hasRole, contextMenuId } from '@okr/shared-util-core';
+import { convertDateFormatToString, DateFormat, getAvatarInfo, getAvatarInfoForCurrentUser, hasRole, contextMenuId, escapeHtml } from '@okr/shared-util-core';
 
 import { AvatarPipe } from '@okr/avatar-ui';
 import { AbsenceService } from '@okr/relationship-absence-data-access';
@@ -18,6 +17,9 @@ import { Menu } from '@okr/cms-menu-feature';
 import { isTaskCompleted } from '@okr/project-task-util';
 import { TaskBoard } from './task-board';
 import { TaskMove, TaskStore } from './task.store';
+
+/** longer than a confirmation: it is a warning with a name and two dates */
+const ABSENCE_TOAST_MS = 6000;
 
 /**
  * Task items can be marked as done/completed by checking the checkbox.
@@ -298,9 +300,10 @@ export class TaskList {
   /** At the top, so that it does not cover the «task created» toast at the bottom. */
   private async warnIfAbsent(task: TaskModel): Promise<void> {
     const absence = this.absenceService.forTask(task.assignee, task.dueDate);
-    const message = absence ? fillAbsenceText(this.absenceI18n.hint_period(), absence) : '';
+    // toasts render as HTML (innerHTMLTemplatesEnabled): the stored name is escaped
+    const message = absence ? escapeHtml(fillAbsenceText(this.absenceI18n.hint_period(), absence)) : '';
     if (!message) return;
-    const toast = await this.toastController.create({ message, duration: TOAST_LENGTH, position: 'top' });
+    const toast = await this.toastController.create({ message, duration: ABSENCE_TOAST_MS, position: 'top' });
     await toast.present();
   }
 
