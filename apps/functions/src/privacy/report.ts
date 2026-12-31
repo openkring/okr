@@ -116,6 +116,7 @@ export const COLLECTION_LABELS: Record<string, string> = {
   'trainer-invoices': 'Trainerrechnungen', // spec 1.167
   households: 'Haushalte', // spec 1.168: the household a person belongs to
   mandates: 'Vollmachten', // spec 1.180: Vollmachten, die die Person erteilt oder erhalten hat
+  absences: 'Abwesenheiten', // spec 1.254: Zeiträume, in denen die Person abwesend ist
   userKeys: 'Tresor-Schlüssel (nur die öffentlichen Teile lesbar)', // spec 1.196
   vaults: 'Persönlicher Tresor (Name und Daten, die Inhalte bleiben verschlüsselt)', // spec 1.196
   vaultRecoveries: 'Tresor-Wiederherstellungen für dich', // spec 1.196

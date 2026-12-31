@@ -1,7 +1,7 @@
 import { FieldPath, Filter, getFirestore } from 'firebase-admin/firestore';
 import type { DocumentSnapshot, QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { ADDRESS_REGISTER_TENANT } from '@okr/shared-constants';
-import { CalendarSyncCollection, CallCollection, ContractModel, CourseFinanceSubcollection, CourseModel, ProspectFilesSubcollection, HouseholdCollection, MandateCollection, MemberFeeCollection, PROSPECT_PARENT_PREFIX, TripModel } from '@okr/shared-models';
+import { AbsenceCollection, CalendarSyncCollection, CallCollection, ContractModel, CourseFinanceSubcollection, CourseModel, ProspectFilesSubcollection, HouseholdCollection, MandateCollection, MemberFeeCollection, PROSPECT_PARENT_PREFIX, TripModel } from '@okr/shared-models';
 import type { AvatarInfo, GeneratedInfo, SigningInfo } from '@okr/shared-models';
 import { getContractIndex } from '@okr/business-contract-util';
 import { getCourseIndex } from '@okr/calendar-course-util';
@@ -1442,6 +1442,19 @@ export const SUBJECT_DATA_MAP: readonly SubjectDataEntry[] = [
       ]);
       return dedupeById([...asGrantee.docs, ...asGrantor.docs]);
     },
+    tenantScope: 'tenantsArray',
+    onExport: 'full',
+    onErasure: 'delete',
+    retention: CLUB_RECORD,
+  },
+  {
+    // Abwesenheit (spec 1.254): belongs to the person who is away. No `isArchived` filter: deleting in the app only archives
+    // and keeps the reason, so an erasure must reach archived ones too. `createdByKey` only names who typed it.
+    collection: AbsenceCollection,
+    dataClass: 'membership',
+    tier: 'T2',
+    onTenantExit: 'delete',
+    find: (c: SubjectCtx) => db().collection(AbsenceCollection).where('personKey', '==', c.personKey),
     tenantScope: 'tenantsArray',
     onExport: 'full',
     onErasure: 'delete',

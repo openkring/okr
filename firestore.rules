@@ -1102,6 +1102,35 @@ service cloud.firestore {
       allow update: if (tenantUpdate() && mandateUpdateOk(resource.data, request.resource.data, callerPersonKey())) && writesOpen();
       allow delete: if false;
     }
+    // Abwesenheit (spec 1.254 §4): whole days a person is away, exactly one tenant, never deleted by a client
+    // (deleting sets isArchived). `reason` is free text every member of the tenant can read. The caller's person key is
+    // bound once per evaluation as `pk` (1000-expression limit).
+    function absenceShapeOk(d) {
+      return d.tenants.size() == 1 && isDocKey(d.personKey) && d.person.key == d.personKey
+             && d.fromDate.matches('[0-9]{8}') && d.toDate.matches('[0-9]{8}') && d.fromDate <= d.toDate
+             && d.reason is string && d.reason.size() <= 100;
+    }
+    // Create: by the person themself, or privileged / memberAdmin on their behalf; createdByKey == caller.
+    function absenceCreateOk(d, pk) {
+      return absenceShapeOk(d) && d.isArchived == false && pk != '' && d.createdByKey == pk
+             && (d.personKey == pk || isMandateAdmin());
+    }
+    // Update: whose absence it is, its tenant and who entered it never change. An archived one is closed for
+    // everybody but the operator, so nobody else restores it.
+    function absenceUpdateOk(old, d, pk) {
+      return absenceShapeOk(d) && d.personKey == old.personKey && d.tenants == old.tenants && d.createdByKey == old.createdByKey
+             && (isOperator() || (old.isArchived == false && ((pk != '' && old.personKey == pk) || isMandateAdmin())));
+    }
+    match /absences/{id} {
+      // Every member of the tenant reads what is not archived; a query must carry `isArchived == false` to prove it.
+      // resource == null: a get() on a missing doc — the clean not-found (same rationale as tenantRead()).
+      allow read: if userExists() && (resource == null
+        || (belongsToTenant(resource.data) && (resource.data.isArchived == false || isOperator())));
+      allow create: if (tenantCreate() && absenceCreateOk(request.resource.data, callerPersonKey())) && writesOpen();
+      allow update: if (tenantUpdateFor(callerTenants())
+        && absenceUpdateOk(resource.data, request.resource.data, callerPersonKey())) && writesOpen();
+      allow delete: if false;
+    }
     // Activities are the audit log. Authenticated tenant members write normal activities.
     // Auth-scope events (login/logout) are logged by ActivityService.logAuth pre-auth or
     // during the post-signIn token-propagation race, i.e. with request.auth == null. Allow
