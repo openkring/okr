@@ -44,7 +44,8 @@ NgRx Signal Store (`@ngrx/signals`). Provided at the `ProfileEditPage` level.
 
 ## Component: `ProfileEditPage`
 
-Route: typically `/profile` (registered users only).
+Route: `/person/profile` (registered users only). The only profile view: the main menu entry and the
+avatar in the toolbar (`AppNavigationService.openProfile()`) both open this page.
 
 The page uses two independent `linkedSignal` instances to track unsaved changes:
 

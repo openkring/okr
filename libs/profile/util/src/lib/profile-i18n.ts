@@ -208,7 +208,6 @@ export const PROFILE_I18N_KEYS = {
   class_consent:                   PFX + 'dataClass.consent',
   class_log:                       PFX + 'dataClass.log',
 
-  search_placeholder:              '@search.label',
   as_title:                        '@actionsheet.title',
   save:                            '@save.label',
   cancel:                          '@cancel',

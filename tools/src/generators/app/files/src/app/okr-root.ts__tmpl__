@@ -3,12 +3,13 @@ import { isPlatformBrowser } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, ActivatedRouteSnapshot, NavigationEnd, Router } from '@angular/router';
 import { filter, map, startWith } from 'rxjs/operators';
-import { IonApp, IonButton, IonButtons, IonContent, IonHeader, IonItem, IonLabel, IonMenu, IonRouterOutlet, IonSplitPane, IonToolbar, ModalController } from '@ionic/angular';
+import { IonApp, IonButton, IonButtons, IonContent, IonHeader, IonItem, IonLabel, IonMenu, IonRouterOutlet, IonSplitPane, IonToolbar } from '@ionic/angular';
 
 import { I18nService } from '@okr/shared-i18n';
 import { AppStore } from '@okr/shared-feature';
 import { RoleName } from '@okr/shared-models';
 import { BootError, Spinner, ConnectionStatusButton, AvatarUser } from '@okr/shared-ui';
+import { AppNavigationService } from '@okr/shared-util-angular';
 import { coerceBoolean, getImgixUrlWithAutoParams, hasRole, publicWebsiteOrigin } from '@okr/shared-util-core';
 
 import { AuthInfo } from '@okr/auth-ui';
@@ -265,7 +266,7 @@ export class OkrRoot {
   protected readonly i18n = inject(I18nService).translateAll({
     degraded1: '@boot.degraded1', degraded2: '@boot.degraded2', retry: '@boot.retry',
   });
-  private readonly modalController = inject(ModalController);
+  private readonly appNavigationService = inject(AppNavigationService);
   protected readonly consentService = inject(ConsentService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -372,12 +373,6 @@ export class OkrRoot {
   }
 
   protected async openProfile(): Promise<void> {
-    // dynamic: a static import binds the profile feature (newsletters, mandates) into the start bundle
-    const { ProfileEditModal } = await import('@okr/profile-feature');
-    const modal = await this.modalController.create({
-      component: ProfileEditModal,
-    });
-    modal.present();
-    await modal.onDidDismiss();
+    await this.appNavigationService.openProfile();
   }
 }

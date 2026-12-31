@@ -40,7 +40,7 @@ import type { VaultProfileAccordion } from '@okr/security-vault-feature';
   providers: [ProfileStore],
   styles: [` @media (width <= 600px) { ion-card { margin: 5px;} }`],
   template: `
-    <okr-header [i18n]="{ title: headerTitle() }" [showCloseButton]="false" />
+    <okr-header [i18n]="{ title: headerTitle() }" />
     @if(showConfirmation()) {
       <okr-change-confirmation [i18n]="changeConfirmationI18n()" (cancelClicked)="cancel()" (saveClicked)="save()" />
     }
