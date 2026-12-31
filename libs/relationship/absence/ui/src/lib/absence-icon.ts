@@ -6,6 +6,7 @@ import { AbsenceIconButton } from './absence-icon-button';
 
 /**
  * Shows that a person is away; place it right after the name. A tap opens the details.
+ * In an ion-item it goes inside the ion-label: the label keeps its size, and the icon wraps with a long name.
  *
  * It sits in rows of lists with thousands of persons: for somebody who is not away it is one lookup, no text is
  * loaded and nothing is rendered (`display: contents` leaves no gap either).

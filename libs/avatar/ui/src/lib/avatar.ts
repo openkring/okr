@@ -17,9 +17,6 @@ import { AbsenceIcon } from '@okr/relationship-absence-ui';
     ion-avatar { margin: auto; height: 60px; width: 60px; padding: 10px; text-align: right; position: relative; }
     small { text-align: center; display: block; margin-top: 2px; }
     .horizontal { width: 100%}
-    .name-row { display: flex; align-items: center; justify-content: center; }
-    /* only as wide as the name, so the absence icon follows it directly */
-    ion-label.name { flex: 0 1 auto; }
   `],
   template: `
     @if (layout() === 'vertical') {
@@ -30,12 +27,9 @@ import { AbsenceIcon } from '@okr/relationship-absence-ui';
         }
 
         @if (shouldShowName()) {
-          <div class="name-row">
-            <ion-label class="name"><small>{{ name() }}</small></ion-label>
-            @if (absentKey(); as personKey) {
-              <okr-absence-icon [personKey]="personKey" />
-            }
-          </div>
+          <ion-label class="ion-align-items-center ion-justify-content-center">
+            <small>{{ name() }}@if (absentKey(); as personKey) {<okr-absence-icon [personKey]="personKey" />}</small>
+          </ion-label>
         }
     } @else { <!-- horizontal -->
       <ion-item lines="none" class="horizontal">
@@ -46,12 +40,9 @@ import { AbsenceIcon } from '@okr/relationship-absence-ui';
         }
 
         @if (shouldShowName()) {
-          <ion-label class="name">
-            {{ name() }}
+          <ion-label class="horizontal">
+            {{ name() }}@if (absentKey(); as personKey) {<okr-absence-icon [personKey]="personKey" />}
           </ion-label>
-          @if (absentKey(); as personKey) {
-            <okr-absence-icon [personKey]="personKey" />
-          }
         }
       </ion-item>
     }

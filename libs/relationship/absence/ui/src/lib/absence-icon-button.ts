@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, ErrorHandler, inject, input } from '@angular/core';
 import { IonIcon, ModalController } from '@ionic/angular';
 
 import { I18nService } from '@okr/shared-i18n';
@@ -34,20 +34,35 @@ import { ABSENCE_I18N_KEYS, fillAbsenceText } from '@okr/relationship-absence-ut
 })
 export class AbsenceIconButton {
   private readonly modalController = inject(ModalController);
+  private readonly errorHandler = inject(ErrorHandler);
   private readonly i18n = inject(I18nService).translateAll({ away_until: ABSENCE_I18N_KEYS.away_until });
 
   public readonly absence = input.required<AbsenceModel>();
 
   protected readonly label = computed(() => fillAbsenceText(this.i18n.away_until(), this.absence()));
 
+  private isOpen = false;
+
+  /** A second tap while the details are opening or open does nothing. */
   protected async showDetails(event: Event): Promise<void> {
     event.preventDefault();
     event.stopPropagation();
-    const { AbsenceDetailsModal } = await import('./absence-details.modal');
-    const modal = await this.modalController.create({
-      component: AbsenceDetailsModal,
-      componentProps: { absence: this.absence() },
-    });
-    await modal.present();
+    if (this.isOpen) return;
+    this.isOpen = true;
+    try {
+      const { AbsenceDetailsModal } = await import('./absence-details.modal');
+      const modal = await this.modalController.create({
+        component: AbsenceDetailsModal,
+        componentProps: { absence: this.absence() },
+      });
+      await modal.present();
+      await modal.onDidDismiss();
+    } catch (error) {
+      console.warn('AbsenceIconButton: the details could not be opened', error);
+      // the app's handler reloads once for the chunk of an older version, and reports anything else; offline no reload brings the chunk
+      if (navigator.onLine !== false) this.errorHandler.handleError(error);
+    } finally {
+      this.isOpen = false;
+    }
   }
 }

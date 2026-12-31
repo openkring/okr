@@ -47,8 +47,6 @@ import { AvatarPipe } from './avatar.pipe';
     ion-card-header { padding: 0; }
     ion-avatar { width: 30px; height: 30px; }
     .add-icon { font-size: 32px; }
-    /* only as wide as the name, so the absence icon follows it directly */
-    ion-label.name { flex: 0 1 auto; }
   `],
   template: `
     <ion-card>
@@ -127,10 +125,7 @@ import { AvatarPipe } from './avatar.pipe';
                     <ion-avatar slot="start">
                       <img okrImg src="{{ avatar.modelType + '.' + avatar.key | avatar:iconOf(avatar) }}" alt="Avatar" />
                     </ion-avatar>
-                    <ion-label class="name">{{ getAvatarName(avatar) }}</ion-label>
-                    @if (showAbsence() && avatar.modelType === 'person') {
-                      <okr-absence-icon [personKey]="avatar.key" />
-                    }
+                    <ion-label>{{ getAvatarName(avatar) }}@if (showAbsence() && avatar.modelType === 'person') {<okr-absence-icon [personKey]="avatar.key" />}</ion-label>
                     @if ($index === 0 && firstNote().length > 0) {
                       <ion-note slot="end">{{ firstNote() }}</ion-note>
                     }

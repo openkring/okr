@@ -14,19 +14,12 @@ import { AbsenceIcon } from '@okr/relationship-absence-ui';
   imports: [
     ImgDirective, IonItem, IonAvatar, IonLabel, AbsenceIcon
   ],
-  styles: [`
-    /* only as wide as the name, so the absence icon follows it directly */
-    ion-label.name { flex: 0 1 auto; }
-  `],
   template: `
   <ion-item lines="none" [color]="colorName()">
     <ion-avatar slot="start">
       <img okrImg [src]="url()" [alt]="alt()" />
     </ion-avatar>
-    <ion-label class="name">{{label()}}</ion-label>
-    @if (absentKey(); as personKey) {
-      <okr-absence-icon [personKey]="personKey" />
-    }
+    <ion-label>{{label()}}@if (absentKey(); as personKey) {<okr-absence-icon [personKey]="personKey" />}</ion-label>
   </ion-item>
   `,
 })
@@ -38,6 +31,8 @@ export class AvatarLabel {
   public color = input<ColorIonic>(ColorIonic.Light);
   public alt = input('Avatar Logo');
   public key = input.required<string>();    // modelType.modelKey, e.g. 15.1123123asdf
+  /** the person whose absence is shown; only needed when `key` is an image of its own and names no person */
+  public personKey = input<string>();
   /** false: no absence icon after the name, e.g. in records of the past */
   public showAbsence = input<boolean>(true);
 
@@ -47,8 +42,9 @@ export class AvatarLabel {
 
   /** the person to look up, undefined for anything but a person */
   protected absentKey = computed(() => {
+    if (!this.showAbsence()) return undefined;
     const [modelType, key] = this.key().split('.');
-    return this.showAbsence() && modelType === 'person' ? key : undefined;
+    return this.personKey() ?? (modelType === 'person' ? key : undefined);
   });
 
   private getDefaultIcon(): string {

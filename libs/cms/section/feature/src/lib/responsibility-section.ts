@@ -39,7 +39,8 @@ import { getResponsibilityImageKey } from '@okr/relationship-responsibility-util
               @if(avatar(); as avatar) {
                 <ion-col size="12" size-md="9" (click)="showPerson(avatar)">
                   <okr-avatar-label 
-                    [key]="avatarKey()" 
+                    [key]="avatarKey()"
+                    [personKey]="avatar.modelType === 'person' ? avatar.key : undefined"
                     [label]="name()" 
                     [color]="color()"
                     [alt]="altText()"
