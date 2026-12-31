@@ -568,9 +568,10 @@ def ship_over_the_air!(app, platform, options)
     ENV['CAPAWESOME_TOKEN'] = File.read(token_file).strip
     sh("#{CAPAWESOME_CLI} apps:channels:create --app-id #{app_id.shellescape} --name #{channel.shellescape} --ignore-errors")
     rollout = options[:rollout] ? " --rollout-percentage #{Integer(options[:rollout])}" : ''
+    # Not --git-ref: Capawesome refuses it for an app without a linked git repository.
     sh("#{CAPAWESOME_CLI} apps:liveupdates:upload --app-id #{app_id.shellescape} --path #{dist.shellescape} " \
        "--channel #{channel.shellescape} --private-key #{File.join(dir, 'private.pem').shellescape} " \
-       "--git-ref #{sh_root('git rev-parse HEAD', log: false).strip}#{rollout} --yes")
+       "--custom-property commit=#{sh_root('git rev-parse HEAD', log: false).strip}#{rollout} --yes")
     UI.success("#{app} #{platform}: web #{app_version} is live on #{channel}#{rollout.empty? ? '' : " (#{options[:rollout]} %)"}")
   ensure
     ENV.delete('CAPAWESOME_TOKEN')
