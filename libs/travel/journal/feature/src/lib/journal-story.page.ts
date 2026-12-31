@@ -142,7 +142,7 @@ const SECTION_TYPE_I18N = '@cms/section/feature.section_type';
               (baseLayerSelected)="store.selectBaseLayer($event)" (googleTileError)="store.renewGoogle($event)" />
           </div>
           @if (item.missing > 0) {
-            <p class="note">{{ onIpad(item.missing) }}</p>
+            <p class="note">{{ missingNote(item.missing) }}</p>
           }
         }
       }
@@ -402,6 +402,12 @@ export class JournalStoryPage {
   /** The name of the person editing this section right now, if somebody else is. */
   protected lockedBy(view: SectionView): string | undefined {
     return this.store.lockOf(view.key)?.name;
+  }
+
+  /** Browser: why photos are not shown — a draft's photos are uploaded only once it is published. */
+  protected missingNote(count: number): string {
+    const draft = this.footprint()?.publishState !== 'published';
+    return draft ? fill(this.store.i18n.photos_on_ipad_draft(), { count }) : this.onIpad(count);
   }
 
   protected onIpad(count: number): string {

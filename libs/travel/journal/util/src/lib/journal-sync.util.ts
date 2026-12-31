@@ -5,6 +5,7 @@ import type { JournalState } from './journal-merge.util';
 import { sectionClipKeys, sectionImageKeys } from './journal-section.util';
 import { acceptRecord } from './journal-server.util';
 import { sectionImageKeysIn } from './journal-track.util';
+import { isVideoFile } from './journal-video.util';
 import { FootprintView, ImageView } from './journal-view.util';
 
 /**
@@ -98,9 +99,23 @@ export function photoFileName(path: string): string {
  * `track` entity, spec 1.154 §6) count too.
  */
 export function publishedPhotoFiles(footprints: FootprintView[], images: Map<string, ImageView>, state?: JournalState): string[] {
+  return photoFilesOf(footprints.filter((f) => f.publishState === 'published'), images, state);
+}
+
+/**
+ * Whether a draft holds a photo that is not known to be uploaded: it waits until the footprint is published, so the sync
+ * has nothing to do for it and would otherwise only say «synchronised». `rows` = the photo rows of this device; a photo
+ * that is not on this device counts too (it waits on another one). Clips have their own line.
+ */
+export function hasWaitingDraftPhotos(footprints: FootprintView[], images: Map<string, ImageView>, rows: Record<string, { uploaded: boolean }>, state?: JournalState): boolean {
+  const published = new Set(publishedPhotoFiles(footprints, images, state));
+  return photoFilesOf(footprints.filter((f) => f.publishState !== 'published'), images, state)
+    .some((file) => !isVideoFile(file) && !published.has(file) && !rows[file]?.uploaded);
+}
+
+function photoFilesOf(footprints: FootprintView[], images: Map<string, ImageView>, state?: JournalState): string[] {
   const files = new Set<string>();
   for (const footprint of footprints) {
-    if (footprint.publishState !== 'published') continue;
     for (const section of footprint.sections) {
       for (const key of [...(state ? sectionImageKeysIn(state, footprint.journalKey, section) : sectionImageKeys(section)), ...sectionClipKeys(section)]) {
         const image = images.get(key);

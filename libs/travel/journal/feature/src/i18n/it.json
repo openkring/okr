@@ -86,6 +86,8 @@
     "added": "{count} foto aggiunte",
     "skipped": "{count} foto saltate",
     "on_ipad": "{count} foto sono ancora sull’iPad.",
+    "on_ipad_draft": "{count} foto sono ancora sull’iPad. Verranno caricate appena pubblichi il footprint.",
+    "drafts_wait": "Le foto nelle bozze restano sull’iPad finché non pubblichi il footprint.",
     "uploading": "Caricamento delle foto: {done} di {total}"
   },
   "error": {

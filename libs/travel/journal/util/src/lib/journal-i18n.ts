@@ -41,6 +41,8 @@ export const JOURNAL_I18N_KEYS = {
   photos_added: PFX + 'photos.added',
   photos_skipped: PFX + 'photos.skipped',
   photos_on_ipad: PFX + 'photos.on_ipad',
+  photos_on_ipad_draft: PFX + 'photos.on_ipad_draft',
+  photos_drafts_wait: PFX + 'photos.drafts_wait',
   photos_uploading: PFX + 'photos.uploading',
   error_no_author: PFX + 'error.no_author',
   error_not_owner: PFX + 'error.not_owner',

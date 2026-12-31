@@ -21,7 +21,7 @@ import {
 } from '@okr/travel-journal-data-access';
 import {
   BOOK_I18N_KEYS, BOOK_LABEL_MAX, journalPeriod, JournalFormModel, removableAuthorKeys, authorsWithout, bookLabelsOf, JournalBookI18n, bookPrintCandidates, entityStateKey, hasOthersSections, pagesOf, PRINT_FILL_LONG_PX, PRINT_FILL_SHORT_PX, FootprintFormModel, JOURNAL_I18N_KEYS, JournalI18n, FootprintView, footprintPosition, footprintsOf, ImageView, imagesOf, JournalState,
-  allPhotoFiles, feedbackFootprints, sectionFootprintKey, sectionMoveRecords, commentsOf, CommentView, COMMENT_MAX, commentsOfParent, FeedbackComment, isReactionActive, parseParentKey, reactionKey, reactionsOf, ReactionSummary, reactionWrite, JournalPhotoMode, JournalTileSource, journalsOf, journalTilePlan, MapArea, mapLayers, MapPlace, mapPlaces, parseMapAreas, parsePhotoMode, TileJob, JournalWriteRefused, lastSectionOrder, materialize, orderBetween, reorderedOrders, CONFLICT_FIELDS, dismissedField, SectionView, publishedPhotoFiles, viewOf, MAX_VIDEOS_PER_BLOCK, isVideoFile, coalesced, filesOnDevice, filesToCheckOnDevice,
+  allPhotoFiles, feedbackFootprints, sectionFootprintKey, sectionMoveRecords, commentsOf, CommentView, COMMENT_MAX, commentsOfParent, FeedbackComment, isReactionActive, parseParentKey, reactionKey, reactionsOf, ReactionSummary, reactionWrite, JournalPhotoMode, JournalTileSource, journalsOf, journalTilePlan, MapArea, mapLayers, MapPlace, mapPlaces, parseMapAreas, parsePhotoMode, TileJob, JournalWriteRefused, lastSectionOrder, materialize, orderBetween, reorderedOrders, CONFLICT_FIELDS, dismissedField, SectionView, publishedPhotoFiles, hasWaitingDraftPhotos, viewOf, MAX_VIDEOS_PER_BLOCK, isVideoFile, coalesced, filesOnDevice, filesToCheckOnDevice,
   changedSectionFields, heroCoverPatch, JournalSectionType, newFootprintSections, sectionClipKeys, sectionImageKeys, stripUndefined,
   JournalLock, LOCK_HEARTBEAT_MS, LOCK_TTL_MS, lockedBy, mergeLocks, BoundAuthor, JournalWriteSlow, mergePending,
   AreaLayer, areaForWrite, areaLayerTilePlan, BaseLayerOption, baseLayerOptions, Bbox, finishRun, isUsable, layerDetailLevels, layerKindsFor,
@@ -226,6 +226,9 @@ export const JournalStore = signalStore(
       /** True once the active journal has been «only on this iPad» for 24 hours. */
       localHintDue: computed(() => journalSafety() === 'local'
         && localHintDue(store.safety()[store.activeJournalKey()]?.localSince, Math.max(store.safetyAt(), store.lockClock()))),
+      /** True when a draft holds photos that wait for its publishing; false in the browser (no `safety` there). */
+      draftPhotosWait: computed(() => Object.entries(store.safety()).some(([journalKey, data]) =>
+        hasWaitingDraftPhotos(footprintsOf(store.journalState(), journalKey), imagesOf(store.journalState(), journalKey), data.photoRows, store.journalState()))),
       /** The pages of all journals that exist only on this iPad, by journal and page order. */
       localPages: computed(() => journalsOf(store.journalState()).flatMap((j) => footprintsOf(store.journalState(), j.key)
         .filter((fp) => pageMarks().get(fp.key)?.safety === 'local')

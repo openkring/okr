@@ -86,6 +86,8 @@
     "added": "{count} foto(s) añadida(s)",
     "skipped": "{count} foto(s) omitida(s)",
     "on_ipad": "{count} fotos siguen en el iPad.",
+    "on_ipad_draft": "{count} fotos siguen en el iPad. Se subirán en cuanto publiques el footprint.",
+    "drafts_wait": "Las fotos de los borradores se quedan en el iPad hasta que publiques el footprint.",
     "uploading": "Subiendo fotos: {done} de {total}"
   },
   "error": {
