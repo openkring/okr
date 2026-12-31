@@ -19,6 +19,8 @@
     "@angular/forms": "*",
     "@okr/project-project-ui": "*",
     "@okr/project-project-util": "*",
-    "@okr/avatar-ui": "*"
+    "@okr/avatar-ui": "*",
+    "@okr/relationship-absence-data-access": "*",
+    "@okr/relationship-absence-ui": "*"
   }
 }

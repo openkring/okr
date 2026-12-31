@@ -40,6 +40,8 @@
     "@okr/application-util": "*",
     "@okr/comment-data-access": "*",
     "@okr/application-feature": "*",
-    "@okr/relationship-absence-ui": "*"
+    "@okr/relationship-absence-ui": "*",
+    "@okr/relationship-absence-data-access": "*",
+    "@okr/relationship-absence-util": "*"
   }
 }

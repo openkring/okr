@@ -39,6 +39,8 @@
     "@okr/cms-section-data-access": "*",
     "@okr/video-data-access": "*",
     "@okr/video-feature": "*",
-    "@okr/video-util": "*"
+    "@okr/video-util": "*",
+    "@okr/relationship-absence-data-access": "*",
+    "@okr/relationship-absence-ui": "*"
   }
 }

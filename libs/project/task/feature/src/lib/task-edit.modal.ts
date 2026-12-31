@@ -27,6 +27,8 @@ import {
 
 import { TaskStore } from './task.store';
 import { AppStore } from '@okr/shared-feature';
+import { AbsenceService } from '@okr/relationship-absence-data-access';
+import { AbsenceHint } from '@okr/relationship-absence-ui';
 
 /** `linkKey` prefix of the course tasks (`isCourseLinkKey` in @okr/calendar-course-util; not imported, to keep that lib lazy) */
 const COURSE_LINK_PREFIX = 'course.';
@@ -37,7 +39,7 @@ const COURSE_HELP_OPEN_KEY = '@calendar/course/feature.help.open';
   standalone: true,
   imports: [
     Header, ChangeConfirmation, TaskForm, ApplicationTaskCard, CommentsAccordion,
-    AvatarSelect, ApprovalDecisionCard, ExitSettlementCard, SvgIconPipe,
+    AvatarSelect, AbsenceHint, ApprovalDecisionCard, ExitSettlementCard, SvgIconPipe,
     IonContent, IonAccordionGroup, IonButton, IonButtons, IonIcon, IonItem, IonLabel
   ],
   providers: [TaskStore],
@@ -104,6 +106,7 @@ const COURSE_HELP_OPEN_KEY = '@calendar/course/feature.help.open';
           [readOnly]="isReadOnly()"
           (selectClicked)="selectPerson('assignee')"
         />
+        <okr-absence-hint [absence]="assigneeAbsence()" text="period" />
 
         <okr-avatar-select
           name="author"
@@ -160,6 +163,7 @@ export class TaskEditModal {
   private readonly membershipService = inject(MembershipService);
   private readonly i18nService = inject(I18nService);
   private readonly injector = inject(Injector);
+  private readonly absenceService = inject(AbsenceService);
   protected readonly exitI18n = inject(I18nService).translateAll(EXIT_SETTLEMENT_I18N_KEYS) as ExitSettlementI18n;
   protected readonly workflowI18n = inject(I18nService).translateAll(WORKFLOW_I18N_KEYS) as WorkflowI18n;
 
@@ -200,6 +204,8 @@ export class TaskEditModal {
   // no fallback to the current user: an empty author/assignee must look empty, since that is what is saved
   protected author = computed(() => this.formData()?.author);
   protected assignee = computed(() => this.formData()?.assignee);
+  // a warning only: saving stays possible
+  protected readonly assigneeAbsence = computed(() => this.absenceService.forTask(this.assignee(), this.formData()?.dueDate ?? ''));
   // The create rule denies setting an author other than yourself unless privileged (spec 1.72
   // §4); the author picker must not offer what the rules would reject. `hasRole('privileged', …)`
   // also covers admin (see auth.util.ts).

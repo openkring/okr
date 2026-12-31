@@ -6,6 +6,7 @@ import { PersonModel, TaskModel } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { getAvatarInfo } from '@okr/shared-util-core';
+import { AbsenceService } from '@okr/relationship-absence-data-access';
 
 import { newTaskDelegateFormModel, TASK_I18N_KEYS, TaskDelegateFormModel, TaskI18n } from '@okr/project-task-util';
 
@@ -35,6 +36,7 @@ import { TaskDelegateForm } from './task-delegate.form';
           (formDataChange)="onFormDataChange($event)"
           [i18n]="i18n"
           [currentAssigneeKey]="currentAssigneeKey()"
+          [absence]="assigneeAbsence()"
           [showForm]="showForm()"
           (selectClicked)="selectAssignee()"
           (dirty)="formDirty.set($event)"
@@ -46,6 +48,7 @@ import { TaskDelegateForm } from './task-delegate.form';
 })
 export class TaskDelegateModal {
   private readonly modalController = inject(ModalController);
+  private readonly absenceService = inject(AbsenceService);
   protected readonly i18n = inject(I18nService).translateAll(TASK_I18N_KEYS) as TaskI18n;
 
   // inputs
@@ -60,6 +63,7 @@ export class TaskDelegateModal {
   public formData = linkedSignal<TaskDelegateFormModel>(() => newTaskDelegateFormModel(this.defaultNote()));
 
   protected readonly currentAssigneeKey = computed(() => this.task().assignee?.key ?? '');
+  protected readonly assigneeAbsence = computed(() => this.absenceService.forTask(this.formData().assignee, this.task().dueDate ?? ''));
   protected readonly showConfirmation = computed(() => this.formValid() && this.formDirty());
   protected readonly changeConfirmationI18n = computed(() => ({
     cancel: this.i18n.cancel(),

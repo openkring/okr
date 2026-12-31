@@ -18,9 +18,11 @@ import { videoDocKeyOf, videoLink } from '@okr/content-document-util';
 import { CHAT_LOCATION_PICKER, MatrixMessageInput, MatrixMessageList, MatrixRoomList, MessageActionsSheet, PinBanner, PollDetailModal, ReactionDetailsModal, ReminderPicker } from '@okr/chat-ui';
 import { MatrixPollData } from '@okr/chat-data-access';
 import { buildMessageActionLabels, buildMessageActionsCtx } from './message-actions.feature';
-import { fileTransferCardOf, getGalleryMessages, isAttachedVideo, isFileReadable, isOversizeChatVideo, buildEditedPollAnswers, canEditPoll, parsePollContent, convertHeicToJpeg, groupRoomAliasLocalpart, shouldDeferAskRoom, isSupportedImageFile, isUploadTooLargeError, filterRoomsByName, resolveInitialRoomId, readBookmark, isTrustedBookmarkEntry, ChatBookmark, resolvePermalinkTarget, shouldSendReceipt, MessageDraft, UploadTooLargeError, availablePresets, reminderDueAt, ReminderPreset, getMessageActions, MessageActionId, verifiedForwardedNames } from '@okr/chat-util';
+import { fileTransferCardOf, getGalleryMessages, isAttachedVideo, isFileReadable, isOversizeChatVideo, localpartOf, buildEditedPollAnswers, canEditPoll, parsePollContent, convertHeicToJpeg, groupRoomAliasLocalpart, shouldDeferAskRoom, isSupportedImageFile, isUploadTooLargeError, filterRoomsByName, resolveInitialRoomId, readBookmark, isTrustedBookmarkEntry, ChatBookmark, resolvePermalinkTarget, shouldSendReceipt, MessageDraft, UploadTooLargeError, availablePresets, reminderDueAt, ReminderPreset, getMessageActions, MessageActionId, verifiedForwardedNames } from '@okr/chat-util';
 
 import { ModelSelectService } from '@okr/shared-feature';
+import { AbsenceService } from '@okr/relationship-absence-data-access';
+import { AbsenceHint } from '@okr/relationship-absence-ui';
 import { MatrixChatStore } from './matrix-chat.store';
 import { PollCreateModal } from './poll-create.modal';
 import { ChatHelpModal } from './chat-help.modal';
@@ -46,7 +48,7 @@ function rejectionReasons(results: PromiseSettledResult<unknown>[]): unknown[] {
   }],
   imports: [
     SvgIconPipe, RouterLink,
-    Spinner, MatrixRoomList, MatrixMessageList, MatrixMessageInput, PinBanner,
+    Spinner, MatrixRoomList, MatrixMessageList, MatrixMessageInput, PinBanner, AbsenceHint,
     IonCard, IonCardContent, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonBadge, IonSearchbar, IonText, IonList, IonListHeader, IonItem, IonLabel, IonNote
   ],
   styles: [`
@@ -547,6 +549,11 @@ function rejectionReasons(results: PromiseSettledResult<unknown>[]): unknown[] {
                   />
                 }
 
+                <!-- the counterpart of a direct chat is away today; a group room shows nothing -->
+                @if (store.isCurrentRoomDirect()) {
+                  <okr-absence-hint [absence]="directAbsence()" text="until" />
+                }
+
                 <!-- Message Input -->
                 @if (store.isCurrentRoomReadOnly()) {
                   <div class="read-only-bar">
@@ -822,6 +829,9 @@ export class MatrixChat {
     return !!id && this.store.notesRoom()?.roomId === id;
   });
   protected readonly currentRoomId = computed(() => this.store.currentRoomId());
+  private readonly absenceService = inject(AbsenceService);
+  /** today's absence of the other person in a direct chat (the localpart is the person key) */
+  protected readonly directAbsence = computed(() => this.absenceService.current(localpartOf(this.currentRoom()?.directUserId)));
 
   /**
    * The okey of an 'ask' group whose chat is open but whose room does not exist yet.

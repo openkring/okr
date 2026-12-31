@@ -354,13 +354,15 @@ export const TaskStore = signalStore(
       if (isClosedGroup(store.appStore.getGroup(store.calendarName()))) store.tasksResource.reload();
     },
 
-    async quickEntry(task: TaskModel): Promise<void> {
-      if (!this.canCreateTask()) return;
+    /** @returns true when the task was created */
+    async quickEntry(task: TaskModel): Promise<boolean> {
+      if (!this.canCreateTask()) return false;
       // without this, a task typed into a group's quick entry never showed in that group's list
       if (!task.shareKey) task.shareKey = getDefaultShareKey(store.calendarName());
       if (!task.parentKey) task.parentKey = getDefaultParentKey(store.calendarName());
-      await store.taskService.create(task, store.currentUser());
+      const key = await store.taskService.create(task, store.currentUser());
       this.reloadIfFetched();
+      return !!key;
     },
 
     /**

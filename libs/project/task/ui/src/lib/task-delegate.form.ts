@@ -3,10 +3,11 @@ import { form } from '@angular/forms/signals';
 import { IonCard, IonCardContent } from '@ionic/angular';
 
 import { DESCRIPTION_LENGTH } from '@okr/shared-constants';
-import { AvatarInfo } from '@okr/shared-models';
+import { AbsenceModel, AvatarInfo } from '@okr/shared-models';
 import { ErrorNote, TextareaInput, TextareaInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
 import { AvatarSelect } from '@okr/avatar-ui';
+import { AbsenceHint } from '@okr/relationship-absence-ui';
 
 import { TaskDelegateFormModel, taskDelegateValidations, TaskI18n } from '@okr/project-task-util';
 
@@ -17,7 +18,7 @@ import { TaskDelegateFormModel, taskDelegateValidations, TaskI18n } from '@okr/p
 @Component({
   selector: 'okr-task-delegate-form',
   standalone: true,
-  imports: [AvatarSelect, ErrorNote, TextareaInput, IonCard, IonCardContent],
+  imports: [AvatarSelect, AbsenceHint, ErrorNote, TextareaInput, IonCard, IonCardContent],
   styles: [`@media (width <= 600px) { ion-card { margin: 5px;} }`],
   template: `
     @if (showForm()) {
@@ -32,6 +33,7 @@ import { TaskDelegateFormModel, taskDelegateValidations, TaskI18n } from '@okr/p
           (selectClicked)="selectClicked.emit()"
         />
         <okr-error-note [errors]="assigneeErrors()" />
+        <okr-absence-hint [absence]="absence()" text="period" />
 
         <ion-card>
           <ion-card-content class="ion-no-padding">
@@ -50,6 +52,8 @@ export class TaskDelegateForm {
   public formData = model.required<TaskDelegateFormModel>();
   /** the task's current assignee: delegating to them would change nothing */
   public readonly currentAssigneeKey = input('');
+  /** the absence of the chosen person around the due date, if any; a warning only */
+  public readonly absence = input<AbsenceModel | undefined>();
   public readonly showForm = input(true);
 
   // outputs

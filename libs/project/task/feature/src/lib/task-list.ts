@@ -1,6 +1,8 @@
 import { Component, computed, effect, inject, input, PLATFORM_ID, signal } from '@angular/core';
-import { ActionSheetController, ActionSheetOptions, IonAvatar, IonButton, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonTextarea, IonTitle, IonToolbar, ModalController } from '@ionic/angular';
+import { ActionSheetController, ActionSheetOptions, IonAvatar, IonButton, IonButtons, IonChip, IonContent, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonMenuButton, IonPopover, IonTextarea, IonTitle, IonToolbar, ModalController, ToastController } from '@ionic/angular';
 
+import { TOAST_LENGTH } from '@okr/shared-constants';
+import { I18nService } from '@okr/shared-i18n';
 import { PersonModel, RoleName, TaskModel } from '@okr/shared-models';
 import { ModelSelectService } from '@okr/shared-feature';
 import { PrettyDatePipe, SvgIconPipe } from '@okr/shared-pipes';
@@ -9,7 +11,9 @@ import { createActionSheetButton, createActionSheetDivider, createActionSheetOpt
 import { convertDateFormatToString, DateFormat, getAvatarInfo, getAvatarInfoForCurrentUser, hasRole, contextMenuId } from '@okr/shared-util-core';
 
 import { AvatarPipe } from '@okr/avatar-ui';
+import { AbsenceService } from '@okr/relationship-absence-data-access';
 import { AbsenceIcon } from '@okr/relationship-absence-ui';
+import { ABSENCE_I18N_KEYS, fillAbsenceText } from '@okr/relationship-absence-util';
 import { Menu } from '@okr/cms-menu-feature';
 import { isTaskCompleted } from '@okr/project-task-util';
 import { TaskBoard } from './task-board';
@@ -168,6 +172,9 @@ export class TaskList {
   private actionSheetController = inject(ActionSheetController);
   private readonly modalController = inject(ModalController);
   private readonly quickEntryService = inject(QuickEntryService);
+  private readonly absenceService = inject(AbsenceService);
+  private readonly toastController = inject(ToastController);
+  private readonly absenceI18n = inject(I18nService).translateAll({ hint_period: ABSENCE_I18N_KEYS.hint_period });
   private readonly modelSelectService = inject(ModelSelectService);
   private readonly platformId = inject(PLATFORM_ID);
   private selectedQuickEntryPerson = signal<PersonModel | null>(null);
@@ -282,9 +289,19 @@ export class TaskList {
       task.assignee = getAvatarInfo(person, 'person');
       this.selectedQuickEntryPerson.set(null);
     }
-    await this.store.quickEntry(task);
+    const created = await this.store.quickEntry(task);
     okrQuickEntry.value = '';
     this.quickEntryText.set('');
+    if (created) await this.warnIfAbsent(task);
+  }
+
+  /** At the top, so that it does not cover the «task created» toast at the bottom. */
+  private async warnIfAbsent(task: TaskModel): Promise<void> {
+    const absence = this.absenceService.forTask(task.assignee, task.dueDate);
+    const message = absence ? fillAbsenceText(this.absenceI18n.hint_period(), absence) : '';
+    if (!message) return;
+    const toast = await this.toastController.create({ message, duration: TOAST_LENGTH, position: 'top' });
+    await toast.present();
   }
 
   protected async onQuickEntryInput(textarea: IonTextarea): Promise<void> {
