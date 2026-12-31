@@ -13,6 +13,7 @@ import { writeAddressDirectory } from '@okr/shared-util-functions';
 import { DateFormat, getTodayStr } from '@okr/shared-util-core';
 
 import { isPersonAvatarPath } from '../_storage/person-avatar-path';
+import { deletePersonDocuments, PERSON_DOCUMENTS_ROW } from '../_storage/person-documents';
 import { privateBucket } from '../_storage/private-bucket';
 import { namesOfKey, resolveArrayItemDocs, resolveDocs } from './subject-data-map';
 import type { ErasurePreview } from './erasure-preview';
@@ -431,6 +432,11 @@ export interface ErasureOps {
    * object is fine.
    */
   deletePrivateFile(storagePath: string): Promise<void>;
+  /**
+   * Delete the personal documents of the subject in this tenant (private bucket, no Firestore document) and return their
+   * number. A failure is not swallowed: once the person is detached nothing points to these files any more.
+   */
+  deletePersonDocuments(tenantId: string, personKey: string): Promise<number>;
   loadPerson(personKey: string): Promise<DocumentSnapshot | undefined>;
   loadUser(uid: string): Promise<DocumentSnapshot | undefined>;
   /** Fresh read of `person.tenants` AFTER the detach, inside a transaction. */
@@ -540,6 +546,10 @@ export async function executeErasure(
     }
     counts[entry.collection] = await ops.deleteAll(docs);
   }
+
+  // 1a — the personal documents: files without a Firestore document, so no row of the map reaches them.
+  const personDocuments = await ops.deletePersonDocuments(ctx.tenantId, ctx.personKey);
+  if (personDocuments > 0) counts[PERSON_DOCUMENTS_ROW] = personDocuments;
 
   // 1b — shared documents of other rows (`onTenantExit: 'detach'`, e.g. trainer-profiles): the
   //      tenant is stripped, and the document goes only when `tenants[]` empties (detachTenant).
@@ -725,6 +735,8 @@ export function firestoreErasureOps(db: Firestore = getFirestore()): ErasureOps 
     deletePrivateFile: async (storagePath) => {
       await privateBucket().file(storagePath).delete({ ignoreNotFound: true });
     },
+
+    deletePersonDocuments: (tenantId, personKey) => deletePersonDocuments(tenantId, personKey),
 
     loadPerson: (personKey) => docOrUndefined(db, PersonCollection, personKey),
     loadUser: (uid) => docOrUndefined(db, UserCollection, uid),

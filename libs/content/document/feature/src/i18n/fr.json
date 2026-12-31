@@ -484,5 +484,18 @@
         "thumbnails": "L’appareil peut supprimer à tout moment les petits aperçus des photos de tours quand l’espace manque."
       }
     }
+  },
+  "personDocuments": {
+    "title": "Documents",
+    "titleAdmin": "Documents personnels",
+    "intro": "Tu peux déposer ici tes propres documents, par exemple une attestation de formation. Ils ne sont visibles que par toi et par les personnes responsables des membres de ton association.",
+    "introAdmin": "Seules la personne concernée et les personnes responsables des membres peuvent voir ces documents.",
+    "add": "Ajouter un document",
+    "empty": "Aucun document pour le moment.",
+    "loadError": "Les documents n'ont pas pu être chargés.",
+    "uploaded": "Enregistré.",
+    "uploadError": "Le document n'a pas pu être enregistré. Réessaie.",
+    "tooLarge": "Trop volumineux, 25 Mo au maximum : {names}",
+    "downloadError": "Le document n'a pas pu être téléchargé."
   }
 }

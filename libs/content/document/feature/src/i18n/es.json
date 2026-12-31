@@ -484,5 +484,18 @@
         "thumbnails": "El dispositivo puede borrar en cualquier momento las pequeñas vistas previas de las fotos de rutas si falta espacio."
       }
     }
+  },
+  "personDocuments": {
+    "title": "Documentos",
+    "titleAdmin": "Documentos personales",
+    "intro": "Aquí puedes guardar tus propios documentos, por ejemplo un certificado de formación. Solo tú y las personas responsables de los miembros de tu asociación pueden verlos.",
+    "introAdmin": "Solo la propia persona y las personas responsables de los miembros pueden ver estos documentos.",
+    "add": "Añadir documento",
+    "empty": "Todavía no hay documentos.",
+    "loadError": "No se han podido cargar los documentos.",
+    "uploaded": "Guardado.",
+    "uploadError": "No se ha podido guardar el documento. Inténtalo de nuevo.",
+    "tooLarge": "Demasiado grande, 25 MB como máximo: {names}",
+    "downloadError": "No se ha podido descargar el documento."
   }
 }

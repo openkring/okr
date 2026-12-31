@@ -4,7 +4,7 @@ import { getAuth } from "firebase/auth";
 // Type-only: `firebase/storage` registers itself on import (a module side effect), so ANY value
 // import of it on the boot path keeps the whole SDK (~11 KB gzip) in the dashboard closure. The SDK
 // is loaded on first use instead, through getBkStorage() / uploadToFirebaseStorage() below.
-import type { FirebaseStorage, UploadTask } from "firebase/storage";
+import type { FirebaseStorage, UploadMetadata, UploadTask } from "firebase/storage";
 
 export const STORAGE_EMULATOR_PORT = 9199;
 
@@ -24,7 +24,8 @@ export const STORAGE = new InjectionToken<StorageLoader>('Firebase storage', {
 export type StorageBucket = 'default' | 'private';
 const BUCKET_URLS: Record<StorageBucket, string> = {
   default: 'gs://bkaiser-org.appspot.com',
-  // spec 1.82: album videos. Write-only for clients (storage-private.rules); delivery is signed.
+  // spec 1.82: album videos are write-only for clients (delivery is signed). Few prefixes are readable by a client
+  // at all, see storage-private.rules.
   private: 'gs://bkaiser-org-private',
 };
 export const PRIVATE_BUCKET_URL = BUCKET_URLS.private;
@@ -33,15 +34,22 @@ export const PRIVATE_BUCKET_URL = BUCKET_URLS.private;
  * Start an upload. Returns the task wrapped in an object: an UploadTask is a thenable, so an async
  * function returning it bare would make `await` wait for the whole upload instead of handing out the
  * task (progress, cancel). `const { task } = await uploadToFirebaseStorage(…)`; `await task` for the snapshot.
+ * @param metadata a content type to use instead of `file.type`, and custom metadata kept beside `uploadedBy`
  */
-export async function uploadToFirebaseStorage(path: string, file: File, bucket: StorageBucket = 'default'): Promise<{ task: UploadTask }> {
+export async function uploadToFirebaseStorage(path: string, file: File, bucket: StorageBucket = 'default',
+  metadata: Pick<UploadMetadata, 'contentType' | 'customMetadata'> = {}): Promise<{ task: UploadTask }> {
   const { ref, uploadBytesResumable } = await import('firebase/storage');
   const _storage = await getBkStorage(bucket);
   const _ref = ref(_storage, path);
   const uploadedBy = currentAuthUid();
   // who uploaded the file (Firebase Auth uid = users/{uid}), shown in the image detail view;
   // the content type is still taken from the file when the metadata does not name one
-  return { task: uploadBytesResumable(_ref, file, uploadedBy ? { customMetadata: { [UPLOADED_BY_METADATA_KEY]: uploadedBy } } : undefined) };
+  const customMetadata = { ...metadata.customMetadata, ...(uploadedBy ? { [UPLOADED_BY_METADATA_KEY]: uploadedBy } : {}) };
+  const _metadata: UploadMetadata = {
+    ...(metadata.contentType ? { contentType: metadata.contentType } : {}),
+    ...(Object.keys(customMetadata).length > 0 ? { customMetadata } : {}),
+  };
+  return { task: uploadBytesResumable(_ref, file, Object.keys(_metadata).length > 0 ? _metadata : undefined) };
 }
 
 /** Storage custom metadata key holding the Firebase Auth uid of the uploader (set since 2026-11-27). */

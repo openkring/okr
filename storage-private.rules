@@ -1,9 +1,10 @@
 rules_version = '2';
 
 // The private bucket (spec 1.74, 1.82). Clients read here only for tracker thumbnails
-// (tenant/*/tracks/**, owner-only); everything else is delivered as signed URLs from Cloud
+// (tenant/*/tracks/**, owner-only), private prospect files (admins) and personal documents
+// (tenant/*/person/*/documents/**, the person and those in charge of members); everything else is delivered as signed URLs from Cloud
 // Functions (signVideoUrls, signFinanceDocuments). The other client write is an album video
-// upload, plus the private prospect files (admins, tenant/*/prospect/**). Finance files, exports and
+// upload, plus the prospect files and the personal documents. Finance files, exports and
 // everything else written by the Admin SDK need no grant.
 service firebase.storage {
   match /b/{bucket}/o {
@@ -81,6 +82,23 @@ service firebase.storage {
       allow read: if isTenantAdmin(tenantId);
       allow delete: if (isTenantAdmin(tenantId)) && writesOpen();
       allow create, update: if (isTenantAdmin(tenantId) && request.resource.size <= 100 * 1024 * 1024) && writesOpen();
+    }
+    // Personal documents of a person, e.g. a training certificate uploaded in the profile. Same circle as the address
+    // vault (canReadVault in firestore.rules): the person, privileged, memberAdmin and admin, in <tenantId> only. No
+    // Firestore document and no download URL: the client lists the folder and reads with getBlob. `{path=**}` so
+    // that the match also covers listing the folder itself. No update: every upload has a new random id. 25 MB like
+    // MAX_PERSON_DOCUMENT_BYTES (person-document.util.ts).
+    function mayUsePersonDocuments(tenantId, personKey) {
+      return inTenant(tenantId)
+        && (firestore.get(userPath()).data.get('personKey', '') == personKey
+          || firestore.get(userPath()).data.roles.get('admin', false) == true
+          || firestore.get(userPath()).data.roles.get('privileged', false) == true
+          || firestore.get(userPath()).data.roles.get('memberAdmin', false) == true);
+    }
+    match /tenant/{tenantId}/person/{personKey}/documents/{path=**} {
+      allow read: if mayUsePersonDocuments(tenantId, personKey);
+      allow delete: if (mayUsePersonDocuments(tenantId, personKey)) && writesOpen();
+      allow create: if (mayUsePersonDocuments(tenantId, personKey) && request.resource.size <= 25 * 1024 * 1024) && writesOpen();
     }
     // UHU library videos (spec 1.188 B4, uhu/library/<entryKey>/<uuid>.<ext>): no match on purpose. The only
     // writer is prepareUhuEntryVideoUpload's signed URL (Admin SDK, bypasses rules); readers get a signed URL

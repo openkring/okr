@@ -9,6 +9,7 @@ import { Languages } from '@okr/shared-categories';
 import { AddressesAccordion } from '@okr/subject-address-feature';
 import { applySubjectChange, joinSubjectChanges, SubjectChange } from '@okr/subject-address-util';
 import { AvatarToolbar } from '@okr/avatar-feature';
+import { PersonDocumentsAccordion } from '@okr/content-document-feature';
 import { PersonFormModel } from '@okr/subject-person-util';
 import { ProfileDataAccordion, ProfileDiaryRequestsAccordion, ProfileDiarySourcesAccordion, ProfileNotificationsAccordion, ProfilePrivacyAccordion, ProfileSettingsAccordion } from '@okr/profile-ui';
 import { profileIntroHtml } from '@okr/profile-util';
@@ -31,7 +32,7 @@ import type { VaultProfileAccordion } from '@okr/security-vault-feature';
   imports: [
     AvatarToolbar, Header, AddressesAccordion, ProfileDataAccordion,
     ChangeConfirmation, ProfileSettingsAccordion, ProfileNotificationsAccordion, ProfilePrivacyAccordion, EmailSignatureAccordion,
-    DataRightsAccordion, AccountDeletionAccordion, MacConnectAccordion, MaintenanceAccordion, HouseholdAccordion, MandatesAccordion, DonorReceiptAccordion, MyNewsletters, PasskeysAccordion, ProfileDiarySourcesAccordion, ProfileDiaryRequestsAccordion,
+    DataRightsAccordion, AccountDeletionAccordion, MacConnectAccordion, MaintenanceAccordion, HouseholdAccordion, MandatesAccordion, DonorReceiptAccordion, MyNewsletters, PasskeysAccordion, PersonDocumentsAccordion, ProfileDiarySourcesAccordion, ProfileDiaryRequestsAccordion,
     IonContent, IonItem, IonAccordionGroup, IonLabel, IonCard, IonCardContent
   ],
   providers: [ProfileStore],
@@ -76,6 +77,8 @@ import type { VaultProfileAccordion } from '@okr/security-vault-feature';
               }
             }
             <okr-addresses-accordion (subjectChanged)="onSubjectChanged($event)" [parentKey]="parentKey()" description="@profile.addresses.description" [priv]="priv()" [readOnly]="false" />
+            <!-- own documents, e.g. a training certificate: private bucket, not in the tenant-readable docs -->
+            <okr-person-documents-accordion [personKey]="personKey()" [isOwner]="true" [readOnly]="false" />
             <!-- spec 1.168: renders only while the member belongs to a household -->
             <okr-household-accordion [i18n]="store.i18n" />
             <!-- spec 1.180: Vollmachten given and received -->

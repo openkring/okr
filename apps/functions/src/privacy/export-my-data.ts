@@ -7,6 +7,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 
 import { privateBucket } from '../_storage/private-bucket';
+import { listPersonDocuments, planExportDocuments } from '../_storage/person-documents';
 import { impersonatorOf, originOf, recordServerExport } from '../security/server-export';
 
 import { AppConfigCollection, UserCollection } from '@okr/shared-models';
@@ -187,6 +188,26 @@ function avatarStoragePath(bundleFull: Record<string, unknown[]>): string | unde
 }
 
 /**
+ * The member's own documents, under `documents/`. Unlike the avatar a failed read fails the export: a ZIP that
+ * silently lacks a certificate would look complete. What does not fit is named in a text file.
+ */
+async function addPersonDocuments(zip: JSZip, ctx: SubjectCtx): Promise<void> {
+  const files = await listPersonDocuments(ctx.tenantId, ctx.personKey);
+  const byId = new Map(files.map((f) => [f.name.split('/').pop() ?? '', f]));
+  const { included, skipped } = planExportDocuments([...byId].map(([id, f]) => ({
+    id, name: String(f.metadata.metadata?.['name'] ?? '') || id, size: Number(f.metadata.size ?? 0),
+  })));
+  for (const { id, entry } of included) {
+    const [buf] = await byId.get(id)!.download();
+    zip.file(entry, buf);
+  }
+  if (skipped.length > 0) {
+    zip.file('documents/NICHT-ENTHALTEN.txt',
+      `Diese Dokumente waren zu gross für den Export. Du kannst sie in deinem Profil unter «Dokumente» einzeln herunterladen:\n\n${skipped.join('\n')}\n`);
+  }
+}
+
+/**
  * D-P5-1 export delivery: gathers the caller's own subject-access export (via
  * `gatherSubjectData`, B1), renders it (via `renderExportReport`/`renderReadme`, B2), zips
  * it, uploads it to a Cloud-Function-only Storage prefix, and returns a 15-minute signed
@@ -248,6 +269,8 @@ export const exportMyData = onSecureCall<void, Promise<ExportMyDataResponse>>('e
         zip.file(`avatar.${ext}`, avatarBuffer);
       }
     }
+
+    await addPersonDocuments(zip, ctx);
 
     const buf = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 

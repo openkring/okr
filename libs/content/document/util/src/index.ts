@@ -18,3 +18,5 @@ export * from './lib/offline-folder.util';
 export * from './lib/offline-sync.util';
 export * from './lib/offline-pages.util';
 export * from './lib/document-types.util';
+export * from './lib/person-document-i18n';
+export * from './lib/person-document.util';

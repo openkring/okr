@@ -8,7 +8,7 @@ import { coerceBoolean, getFullName, hasRole, safeStructuredClone } from '@okr/s
 import { AvatarToolbar } from '@okr/avatar-feature';
 import { CommentsAccordion } from '@okr/comment-feature';
 import { getDocumentStoragePath } from '@okr/content-document-util';
-import { DocumentsAccordion } from '@okr/content-document-feature';
+import { DocumentsAccordion, PersonDocumentsAccordion } from '@okr/content-document-feature';
 
 import { MembershipAccordion } from '@okr/relationship-membership-feature';
 import { OwnershipAccordion } from '@okr/relationship-ownership-feature';
@@ -84,6 +84,9 @@ import { AppStore } from '@okr/shared-feature';
                         <okr-workrel-accordion [personKey]="personKey()" [readOnly]="false" />
                     }
                     <okr-documents-accordion [parentKey]="parentKey()" [readOnly]="isReadOnly()"/>
+                    @if(personKey() && (hasRole('privileged') || hasRole('memberAdmin'))) {
+                        <okr-person-documents-accordion [personKey]="personKey()" [readOnly]="isReadOnly()" />
+                    }
                     <okr-comments-accordion [parentKey]="parentKey()" [readOnly]="isReadOnly()"/>
                 }
                 <okr-person-finance-accordions [personKey]="personKey()" [currentUser]="currentUser()" />

@@ -15,7 +15,7 @@ import { WorkrelAccordion } from '@okr/relationship-workrel-feature';
 import { AddressesAccordion } from '@okr/subject-address-feature';
 import { applySubjectChange, joinSubjectChanges, SubjectChange } from '@okr/subject-address-util';
 import { CommentsAccordion } from '@okr/comment-feature';
-import { DocumentsAccordion } from '@okr/content-document-feature';
+import { DocumentsAccordion, PersonDocumentsAccordion } from '@okr/content-document-feature';
 import { AvatarToolbar } from '@okr/avatar-feature';
 import { PersonForm } from '@okr/subject-person-ui';
 
@@ -27,7 +27,7 @@ import { PersonStore } from './person.store';
   standalone: true,
   imports: [
     Header, ChangeConfirmation,
-    PersonForm, AvatarToolbar, AddressesAccordion, CommentsAccordion, DocumentsAccordion,
+    PersonForm, AvatarToolbar, AddressesAccordion, CommentsAccordion, DocumentsAccordion, PersonDocumentsAccordion,
     MembershipAccordion, OwnershipAccordion, ReservationsAccordion,
     PersonalRelAccordion, WorkrelAccordion, PersonFinanceAccordions,
     IonContent, IonAccordionGroup, IonCard, IonCardContent
@@ -80,6 +80,7 @@ import { PersonStore } from './person.store';
                 <okr-personal-rel-accordion [person]="person" [readOnly]="isReadOnly()" />
                 <okr-workrel-accordion [personKey]="personKey()" [readOnly]="isReadOnly()" />
                 <okr-documents-accordion [parentKey]="parentKey()" [readOnly]="isReadOnly()"/>
+                <okr-person-documents-accordion [personKey]="personKey()" [readOnly]="isReadOnly()" />
                 <okr-comments-accordion [parentKey]="parentKey()" [readOnly]="isReadOnly()"/>
               }
               <okr-person-finance-accordions [personKey]="personKey()" [currentUser]="currentUser()" />

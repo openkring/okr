@@ -60,6 +60,7 @@ Both signals feed into a shared `formDirty` / `formValid` state to control the `
 | Avatar | `AvatarToolbar` | Shows person avatar + name/email; supports photo upload |
 | Personal data | `ProfileDataAccordion` | Edit `PersonModel` fields (name, gender, birthday, AHV, address snapshot) |
 | Addresses | `AddressesAccordion` | Manage the person's addresses (parentKey = `person.<personKey>`) |
+| Documents | `PersonDocumentsAccordion` (`@okr/content-document-feature`) | The person's own files, e.g. a training certificate. Private bucket `tenant/<tid>/person/<personKey>/documents/<documentId>`, no Firestore document; visible to the person, privileged, memberAdmin and admin (`storage-private.rules`). The person page shows the same list |
 | Settings | `ProfileSettingsAccordion` | Edit `UserModel` app preferences (language, display) |
 | Notifications | `ProfileNotificationsAccordion` | How the user is notified per source (`UserModel.notifications`, spec 1.241) |
 | Privacy | `ProfilePrivacyAccordion` | Edit `UserModel` privacy usage settings per data category |

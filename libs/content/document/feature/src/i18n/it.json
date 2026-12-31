@@ -484,5 +484,18 @@
         "thumbnails": "Il dispositivo può eliminare in qualsiasi momento le piccole anteprime delle foto dei tour se lo spazio è poco."
       }
     }
+  },
+  "personDocuments": {
+    "title": "Documenti",
+    "titleAdmin": "Documenti personali",
+    "intro": "Qui puoi salvare i tuoi documenti, ad esempio un attestato di formazione. Solo tu e le persone responsabili dei membri della tua associazione possono vederli.",
+    "introAdmin": "Solo la persona stessa e le persone responsabili dei membri possono vedere questi documenti.",
+    "add": "Aggiungi documento",
+    "empty": "Ancora nessun documento.",
+    "loadError": "Non è stato possibile caricare i documenti.",
+    "uploaded": "Salvato.",
+    "uploadError": "Non è stato possibile salvare il documento. Riprova.",
+    "tooLarge": "Troppo grande, al massimo 25 MB: {names}",
+    "downloadError": "Non è stato possibile scaricare il documento."
   }
 }

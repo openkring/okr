@@ -23,6 +23,7 @@
     { "path": "../../avatar/data-access/tsconfig.lib.json" },
     { "path": "../../avatar/feature/tsconfig.lib.json" },
     { "path": "../../content/diary/data-access/tsconfig.lib.json" },
+    { "path": "../../content/document/feature/tsconfig.lib.json" },
     { "path": "../../finance/booking/data-access/tsconfig.lib.json" },
     { "path": "../../finance/booking/ui/tsconfig.lib.json" },
     { "path": "../../finance/booking/util/tsconfig.lib.json" },

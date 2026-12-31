@@ -591,6 +591,7 @@ function fakeOps(over: Partial<ErasureOps> & { addresses?: DocumentSnapshot[]; p
     loadAvatars: async () => [snap('avatar', { tenants: ['scs'], storagePath: 'tenant/scs/person/p1/avatar/1.jpg' })],
     deleteAvatarFile: async (storagePath) => { calls.push({ op: 'deleteAvatarFile', detail: storagePath }); },
     deletePrivateFile: async (storagePath) => { calls.push({ op: 'deletePrivateFile', detail: storagePath }); },
+    deletePersonDocuments: async () => 0,
     loadPerson: async () => snap('person', { tenants: personTenants }),
     loadUser: async () => snap('u1', { tenants: ['scs'] }),
     personTenantsAfterDetach: async () => personTenants,
@@ -940,6 +941,22 @@ describe('anonymizePatch — trainer billing rows (spec 1.167)', () => {
       await executeErasure(ctx, cleanPreview, [mapRow('trainer-profiles')], ops, { salt: SALT });
       expect(calls.filter((c) => c.op === 'detachTenant' && JSON.stringify(c.detail) === '["p1"]').length).toBe(1);
     }
+  });
+});
+
+describe('executeErasure — personal documents', () => {
+  it('deletes the files of this tenant and person and counts them', async () => {
+    const asked: string[][] = [];
+    const { ops } = fakeOps({ deletePersonDocuments: async (...args) => { asked.push(args); return 2; } });
+    const result = await executeErasure(ctx, cleanPreview, [], ops, { salt: SALT });
+    expect(asked).toEqual([[ctx.tenantId, ctx.personKey]]);
+    expect(result.counts['person-documents']).toBe(2);
+  });
+
+  it('stops before the person is detached when a file cannot be deleted', async () => {
+    const { ops, detached } = fakeOps({ deletePersonDocuments: async () => { throw new Error('storage down'); } });
+    await expect(executeErasure(ctx, cleanPreview, [], ops, { salt: SALT })).rejects.toThrow('storage down');
+    expect(detached).toEqual([]);
   });
 });
 

@@ -43,5 +43,11 @@ describe('uploadToFirebaseStorage', () => {
     const storageModule = await import('firebase/storage');
     expect(storageModule.ref).toHaveBeenCalled();
     expect(storageModule.uploadBytesResumable).toHaveBeenCalled();
+    // without metadata the content type is left to the SDK (file.type)
+    expect(vi.mocked(storageModule.uploadBytesResumable).mock.lastCall?.[2]).toBeUndefined();
+
+    await uploadToFirebaseStorage(path, file, 'private', { contentType: 'application/pdf', customMetadata: { name: 'a.pdf' } });
+    expect(vi.mocked(storageModule.uploadBytesResumable).mock.lastCall?.[2])
+      .toEqual({ contentType: 'application/pdf', customMetadata: { name: 'a.pdf' } });
   });
 });

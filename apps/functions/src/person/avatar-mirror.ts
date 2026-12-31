@@ -12,6 +12,7 @@ import { getStorage } from 'firebase-admin/storage';
 
 import { AvatarCollection, PersonCollection } from '@okr/shared-models';
 
+import { deletePersonDocuments } from '../_storage/person-documents';
 import { isPersonAvatarPath } from '../_storage/person-avatar-path';
 import { avatarOverrideIds, avatarTenantsPatch, personKeyOfSharedAvatarId } from './avatar-mirror.decide';
 
@@ -46,7 +47,7 @@ async function deleteAvatarFile(storagePath: string): Promise<void> {
   }
 }
 
-/** Person written → portrait follows its tenants; person deleted → portrait, overrides and files go. */
+/** Person written → portrait follows its tenants; person deleted → portrait, overrides, files and personal documents go. */
 export const onPersonWrittenAvatar = onDocumentWritten(
   { document: `${PersonCollection}/{id}`, region: REGION },
   async (event) => {
@@ -71,6 +72,14 @@ export const onPersonWrittenAvatar = onDocumentWritten(
         else logger.warn(`onPersonWrittenAvatar: not deleting unexpected storagePath '${path}' of ${s.id}`);
       }
       await s.ref.delete();
+    }
+    // the personal documents have no Firestore document: after this nothing would point to them any more
+    for (const tenantId of (before.get('tenants') as string[] | undefined) ?? []) {
+      try {
+        await deletePersonDocuments(tenantId, personKey);
+      } catch (err) {
+        logger.error(`onPersonWrittenAvatar: personal documents of ${personKey} in ${tenantId} remain: ${String(err)}`);
+      }
     }
     logger.info(`onPersonWrittenAvatar: person ${personKey} deleted, removed ${existing.length} avatar document(s)`);
   },

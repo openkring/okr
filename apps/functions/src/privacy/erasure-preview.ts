@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { DocumentSnapshot } from 'firebase-admin/firestore';
 import type { ErasurePreview, OutOfReachRow, PreviewRow } from '@okr/shared-models';
 import { DateFormat, addDuration, convertDateFormatToString } from '@okr/shared-util-core';
+import { PERSON_DOCUMENTS_ROW } from '../_storage/person-documents';
 import { resolveArrayItemDocs, resolveDocs } from './subject-data-map';
 import type { Blocker, SubjectCtx, SubjectDataEntry } from './types';
 
@@ -175,6 +176,8 @@ export function previewTokenOf(parts: PreviewTokenParts): string {
  *                         by the executor's step 2b, so they belong in `willAnonymize` — and
  *                         with it in the preview token. Defaults to the production fetcher,
  *                         which makes no query for a row without the option.
+ * @param personDocuments  the number of personal documents in the private bucket. They have no Firestore document, so
+ *                         no entry of the map counts them. The member can delete them at any time (T2).
  */
 export async function buildPreview(
   ctx: SubjectCtx,
@@ -183,6 +186,7 @@ export async function buildPreview(
   otherAdminCount: number,
   outOfReach: readonly OutOfReachRow[] = [],
   fetchArrayItems: DocFetcher = firestoreArrayItemFetcher,
+  personDocuments = 0,
 ): Promise<ErasurePreview> {
   const blockers: Blocker[] = [];
   const willDelete: PreviewRow[] = [];
@@ -229,12 +233,18 @@ export async function buildPreview(
     if (entry.tier === 'T2') voluntary.push({ entry, row });
   }
 
+  const personDocumentRows: PreviewRow[] = personDocuments > 0
+    ? [{ collection: PERSON_DOCUMENTS_ROW, dataClass: 'content', tier: 'T2', count: personDocuments }]
+    : [];
+  willDelete.push(...personDocumentRows);
+
   const canDeleteNow = blockers.length === 0 ? [] : voluntary
     // A blocker with no `blocksTiers` blocks everything — an unannotated blocker is one
     // whose author did not think about tiers, and guessing on their behalf is how the
     // report starts promising deletions the law does not require of us.
     .filter(() => !blockers.some((b) => !b.blocksTiers || b.blocksTiers.includes('T2')))
-    .map((v) => v.row);
+    .map((v) => v.row)
+    .concat(blockers.some((b) => !b.blocksTiers || b.blocksTiers.includes('T2')) ? [] : personDocumentRows);
 
   return {
     blockers,

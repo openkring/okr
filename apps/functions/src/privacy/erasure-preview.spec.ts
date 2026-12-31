@@ -341,3 +341,22 @@ describe('the out-of-reach list, now derived from the tenant config', () => {
     expect(outOfReachRows({} as AppConfig).map((p) => p.key)).not.toContain('matrix');
   });
 });
+
+describe('personal documents (private bucket, no row in the map)', () => {
+  const preview = (count: number) => buildPreview(ctx, [], none, 1, [], none, count);
+
+  it('are reported as deleted', async () => {
+    expect((await preview(3)).willDelete).toEqual([{ collection: 'person-documents', dataClass: 'content', tier: 'T2', count: 3 }]);
+    expect((await preview(0)).willDelete).toEqual([]);
+  });
+
+  it('change the token, so an upload after the preview asks for a new confirmation', async () => {
+    expect((await preview(1)).previewToken).not.toBe((await preview(2)).previewToken);
+  });
+
+  it('can be deleted while a contract blocker is open', async () => {
+    const report = await buildPreview(ctx, [], none, 0, [], none, 1);
+    expect(report.blockers.length).toBe(1);
+    expect(report.canDeleteNow.map((r) => r.collection)).toEqual(['person-documents']);
+  });
+});

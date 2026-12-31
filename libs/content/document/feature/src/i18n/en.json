@@ -484,5 +484,18 @@
         "thumbnails": "The device may delete the small preview images of tour photos at any time when space runs low."
       }
     }
+  },
+  "personDocuments": {
+    "title": "Documents",
+    "titleAdmin": "Personal documents",
+    "intro": "You can store your own documents here, for example a training certificate. Only you and the people in charge of members at your club can see them.",
+    "introAdmin": "Only the person and the people in charge of members can see these documents.",
+    "add": "Add document",
+    "empty": "No documents yet.",
+    "loadError": "The documents could not be loaded.",
+    "uploaded": "Saved.",
+    "uploadError": "The document could not be saved. Please try again.",
+    "tooLarge": "Too large, 25 MB at most: {names}",
+    "downloadError": "The document could not be downloaded."
   }
 }

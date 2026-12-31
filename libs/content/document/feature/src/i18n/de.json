@@ -484,5 +484,18 @@
         "thumbnails": "Die kleinen Vorschaubilder von Tourenfotos kann das Gerät jederzeit löschen, wenn der Platz knapp wird."
       }
     }
+  },
+  "personDocuments": {
+    "title": "Dokumente",
+    "titleAdmin": "Persönliche Dokumente",
+    "intro": "Hier kannst du eigene Dokumente ablegen, zum Beispiel eine Ausbildungsbestätigung. Nur du und die für die Mitglieder zuständigen Personen deines Vereins können sie sehen.",
+    "introAdmin": "Diese Dokumente sehen nur die Person selbst und die für die Mitglieder zuständigen Personen.",
+    "add": "Dokument hinzufügen",
+    "empty": "Noch keine Dokumente vorhanden.",
+    "loadError": "Die Dokumente konnten nicht geladen werden.",
+    "uploaded": "Gespeichert.",
+    "uploadError": "Das Dokument konnte nicht gespeichert werden. Bitte versuche es noch einmal.",
+    "tooLarge": "Zu gross, höchstens 25 MB: {names}",
+    "downloadError": "Das Dokument konnte nicht heruntergeladen werden."
   }
 }

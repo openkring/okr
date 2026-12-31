@@ -11,6 +11,7 @@ import { DateFormat, convertDateFormatToString } from '@okr/shared-util-core';
 
 import { effectiveProvider, sendEmailViaProvider } from '../auth/email-transport';
 import { getAppEmailConfig } from '../auth/email-templates';
+import { listPersonDocuments } from '../_storage/person-documents';
 import { buildSubjectCtx, loadFavEmailIfSynthetic } from './export-my-data';
 import { SUBJECT_DATA_MAP } from './subject-data-map';
 import { buildPreview, firestoreDocFetcher } from './erasure-preview';
@@ -96,13 +97,14 @@ async function loadAppConfig(tenantId: string): Promise<AppConfig> {
 }
 
 async function freshPreview(ctx: SubjectCtx): Promise<ErasurePreview> {
-  const [otherAdmins, config] = await Promise.all([
+  const [otherAdmins, config, personDocuments] = await Promise.all([
     loadOtherAdminCount(ctx.tenantId, ctx.uid),
     loadAppConfig(ctx.tenantId),
+    listPersonDocuments(ctx.tenantId, ctx.personKey),
   ]);
   // The out-of-reach section is derived from what this tenant actually enabled, so a club
   // that never switched on bexio is never told bexio holds its data (5C task A2 step 7).
-  return buildPreview(ctx, SUBJECT_DATA_MAP, firestoreDocFetcher, otherAdmins, outOfReachRows(config));
+  return buildPreview(ctx, SUBJECT_DATA_MAP, firestoreDocFetcher, otherAdmins, outOfReachRows(config), undefined, personDocuments.length);
 }
 
 /**

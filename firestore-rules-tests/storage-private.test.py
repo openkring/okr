@@ -4,8 +4,8 @@ Firebase Storage security-rules tests for the private bucket (storage-private.ru
 spec 1.74 / 1.82 §4).
 
 Clients never read the private bucket (delivery is signed URLs from Cloud Functions),
-except two owner/admin carve-outs: track thumbnails (owner) and private prospect files
-(tenant admins, spec 1.209 §4.6). The other client write is creating an album video under
+except three carve-outs: track thumbnails (owner), private prospect files (tenant admins,
+spec 1.209 §4.6) and personal documents (the person, privileged, memberAdmin, admin). The other client write is creating an album video under
 a section or a room-less folder. Verifies: no client read, update or delete elsewhere; the
 album-video create path with its tenant, modelType, folder-room, renderings and extension
 gates; the thumbnail and prospect-file carve-outs; and default-deny elsewhere.
@@ -199,6 +199,47 @@ prospect_cases = [
     ("uidD(admin t1) deletes own upload -> ALLOW",           204, lambda: delete_obj("tenant/t1/prospect/pr1/files/f2-a.pdf", D)),
 ]
 
+# Personal documents: tenant/<t>/person/<p>/documents/<id>, the person plus privileged/memberAdmin/admin of <t>, 25 MB.
+def list_dir(prefix, token=None):
+    q = urllib.parse.urlencode({"prefix": prefix + "/", "delimiter": "/"})
+    return call(urllib.request.Request(f"http://{ST}/v0/b/{BUCKET}/o?{q}", headers=auth(token), method="GET"))
+
+seed_doc("users", "uidP", {"tenants": ["t1"], "roles": {"privileged": True}, "personKey": "pP"})
+seed_doc("users", "uidM", {"tenants": ["t1"], "roles": {"memberAdmin": True}, "personKey": "pM"})
+seed_doc("users", "uidM2", {"tenants": ["t2"], "roles": {"memberAdmin": True}, "personKey": "pM2"})
+P, M, M2 = jwt("uidP"), jwt("uidM"), jwt("uidM2")
+PDIR = "tenant/t1/person/pB/documents"
+PD = f"{PDIR}/d1"
+for seeded in (PD, f"{PDIR}/d2", f"{PDIR}/d3"):
+    if put_obj(seeded, "owner", "application/pdf") != 200:
+        raise SystemExit("could not seed the existing personal document")
+MB25 = 25 * 1024 * 1024
+person_cases = [
+    ("the person reads own document -> ALLOW",               200, lambda: get_obj(PD, T1)),
+    ("the person lists own documents -> ALLOW",              200, lambda: list_dir(PDIR, T1)),
+    ("the person uploads exactly 25 MB -> ALLOW",            200, lambda: put_jpeg(f"{PDIR}/u1", T1, "application/pdf", b"x" * MB25)),
+    ("the person uploads 25 MB + 1 byte -> DENY",            403, lambda: put_jpeg(f"{PDIR}/u2", T1, "application/pdf", b"x" * (MB25 + 1))),
+    ("the person deletes own document -> ALLOW",             204, lambda: delete_obj(f"{PDIR}/u1", T1)),
+    ("the person uploads into a foreign tenant -> DENY",     403, lambda: put_jpeg("tenant/t2/person/pB/documents/u3", T1, "application/pdf")),
+    ("same person, login of another tenant reads -> DENY",   403, lambda: get_obj(PD, T2)),
+    ("other member reads -> DENY",                           403, lambda: get_obj(PD, C)),
+    ("other member lists -> DENY",                           403, lambda: list_dir(PDIR, C)),
+    ("other member uploads -> DENY",                         403, lambda: put_jpeg(f"{PDIR}/u4", C, "application/pdf")),
+    ("other member deletes -> DENY",                         403, lambda: delete_obj(PD, C)),
+    ("member without personKey reads -> DENY",               403, lambda: get_obj(PD, A)),
+    ("anon reads -> DENY",                                   403, lambda: get_obj(PD, None)),
+    ("anon lists -> DENY",                                   403, lambda: list_dir(PDIR, None)),
+    ("privileged reads -> ALLOW",                            200, lambda: get_obj(PD, P)),
+    ("memberAdmin reads -> ALLOW",                           200, lambda: get_obj(PD, M)),
+    ("memberAdmin lists -> ALLOW",                           200, lambda: list_dir(PDIR, M)),
+    ("memberAdmin uploads -> ALLOW",                         200, lambda: put_jpeg(f"{PDIR}/u5", M, "application/pdf")),
+    ("memberAdmin deletes -> ALLOW",                         204, lambda: delete_obj(f"{PDIR}/d2", M)),
+    ("admin reads -> ALLOW",                                 200, lambda: get_obj(PD, D)),
+    ("memberAdmin of t2 reads -> DENY",                      403, lambda: get_obj(PD, M2)),
+    ("memberAdmin of t2 lists -> DENY",                      403, lambda: list_dir(PDIR, M2)),
+    ("the person uploads beside documents/ -> DENY",         403, lambda: put_jpeg("tenant/t1/person/pB/other/u6", T1, "application/pdf")),
+]
+
 passed = failed = 0
 def report(ok, code, label):
     global passed, failed
@@ -214,6 +255,8 @@ for label, path, tok in delete_cases:
 for label, expect, fn in thumb_cases:
     c = fn(); report(c == expect, c, label)
 for label, expect, fn in prospect_cases:
+    c = fn(); report(c == expect, c, label)
+for label, expect, fn in person_cases:
     c = fn(); report(c == expect, c, label)
 c = get_obj(PF, "owner"); report(c == 200, c, "prospect file survives the denied deletes")
 # the denied deletes must have left the object in place
@@ -233,6 +276,9 @@ for state, name in [({"readOnly": True}, "locked"), (None, "no lock doc"), ({}, 
         (is_open, "uidA create section album video", lambda: put_obj("tenant/t1/section/s1/album/a/lk.mp4", A)),
         (is_open, "uidD(admin t1) uploads prospect file", lambda: put_jpeg("tenant/t1/prospect/pr1/files/lk2.pdf", D, "application/pdf")),
         (is_open, "uidD(admin t1) deletes prospect file", lambda: delete_obj("tenant/t1/prospect/pr1/files/lk.pdf", D)),
+        (is_open, "the person uploads a document", lambda: put_jpeg(f"{PDIR}/lk-{name}".replace(" ", "-"), T1, "application/pdf")),
+        (is_open, "the person deletes a document", lambda: delete_obj(f"{PDIR}/d3", T1)),
+        (True, "the person reads a document", lambda: get_obj(PD, T1)),
         (True, "uidD(admin t1) reads prospect file", lambda: get_obj(PF, D)),
         (True, "owner reads thumbnail", lambda: get_obj(THUMB, T1)),
         (True, "operator create section album video", lambda: put_obj("tenant/bka/section/s1/album/a/lk.mp4", OP)),

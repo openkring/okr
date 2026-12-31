@@ -6,3 +6,4 @@ export * from './lib/document-revisions.modal';
 export * from './lib/vectorize.modal';
 export * from './lib/document.loader';
 export * from './lib/file-view.service';
+export * from './lib/person-documents.accordion';

@@ -31,6 +31,7 @@
     "@okr/shared-data-access": "*",
     "@okr/profile-util": "*",
     "@okr/content-diary-data-access": "*",
+    "@okr/content-document-feature": "*",
     "@okr/tenant-feature": "*",
     "@okr/relationship-household-data-access": "*",
     "@okr/relationship-household-feature": "*",
