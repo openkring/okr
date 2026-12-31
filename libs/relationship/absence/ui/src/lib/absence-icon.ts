@@ -28,13 +28,13 @@ export class AbsenceIcon {
   public readonly personKey = input.required<string | undefined>();
   /** StoreDate; '' = today */
   public readonly date = input<string>('');
-  /** StoreDate; when set, the first absence overlapping `date`..`until` is shown, e.g. for an event of several days */
+  /** StoreDate; when set, the absences overlapping `date`..`until` count, e.g. for an event of several days; the one ending last is shown */
   public readonly until = input<string>('');
 
   protected readonly absence = computed(() => {
     const date = this.date();
     const until = this.until();
-    if (until) return this.absenceService.absencesBetween(this.personKey(), date || this.absenceService.today(), until)[0];
+    if (until) return this.absenceService.absencesBetween(this.personKey(), date || this.absenceService.today(), until).at(-1); // the list is ordered by toDate
     return date ? this.absenceService.absenceOn(this.personKey(), date) : this.absenceService.current(this.personKey());
   });
 }
