@@ -3826,6 +3826,25 @@ def test_absence_create_invalid_person_key_denied():
 def test_absence_free_text_beside_reason_denied():
     return (all(_absence_create_denied(f"n{i}", **f) for i, f in enumerate(({"notes": "x"}, {"tags": "x"}, {"notes": None}, {"tags": None})))
             and all(_ab_patch_no("abFrozen", f, t) for t in (A, M) for f in ({"notes": "x"}, {"tags": "x"})))
+def test_absence_unbounded_or_unknown_fields_denied():
+    # what the app never writes: longer names than any form accepts, other types, and fields no model has
+    pa = absence()["person"]
+    bad = ([{"person": {**pa, f: v}} for f in ("name1", "name2", "modelType", "type", "subType", "label") for v in ("x" * 101, 1)]
+           + [{"person": {**pa, "extra": "x"}}, {"index": "x" * 211}, {"index": 1}, {"extra": "x"}, {"okey": "x"}])
+    return (all(_absence_create_denied(f"u{i}", **f) for i, f in enumerate(bad))
+            and all(_ab_patch_no("abFrozen", f, t) for t in (A, M) for f in bad)
+            and _ab_patch_no("abFrozen", {**absence(isArchived=True), "extra": "x"}, A)
+            and _ab_create_no("abX_pk", absence("p" * 129, by="pM"), M))
+def test_absence_longest_names_allowed():
+    n = {"name1": "x" * 100, "name2": "y" * 100}
+    d = absence(person={**absence()["person"], **n}, index="n:" + n["name1"] + " " + n["name2"])
+    return _ab_create("abLong", d, A) and _ab_patch("abLong", {**d, "reason": "Reise"}, A) and _ab_patch("abLong", {**d, "isArchived": True}, A)
+def test_absence_as_the_app_writes_it():
+    # every field of AbsenceModel but okey, the person as getAvatarInfoForCurrentUser / selectPersonAvatar build it
+    own = absence(index="n:Anna Muster", person={"key": "pA", "name1": "Anna", "name2": "Muster", "modelType": "person", "type": "", "subType": "", "label": ""})
+    other = {**own, "person": {**own["person"], "type": "female"}, "createdByKey": "pM"}
+    return all(_ab_create(i, d, t) and _ab_patch(i, {**d, "toDate": "20270120", "reason": "Ferien"}, t) and _ab_patch(i, {**d, "isArchived": True}, t)
+               for i, d, t in (("abApp1", own, A), ("abApp2", other, M)))
 def test_absence_system_tenant_denied_for_operator():
     return (_ab_create_no("abX_sys", absence("pO", tenants=["system"]), ABOP) and _ab_patch_no("abOp", {"tenants": ["system"]}, ABOP)
             and _ab_create("abOpOwn", absence("pO", tenants=["bka"]), ABOP))

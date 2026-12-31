@@ -1106,10 +1106,24 @@ service cloud.firestore {
     // (deleting sets isArchived). `reason` is free text every member of the tenant can read. The caller's person key is
     // bound once per evaluation as `pk` (1000-expression limit). `isArchived` must stay a bool, else no client could read
     // the record any more; `notes` and `tags` stay empty, the app never fills them and every member could read them.
+    // Nothing else can be stored: the fields are those of AbsenceModel (without okey) and AvatarInfo, so a new field there
+    // needs a rules deploy first. Names: LONG_NAME_LENGTH (100) as in the person form; index: «n:<name1> <name2>».
+    function absenceText(v, max) {
+      return v is string && v.size() <= max;
+    }
+    function absencePersonOk(p, key) {
+      return p.keys().hasOnly(['key', 'name1', 'name2', 'modelType', 'type', 'subType', 'label']) && p.key == key
+             && absenceText(p.get('name1', ''), 100) && absenceText(p.get('name2', ''), 100)
+             && absenceText(p.get('modelType', ''), 100) && absenceText(p.get('type', ''), 100)
+             && absenceText(p.get('subType', ''), 100) && absenceText(p.get('label', ''), 100);
+    }
     function absenceShapeOk(d) {
-      return d.tenants.size() == 1 && d.tenants != ['system'] && isDocKey(d.personKey) && d.person.key == d.personKey
+      return d.keys().hasOnly(['tenants', 'isArchived', 'index', 'tags', 'notes', 'personKey', 'person', 'fromDate', 'toDate',
+                               'reason', 'createdByKey'])
+             && d.tenants.size() == 1 && d.tenants != ['system'] && isDocKey(d.personKey) && d.personKey.size() <= 128
+             && absencePersonOk(d.person, d.personKey) && absenceText(d.index, 210)
              && d.fromDate.matches('[0-9]{8}') && d.toDate.matches('[0-9]{8}') && d.fromDate <= d.toDate
-             && d.reason is string && d.reason.size() <= 100
+             && absenceText(d.reason, 100)
              && d.isArchived is bool && d.notes == '' && d.tags == '';
     }
     // Create: by the person themself, or privileged / memberAdmin on their behalf; createdByKey == caller.
