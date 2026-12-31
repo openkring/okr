@@ -1122,10 +1122,12 @@ service cloud.firestore {
              && (isOperator() || (old.isArchived == false && ((pk != '' && old.personKey == pk) || isMandateAdmin())));
     }
     match /absences/{id} {
-      // Every member of the tenant reads what is not archived; a query must carry `isArchived == false` to prove it.
+      // Not archived: every member of the tenant; a query must carry `isArchived == false` to prove it. Archived: only the
+      // operator, in every tenant (owner decision, design §4) — who gets no extra access to other tenants' active ones.
       // resource == null: a get() on a missing doc — the clean not-found (same rationale as tenantRead()).
       allow read: if userExists() && (resource == null
-        || (belongsToTenant(resource.data) && (resource.data.isArchived == false || isOperator())));
+        || (resource.data.isArchived == false && belongsToTenant(resource.data))
+        || (resource.data.isArchived == true && isOperator()));
       allow create: if (tenantCreate() && absenceCreateOk(request.resource.data, callerPersonKey())) && writesOpen();
       allow update: if (tenantUpdateFor(callerTenants())
         && absenceUpdateOk(resource.data, request.resource.data, callerPersonKey())) && writesOpen();

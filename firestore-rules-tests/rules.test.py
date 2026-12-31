@@ -3717,7 +3717,7 @@ for fn in mandate_tests:
 
 # --------------------------------------------- absences (spec 1.254 §4) ---
 # Abwesenheit: every member of the one tenant reads it while it is not archived; only the operator reads archived
-# ones. Written by the person themself or privileged / memberAdmin; deleting sets isArchived (never a real delete).
+# ones, in every tenant. Written by the person themself or privileged / memberAdmin; deleting sets isArchived (never a real delete).
 def absence(pk="pA", by=None, **extra):
     d = {"tenants": ["t1"], "isArchived": False, "index": "n:a", "tags": "", "notes": "", "personKey": pk,
          "person": {"key": pk, "name1": "N", "name2": "N", "modelType": "person", "type": "", "subType": "", "label": ""},
@@ -3775,11 +3775,19 @@ def test_absence_missing_doc_is_not_found():
 def test_absence_archived_hidden_from_everybody_in_tenant():
     return all(_ab_denied(req(GET, "absences/abArc", token=t)) for t in (A, E, M, P, D))
 def test_absence_operator_reads_archived():
-    return _ab_get("abArcOp", ABOP) and _ab_list(ABOP, archived=True, tenant="bka") == 200 and _ab_list(ABOP, archived=None, tenant="bka") == 200
+    return _ab_get("abArcOp", ABOP) and _ab_get("abArc", ABOP)  # own tenant and another one
+def test_absence_operator_lists_archived():
+    return (_ab_list(ABOP, archived=True, tenant="bka") == 200 and _ab_list(ABOP, archived=True) == 200
+            and field_query("absences", [("isArchived", "EQUAL", True)], token=ABOP) == 200)
 def test_absence_bka_member_cannot_read_archived():
     return _ab_get("abOp", ABOPM) and _ab_denied(req(GET, "absences/abArcOp", token=ABOPM))
-def test_absence_operator_stays_in_own_tenant():
-    return _ab_denied(req(GET, "absences/abArc", token=ABOP)) and _ab_denied(req(GET, "absences/abRead", token=ABOP))
+def test_absence_operator_cannot_read_active_of_other_tenant():
+    return (_ab_denied(req(GET, "absences/abRead", token=ABOP)) and _ab_denied(_ab_list(ABOP)) and _ab_denied(_ab_list(ABOP, archived=None))
+            and _ab_denied(field_query("absences", [("isArchived", "EQUAL", False)], token=ABOP)))
+def test_absence_operator_reads_active_of_own_tenant():
+    return _ab_get("abOp", ABOP) and _ab_list(ABOP, tenant="bka", shared=True) == 200
+def test_absence_operator_role_needs_exactly_bka():
+    return _ab_denied(req(GET, "absences/abArc", token=jwt("uidO3"))) and _ab_denied(req(GET, "absences/abArc", token=B))  # admins of [bka, t1] and of t2
 
 # create
 def test_absence_member_creates_own():
