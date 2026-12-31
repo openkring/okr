@@ -100,6 +100,27 @@ describe('AbsenceService', () => {
     expect(searchData).toHaveBeenCalledTimes(1);
   });
 
+  it('is loading until the query has answered, and stays loaded over midnight', () => {
+    const service = create();
+    expect(service.isLoading()).toBe(true);
+    expect(service.all()).toEqual([]);
+    answers.next([]);
+    expect(service.isLoading()).toBe(false);
+    vi.setSystemTime(new Date(2027, 0, 4, 7));
+    window.dispatchEvent(new Event('focus'));
+    TestBed.tick();
+    expect(service.isLoading()).toBe(false);
+  });
+
+  it('is loading after signing in, and not while there is nothing to load', () => {
+    currentUser.set(undefined);
+    const service = create();
+    expect(service.isLoading()).toBe(false);
+    currentUser.set(user);
+    TestBed.tick();
+    expect(service.isLoading()).toBe(true);
+  });
+
   it('empties the list after signing out', () => {
     const service = create();
     answers.next([absence('p1', '20270101', '20270110')]);

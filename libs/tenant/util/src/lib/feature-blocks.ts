@@ -4351,10 +4351,34 @@ const congrats: FeatureBlock = {
   ],
 };
 
+/**
+ * `libs/relationship/absence/*` — Abwesenheiten: who is away, visible to every registered member. The list hangs in
+ * `calendar-tasks-menu`, not in `subjects-menu`, which is for privileged users only. The context menu enters an absence
+ * for somebody else: its `registered` role is not the gate, `AbsenceList` shows the button to privileged and memberAdmin only
+ * (two sibling roles, one `roleNeeded` cannot name both). One's own absence is entered in the profile.
+ */
+const absence: FeatureBlock = {
+  id: 'absence',
+  bundle: 'members',
+  label: '@tenant/util.feature.absence.label',
+  icon: 'vacation',
+  defaultAvailability: 'ga',
+  dependsOn: ['subject'],
+  collections: ['absences'],
+  menu: [
+    calendarTasksMenuParent([
+      { key: 'absence-all', name: 'absence-all', url: '/absence/all/c-absences', action: 'navigate', roleNeeded: 'registered', icon: 'vacation', label: '@item.absence-all' },
+    ]),
+    { key: 'c-absences', name: 'c-absences', url: '', action: 'context', roleNeeded: 'registered', icon: 'help-circle', label: '', children: [
+      { key: 'absence-add', name: 'absence-add', url: 'add', action: 'call', roleNeeded: 'registered', icon: 'add-circle', label: '@item.absence-add' },
+    ] },
+  ],
+};
+
 export const FEATURE_BLOCKS: FeatureBlock[] = [
   calevent, course, calendarSync, fileTransfer, externalDocs, learningBlock, mailing, newsletter, uhu, marketplace, newsCenter, congrats, vault, aoc, activity, task, instruments, swot, pestel, bmc, eisenhower, whiteboard, mindmap, vectordraw, presentation, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
-  subject, relationship, vcard, contactsDav,
+  subject, relationship, absence, vcard, contactsDav,
   resource, mobility,
   finance, costAccounting, expense, asset, memberFee, trainerBilling, esign, pdfTemplate,
   documentBlock, contracts, meeting, diary, journal,

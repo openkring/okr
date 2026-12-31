@@ -113,6 +113,7 @@
     "@okr/social-news-center-feature": "*",
     "@okr/social-uhu-feature": "*",
     "@okr/finance-collection-feature": "*",
+    "@okr/relationship-absence-feature": "*",
     "@okr/relationship-newsletter-feature": "*",
     "@okr/weather-page": "*",
     "@okr/shared-util-angular": "*"

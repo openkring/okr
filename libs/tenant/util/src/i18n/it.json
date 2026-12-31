@@ -285,6 +285,9 @@
     "whiteboard": {
       "label": "Lavagna"
     },
+    "absence": {
+      "label": "Assenze"
+    },
     "congrats": {
       "label": "Biglietti di auguri"
     },

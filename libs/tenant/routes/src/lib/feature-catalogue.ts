@@ -13,6 +13,7 @@ import { loadCalEventList, loadYearlyEvents } from '@okr/calendar-calevent-featu
 import { loadSectionAllList } from '@okr/cms-section-feature';
 import { loadDocumentList, loadDocumentOrphans, loadOfflineFolders } from '@okr/content-document-feature';
 import { loadActivityList } from '@okr/activity-feature';
+import { loadAbsenceList } from '@okr/relationship-absence-feature';
 
 /**
  * A feature block's Angular ROUTE fragment — `canActivate` guards + `loadComponent`. Split
@@ -1559,6 +1560,18 @@ const congrats: BlockRoutes = {
   }],
 };
 
+/** Abwesenheiten — who is away, for every signed-in user; entering one for others is gated in the list and by the rules. */
+const absence: BlockRoutes = {
+  id: 'absence',
+  routes: (): Route[] => [{
+    path: 'absence',
+    canActivate: [isAuthenticatedGuard],
+    children: [
+      { path: ':listId/:contextMenuName', loadComponent: loadAbsenceList, data: { color: 'secondary' } },
+    ],
+  }],
+};
+
 /** 1.250 Mindmap — the list for privileged users, a map for every signed-in user the rules let read it. */
 const mindmap: BlockRoutes = {
   id: 'mindmap',
@@ -2362,7 +2375,7 @@ const vault: BlockRoutes = {
 export const FEATURE_ROUTES: BlockRoutes[] = [
   calevent, course, calendarSync, fileTransfer, externalDocs, learning, newsCenter, congrats, marketplace, uhu, vault, aoc, activity, task, swot, pestel, bmc, eisenhower, whiteboard, mindmap, vectordraw, presentation, instruments, clock, games, quiz, zip, hearingQuiz, crossword, muehle, battleship, bimaru, sudoku, murdoku, memory, backgammon, klondike, mahjong, jasstafel, schieber, kringdog, tetris, mampf, wordle, chess,
   auth, cms, user, profile, session, security, i18n, avatar, category, comment, geo, trip, tracker, consent,
-  subject, relationship, vcard, contactsDav,
+  subject, relationship, absence, vcard, contactsDav,
   resource, mobility,
   finance, costAccounting, expense, asset, memberFee, trainerBilling, esign, pdfTemplate,
   documentBlock, contracts, meeting, diary, journal,

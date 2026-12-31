@@ -8,7 +8,7 @@ import { getAvatarName, prettyFormatDate } from '@okr/shared-util-core';
 
 import { ABSENCE_I18N_KEYS } from '@okr/relationship-absence-util';
 
-/** From, to and reason of an absence, read-only. Loaded on the first tap on the icon, so it is not in the barrel. */
+/** From, to and reason of an absence, read-only. Opened with `showAbsenceDetails`, which loads it on demand, so it is not in the barrel. */
 @Component({
   selector: 'okr-absence-details-modal',
   standalone: true,

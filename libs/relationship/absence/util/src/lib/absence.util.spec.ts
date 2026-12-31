@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { AbsenceModel, AvatarInfo, Roles, UserModel } from '@okr/shared-models';
 
 import {
-  absenceForTask, absenceOn, absencesBetween, fillAbsenceText, filterAbsences, getAbsenceIndex, isAbsenceEnabledIn, isOwnAbsence, isPastAbsence,
-  mayChangeAbsence, newAbsence, sortOwnAbsences,
+  absenceDateFilter, absenceForTask, absenceOn, absencesBetween, currentAbsences, fillAbsenceText, filterAbsences, getAbsenceIndex, isAbsenceEnabledIn, isOwnAbsence, isPastAbsence,
+  mayChangeAbsence, mayEnterForOthers, newAbsence, sortOwnAbsences,
 } from './absence.util';
 
 function avatar(key: string, name1: string, name2: string): AvatarInfo {
@@ -95,6 +95,22 @@ describe('isPastAbsence', () => {
   });
 });
 
+describe('currentAbsences', () => {
+  it('drops what ended before today and keeps what ends today or starts later', () => {
+    const list = [absence('p1', '20270101', '20270102'), absence('p2', '20270101', '20270103'), absence('p3', '20270110', '20270114')];
+    expect(currentAbsences(list, '20270103').map((a) => a.personKey)).toEqual(['p2', 'p3']);
+  });
+});
+
+describe('absenceDateFilter', () => {
+  it('takes today and later days, and refuses an earlier one', () => {
+    expect(absenceDateFilter('20270103', '20270103')).toBe('20270103');
+    expect(absenceDateFilter('20270114', '20270103')).toBe('20270114');
+    expect(absenceDateFilter('20270102', '20270103')).toBe('');
+    expect(absenceDateFilter('', '20270103')).toBe('');
+  });
+});
+
 describe('sortOwnAbsences', () => {
   it('lists current and future ones by start, then past ones, newest first', () => {
     const oldest = absence('p1', '20260101', '20260105');
@@ -126,6 +142,17 @@ describe('mayChangeAbsence', () => {
   it('refuses without a user, and an empty key matches nobody', () => {
     expect(mayChangeAbsence(own, undefined)).toBe(false);
     expect(mayChangeAbsence(absence('', '20270102', '20270114'), user(''))).toBe(false);
+  });
+});
+
+describe('mayEnterForOthers', () => {
+  const user = (roles: Roles) => ({ personKey: 'p1', roles }) as UserModel;
+
+  it('allows privileged and memberAdmin only', () => {
+    expect(mayEnterForOthers(user({ privileged: true }))).toBe(true);
+    expect(mayEnterForOthers(user({ memberAdmin: true }))).toBe(true);
+    expect(mayEnterForOthers(user({ registered: true, eventAdmin: true }))).toBe(false);
+    expect(mayEnterForOthers(undefined)).toBe(false);
   });
 });
 

@@ -285,6 +285,9 @@
     "whiteboard": {
       "label": "Whiteboard"
     },
+    "absence": {
+      "label": "Abwesenheiten"
+    },
     "congrats": {
       "label": "Glückwünsche"
     },

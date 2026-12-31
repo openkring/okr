@@ -11,6 +11,8 @@ import {
   absenceForTask, absenceOn, absencesBetween, getAbsenceIndex, isAbsenceEnabledIn,
 } from '@okr/relationship-absence-util';
 
+const NO_ABSENCES: AbsenceModel[] = [];
+
 /**
  * The one live query on the Abwesenheiten: this tenant, not archived, ending today or later. It listens only while
  * somebody is signed in and the feature block is on; every icon and warning reads the same signal.
@@ -37,15 +39,18 @@ export class AbsenceService {
     { equal: (a, b) => a.tenantId === b.tenantId && a.today === b.today }
   );
 
-  /** Current and future absences of this tenant. */
-  public readonly all = toSignal(
+  /** undefined while nothing has answered yet; at midnight the old list stays until the new query answers */
+  private readonly found = toSignal(
     toObservable(this.params).pipe(
       switchMap(({ tenantId, today }) => tenantId
         ? this.search(tenantId, { key: 'toDate', operator: '>=', value: today })
-        : of<AbsenceModel[]>([]))
-    ),
-    { initialValue: [] as AbsenceModel[] }
+        : of(undefined))
+    )
   );
+  /** Current and future absences of this tenant. */
+  public readonly all = computed(() => this.found() ?? NO_ABSENCES);
+  /** The first answer is still out, so an empty `all` does not mean that nobody is away. */
+  public readonly isLoading = computed(() => this.params().tenantId !== '' && this.found() === undefined);
 
   constructor() {
     // an app left open overnight has to be right in the morning

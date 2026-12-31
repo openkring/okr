@@ -47,8 +47,20 @@ and starts unticked each time.
 
 Closing the edit modal during 3 to 5 does not stop the work, and the result still shows.
 
+## List
+
+`/absence/all/c-absences` (feature block `absence`) shows current and future absences to every registered member: name,
+period, reason. Filters: name, group (active person members) and a day from today on.
+
+- `AbsenceListStore` drops absences that ended before today itself, as the live query is renewed only after midnight.
+- Details are open to everybody. Changing and deleting follow `mayChangeAbsence`.
+- Entering an absence for somebody else is for `privileged` and `memberAdmin`. The list hides the menu button from others,
+  and the store checks the roles again.
+- The route uses `loadAbsenceList`, not an `import()` of the barrel, which the profile imports statically.
+
 ## Components
 
+- `AbsenceList` (`feature`)
 - `AbsenceForm` (`ui`), `AbsenceEditModal` and `AbsenceDeclineModal` (`feature`)
 - `AbsencesAccordion` (`@okr/profile-feature`): the section «Abwesenheit» in the profile
 - `AbsenceIcon` and `AbsenceHint` (`ui`): show an absence next to a name or in a form

@@ -7,6 +7,8 @@ import { SvgIconPipe } from '@okr/shared-pipes';
 
 import { ABSENCE_I18N_KEYS, fillAbsenceText } from '@okr/relationship-absence-util';
 
+import { showAbsenceDetails } from './absence-details.loader';
+
 /**
  * The visible part of `AbsenceIcon`, created only for somebody who is away.
  *
@@ -50,13 +52,7 @@ export class AbsenceIconButton {
     if (this.isOpen) return;
     this.isOpen = true;
     try {
-      const { AbsenceDetailsModal } = await import('./absence-details.modal');
-      const modal = await this.modalController.create({
-        component: AbsenceDetailsModal,
-        componentProps: { absence: this.absence() },
-      });
-      await modal.present();
-      await modal.onDidDismiss();
+      await showAbsenceDetails(this.modalController, this.absence());
     } catch (error) {
       console.warn('AbsenceIconButton: the details could not be opened', error);
       // the app's handler reloads once for the chunk of an older version, and reports anything else; offline no reload brings the chunk

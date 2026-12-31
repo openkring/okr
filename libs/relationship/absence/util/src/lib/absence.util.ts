@@ -63,6 +63,16 @@ export function isPastAbsence(absence: AbsenceModel, today: string): boolean {
   return absence.toDate < today;
 }
 
+/** The current and future ones: the live query may still hold those of yesterday until it is renewed after midnight. */
+export function currentAbsences(absences: AbsenceModel[], today: string): AbsenceModel[] {
+  return absences.filter((a) => !isPastAbsence(a, today));
+}
+
+/** The day a list may be filtered by: a day before `today` is refused (`''` = no filter). */
+export function absenceDateFilter(date: string, today: string): string {
+  return date >= today ? date : '';
+}
+
 /** The absences of one person: current and future ones by start, then the past ones, newest first. */
 export function sortOwnAbsences(absences: AbsenceModel[], today: string): AbsenceModel[] {
   const coming = absences.filter((a) => !isPastAbsence(a, today)).sort((a, b) => a.fromDate.localeCompare(b.fromDate));
@@ -78,7 +88,12 @@ export function isOwnAbsence(absence: AbsenceModel, user: UserModel | undefined)
 /** Who may enter, change or delete an absence: the person themself, privileged or memberAdmin (the rules check the same). */
 export function mayChangeAbsence(absence: AbsenceModel, user: UserModel | undefined): boolean {
   if (!user) return false;
-  return isOwnAbsence(absence, user) || hasRole('privileged', user) || hasRole('memberAdmin', user);
+  return isOwnAbsence(absence, user) || mayEnterForOthers(user);
+}
+
+/** Who may enter, change or delete the absences of other persons. */
+export function mayEnterForOthers(user: UserModel | undefined): boolean {
+  return !!user && (hasRole('privileged', user) || hasRole('memberAdmin', user));
 }
 
 /** A new absence of `person`, starting today; the end has still to be chosen. */
