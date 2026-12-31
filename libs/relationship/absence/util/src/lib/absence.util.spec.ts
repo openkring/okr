@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AbsenceModel, AvatarInfo, Roles, UserModel } from '@okr/shared-models';
 
 import {
-  absenceForTask, absenceOn, absencesBetween, fillAbsenceText, filterAbsences, getAbsenceIndex, isAbsenceEnabledIn, isPastAbsence,
+  absenceForTask, absenceOn, absencesBetween, fillAbsenceText, filterAbsences, getAbsenceIndex, isAbsenceEnabledIn, isOwnAbsence, isPastAbsence,
   mayChangeAbsence, newAbsence, sortOwnAbsences,
 } from './absence.util';
 
@@ -155,5 +155,16 @@ describe('fillAbsenceText', () => {
 
   it('is empty while the text is not loaded', () => {
     expect(fillAbsenceText('', absence('p1', '20270102', '20270114'))).toBe('');
+  });
+});
+
+describe('isOwnAbsence', () => {
+  it('compares the person, never the roles, and needs a person key', () => {
+    const user = (personKey: string, roles: Roles = {}) => ({ personKey, roles }) as UserModel;
+    const own = absence('p1', '20270102', '20270114');
+    expect(isOwnAbsence(own, user('P1'))).toBe(true);
+    expect(isOwnAbsence(own, user('p2', { admin: true, privileged: true }))).toBe(false);
+    expect(isOwnAbsence(absence('', '20270102', '20270114'), user(''))).toBe(false);
+    expect(isOwnAbsence(own, undefined)).toBe(false);
   });
 });

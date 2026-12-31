@@ -32,6 +32,18 @@
   ],
   "references": [
     {
+      "path": "../../../calendar/calevent/data-access/tsconfig.lib.json"
+    },
+    {
+      "path": "../../invitation/data-access/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../shared/config/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../shared/data-access/tsconfig.lib.json"
+    },
+    {
       "path": "../../../shared/models/tsconfig.lib.json"
     },
     {

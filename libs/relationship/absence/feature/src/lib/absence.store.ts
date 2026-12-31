@@ -10,9 +10,7 @@ import { confirm, resourceParams, showToast } from '@okr/shared-util-angular';
 import { getAvatarInfoForCurrentUser } from '@okr/shared-util-core';
 
 import { AbsenceService } from '@okr/relationship-absence-data-access';
-import { ABSENCE_I18N_KEYS, AbsenceI18n, fillAbsenceText, mayChangeAbsence, newAbsence, sortOwnAbsences } from '@okr/relationship-absence-util';
-
-import type { AbsenceEditResult } from './absence-edit.modal';
+import { ABSENCE_I18N_KEYS, AbsenceI18n, fillAbsenceText, isOwnAbsence, mayChangeAbsence, newAbsence, sortOwnAbsences } from '@okr/relationship-absence-util';
 
 const NO_ABSENCES: AbsenceModel[] = [];
 
@@ -52,17 +50,18 @@ export const AbsenceStore = signalStore(
     },
 
     /**
-     * Opens the modal, which saves the absence.
-     * @returns what was saved and whether declining the events was asked for; undefined when nothing was saved
+     * Opens the modal, which saves the absence and, for one's own, declines the events of these days when asked.
+     * @returns the saved absence, after the events were declined; undefined when nothing was saved, or when the modal
+     *          was closed while it was saving: that work goes on without it and reports its result itself
      */
-    async openEditor(absence: AbsenceModel, isNew: boolean): Promise<AbsenceEditResult | undefined> {
+    async openEditor(absence: AbsenceModel, isNew: boolean): Promise<AbsenceModel | undefined> {
       const { AbsenceEditModal } = await import('./absence-edit.modal');
       const modal = await store.modalController.create({
         component: AbsenceEditModal,
-        componentProps: { absence, isNew, canDecline: false },
+        componentProps: { absence, isNew, canDecline: isOwnAbsence(absence, store.appStore.currentUser()) },
       });
       await modal.present();
-      const { data, role } = await modal.onWillDismiss<AbsenceEditResult>();
+      const { data, role } = await modal.onWillDismiss<AbsenceModel>();
       return role === 'confirm' ? data : undefined;
     },
   })),

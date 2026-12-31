@@ -24,13 +24,28 @@ archived absences, so every query carries `isArchived == false`.
 
 ## Saving
 
-`AbsenceEditModal` saves and answers with an `AbsenceEditResult`. Without a connection it says so and stays open:
+`AbsenceEditModal` saves and answers with the saved absence. Without a connection it says so and stays open:
 Firestore would keep the write waiting and never answer. After a failed write it stays open too; the one error toast
 comes from `FirestoreService`, which gets its text from the modal.
 
+## Declining events
+
+Only for one's own absence, once, on save, for the events that exist then. The checkbox is an action: it is not stored
+and starts unticked each time.
+
+1. `AbsenceDeclineService.find` reads events and invitations from the server (15 s limit). An error saves nothing.
+2. `planDeclines` (`util`) sorts them into declined, locked and organised by the person; `AbsenceDeclineModal` shows them.
+   Closing it saves nothing.
+3. The absence is saved. If that fails, nothing is declined.
+4. `AbsenceDeclineService.decline` answers one event after the other through the paths of a normal answer. A failed event
+   does not stop the others; one without an answer within 15 s does, as the connection is gone.
+5. The modal closes; one toast, or one alert with the events that could not be declined.
+
+Closing the edit modal during 3 or 4 does not stop the work, and the result still shows.
+
 ## Components
 
-- `AbsenceForm` (`ui`), `AbsenceEditModal` (`feature`)
+- `AbsenceForm` (`ui`), `AbsenceEditModal` and `AbsenceDeclineModal` (`feature`)
 - `AbsencesAccordion` (`@okr/profile-feature`): the section «Abwesenheit» in the profile
 - `AbsenceIcon` and `AbsenceHint` (`ui`): show an absence next to a name or in a form
 

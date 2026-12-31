@@ -1,0 +1,69 @@
+import { CalEventModel, InvitationModel } from '@okr/shared-models';
+import { addDuration, getCaleventLastDay, isCaleventAttendanceClosed, prettyFormatDate } from '@okr/shared-util-core';
+
+/** An event the person has to do with, and their invitation to it when there is one. */
+export interface DeclineItem {
+  event: CalEventModel;
+  invitation?: InvitationModel;
+}
+
+/** What happens to the person's events of the period, each group by start. An event can be in `organising` as well. */
+export interface DeclinePlan {
+  /** is declined */
+  open: DeclineItem[];
+  /** event or invitation locked: stays as it is */
+  locked: DeclineItem[];
+  /** the person is an organiser: a replacement is needed */
+  organising: DeclineItem[];
+}
+
+/** An event that began earlier and lasts longer is missed (accepted limit, design §7). */
+const LONGEST_EVENT_DAYS = 31;
+
+/** The first `startDate` to ask for, so that multi-day events reaching into the period are found. */
+export function declineQueryStart(from: string): string {
+  return addDuration(from, { days: -LONGEST_EVENT_DAYS });
+}
+
+/**
+ * Sorts the events of `from`..`to` (both inclusive) into what declining them would do. The person takes part when they
+ * have accepted, have not answered yet or hold a pending invitation. Left out: events that are over, cancelled, archived
+ * or imported, and the text columns of a poll, which are dated the day they were added.
+ */
+export function planDeclines(
+  events: CalEventModel[], invitations: InvitationModel[], personKey: string, from: string, to: string, today: string,
+): DeclinePlan {
+  const plan: DeclinePlan = { open: [], locked: [], organising: [] };
+  const key = personKey.toLowerCase();
+  if (!key) return plan;
+  const isPerson = (other: string | undefined) => other?.toLowerCase() === key;
+
+  for (const event of [...events].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))) {
+    if (event.isArchived || event.columnLabel) continue;
+    if (!(event.startDate <= to && getCaleventLastDay(event) >= from)) continue;
+    // the lock is a group of its own, hence not part of «closed» here
+    if (isCaleventAttendanceClosed({ ...event, isLocked: false }, today)) continue;
+
+    const own = invitations.filter((i) => i.caleventKey === event.okey && isPerson(i.inviteeKey));
+    const invitation = own.find((i) => i.state === 'pending') ?? own[0];
+    const item: DeclineItem = invitation ? { event, invitation } : { event };
+
+    const answer = event.attendees?.find((a) => isPerson(a.person?.key))?.state;
+    if (answer === 'accepted' || answer === 'invited' || invitation?.state === 'pending') {
+      (event.isLocked || invitation?.isLocked ? plan.locked : plan.open).push(item);
+    }
+    if (event.responsiblePersons?.some((p) => isPerson(p?.key))) plan.organising.push(item);
+  }
+  return plan;
+}
+
+/** The day of an event, or its first and last day. */
+export function declineDateText(event: CalEventModel): string {
+  const lastDay = getCaleventLastDay(event);
+  const start = prettyFormatDate(event.startDate);
+  return lastDay === event.startDate ? start : `${start} – ${prettyFormatDate(lastDay)}`;
+}
+
+function sortKey(event: CalEventModel): string {
+  return `${event.startDate ?? ''}${event.startTime ?? ''}`;
+}

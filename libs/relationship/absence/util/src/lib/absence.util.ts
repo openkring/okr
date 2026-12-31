@@ -70,11 +70,15 @@ export function sortOwnAbsences(absences: AbsenceModel[], today: string): Absenc
   return [...coming, ...past];
 }
 
+/** Whether the absence is the user's own. */
+export function isOwnAbsence(absence: AbsenceModel, user: UserModel | undefined): boolean {
+  return !!user?.personKey && user.personKey.toLowerCase() === absence.personKey?.toLowerCase();
+}
+
 /** Who may enter, change or delete an absence: the person themself, privileged or memberAdmin (the rules check the same). */
 export function mayChangeAbsence(absence: AbsenceModel, user: UserModel | undefined): boolean {
   if (!user) return false;
-  const isOwn = !!user.personKey && user.personKey.toLowerCase() === absence.personKey?.toLowerCase();
-  return isOwn || hasRole('privileged', user) || hasRole('memberAdmin', user);
+  return isOwnAbsence(absence, user) || hasRole('privileged', user) || hasRole('memberAdmin', user);
 }
 
 /** A new absence of `person`, starting today; the end has still to be chosen. */
