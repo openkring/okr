@@ -73,9 +73,10 @@ export function withPayments(html) {
   return replaceOnce(out, '    <p class="legal">', '    {{/if}}\n\n    <p class="legal">');
 }
 
-/** «im vergangenen Jahr» becomes the year of the receipt; a mail without `receiptYear` keeps the old wording. */
-export function withReceiptYear(half) {
-  return replaceOnce(half, 'im vergangenen Jahr', '{{#if receiptYear}}im Jahr {{receiptYear}}{{else}}im vergangenen Jahr{{/if}}');
+/** «deinen Beitrag» instead of «deine Zuwendungen», and «im vergangenen Jahr» becomes the year of the receipt; a mail without `receiptYear` keeps the old wording. */
+export function withReceiptWording(half) {
+  const out = replaceOnce(half, 'für deine Zuwendungen an den', 'für deinen Beitrag an den');
+  return replaceOnce(out, 'im vergangenen Jahr', '{{#if receiptYear}}im Jahr {{receiptYear}}{{else}}im vergangenen Jahr{{/if}}');
 }
 
 const PAYMENTS = [
@@ -92,8 +93,8 @@ const CHANGES = [
     }),
   },
   {
-    key: 'email-layout-gss-goennerbestaetigung_scs', from: 3, changelog: 'Das Jahr der Bestätigung statt «im vergangenen Jahr»',
-    version: (v) => ({ html: withReceiptYear(v.html), text: withReceiptYear(v.text) }),
+    key: 'email-layout-gss-goennerbestaetigung_scs', from: 3, changelog: '«deinen Beitrag» statt «deine Zuwendungen», das Jahr der Bestätigung statt «im vergangenen Jahr»',
+    version: (v) => ({ html: withReceiptWording(v.html), text: withReceiptWording(v.text) }),
     doc: () => ({}),
   },
 ];
