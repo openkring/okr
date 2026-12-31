@@ -35,7 +35,7 @@ describe('decline preview', () => {
     ['none', [], 'preview_title_none', false],
     ['one', [item('a')], 'preview_title_one', true],
     ['many', [item('a'), item('b')], '2 events', true],
-  ])('has a title for %s and offers «Absagen» only with open events', (_name, open, title, hasOpen) => {
+  ])('has a title for %s and offers «Ablehnen» only with open events', (_name, open, title, hasOpen) => {
     const shown = preview({ open, locked: [item('l')] });
     expect(shown.title()).toBe(title);
     expect(shown.hasOpen()).toBe(hasOpen);
