@@ -11,7 +11,7 @@ import { DateFormat, getDeletePatch, getTodayStr } from '@okr/shared-util-core';
 import { findExistingPerson } from '../calendar/invite-guest';
 import { guestAddressDoc, guestPersonDoc, normalizeEmail as normalizeTyped, type AddressHit } from '../calendar/invite-guest.logic';
 import { OutboxDoc, WorkflowOutboxCollection } from '../workflow/outbox';
-import { journalMailFrame } from './journal-mail';
+import { journalMailFrame, journalMailSender } from './journal-mail';
 import { guestMessage } from './notify.logic';
 import { isLivePerson, linkedGuestCandidates, mayRelease, shutOutGuests } from './guest-invite.logic';
 
@@ -82,7 +82,7 @@ export async function queueInviteMail(
   const frame = await journalMailFrame(args.tenantId, args.journalKey);
   const doc: OutboxDoc = {
     tenants: [args.tenantId], kind: 'sendEmail', ruleKey: `journal:${args.journalKey}`, day: getTodayStr(DateFormat.StoreDate), state: 'pending',
-    payload: { to: args.to, subject: message.subject, body: frame(message.html), template: '' },
+    payload: { to: args.to, subject: message.subject, body: frame(message.html), template: '', ...(await journalMailSender(db, args.journalKey)) },
   };
   await db.collection(WorkflowOutboxCollection).add(doc);
 }

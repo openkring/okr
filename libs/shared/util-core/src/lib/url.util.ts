@@ -39,6 +39,19 @@ export function getSafeEmbedUrl(
   return parsed.toString();
 }
 
+/** a page the app ships itself: `src/assets/embed/<name>.html` of the app; no query, no dots, no other folder */
+const OWN_EMBED_PATH = /^\/assets\/embed\/[a-z0-9-]+\.html$/;
+
+/** Whether an iframe section shows a page that ships with the app (`/assets/embed/<name>.html`) and not another website. */
+export function isOwnEmbedPath(url: string | undefined | null): boolean {
+  return !!url && OWN_EMBED_PATH.test(url);
+}
+
+/** The address an iframe section may show: a page of the app itself or one on the embed allowlist ({@link getSafeEmbedUrl}), else `null`. */
+export function getSafeFrameUrl(url: string | undefined | null): string | null {
+  return url && isOwnEmbedPath(url) ? url : getSafeEmbedUrl(url);
+}
+
 /**
  * Validate a user-entered link (e.g. the `url` of a calevent) before it is rendered as a clickable
  * `href`. Ionic components (`ion-item`, `ion-button`) take `href` as a component input, so Angular's

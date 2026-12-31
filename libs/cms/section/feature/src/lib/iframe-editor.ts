@@ -12,7 +12,7 @@ import { I18nService } from '@okr/shared-i18n';
 import { CategoryListModel, IframeConfig, IframeSection, SectionModel, UserModel } from '@okr/shared-models';
 import { SvgIconPipe } from '@okr/shared-pipes';
 import { ErrorNote, EditorPanelWidth, PanelWidthToggle } from '@okr/shared-ui';
-import { getSafeEmbedUrl } from '@okr/shared-util-core';
+import { getSafeFrameUrl } from '@okr/shared-util-core';
 
 import { IframeSectionComponent } from './iframe-section';
 
@@ -169,7 +169,7 @@ export class IframeEditor {
   });
   protected readonly hasPage = computed(() => (this.config().url ?? '').trim() !== '');
   /** a page on the embed allowlist: only such a one is drawn, in the app as here */
-  protected readonly isShown = computed(() => getSafeEmbedUrl(this.config().url) !== null);
+  protected readonly isShown = computed(() => getSafeFrameUrl(this.config().url) !== null);
   protected readonly height = computed(() => iframeHeightCss(this.config()));
   /** the page as readers see it, without the header: that one is typed above */
   protected readonly preview = computed<IframeSection>(() => ({ ...this.section(), title: '', subTitle: '', intro: '', properties: this.config() }));

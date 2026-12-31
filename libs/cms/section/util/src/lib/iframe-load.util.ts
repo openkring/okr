@@ -48,6 +48,16 @@ export function nextIframeState(state: IframeState, event: IframeEvent, online: 
   }
 }
 
+/**
+ * What a `load` of the frame means, by the address of its document (undefined when it is not readable). A new frame first loads
+ * an empty page of our own (`about:blank`), which does not count. A page of another website is never readable, one of the app itself
+ * (`own`) always is: when it is not, the browser shows its own error page instead.
+ */
+export function iframeLoadEvent(documentUrl: string | undefined, own: boolean): IframeEvent | undefined {
+  if (documentUrl === undefined) return own ? 'refused' : 'load';
+  return own && documentUrl !== '' && documentUrl !== 'about:blank' ? 'load' : undefined;
+}
+
 /** the problem of a state, undefined while the page loads or is shown */
 export function iframeProblemOf(state: IframeState): IframeProblem | undefined {
   return state === 'loading' || state === 'loaded' ? undefined : state;

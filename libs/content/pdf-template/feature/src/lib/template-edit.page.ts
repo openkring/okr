@@ -1,7 +1,7 @@
 // libs/content/pdf-template/feature/src/lib/template-edit.page.ts
 import {
   ChangeDetectionStrategy, Component, computed, effect, inject,
-  linkedSignal, OnDestroy, signal,
+  linkedSignal, OnDestroy, signal, untracked,
 } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { rxResource } from '@angular/core/rxjs-interop';
@@ -20,7 +20,7 @@ import { ChangeConfirmation, ChangeConfirmationI18n } from '@okr/shared-ui';
 import { downloadFromUrl } from '@okr/shared-util-angular';
 import { fill, MAIL_LAYOUT_WIDTH, MAIL_WIDE_LAYOUT_WIDTH, mailLayoutWidth, safeStructuredClone, SYSTEM_TENANT, withFrameZoomGuard } from '@okr/shared-util-core';
 import {
-  checkTemplateFields, DRAFT_CONTENT, emailPublishProblem, footerChoices, forgottenHalf, hasTextHalf, HbsParse, insertAt, isSameDraft, newTemplateField, newTemplateVersion, passesFieldCheck, prettifyJson, previewPayload, renameInTexts,
+  checkTemplateFields, DRAFT_CONTENT, emailPublishProblem, footerChoices, forgottenHalf, hasTextHalf, HbsParse, insertAt, isSameDraft, isTemplateLoaded, newTemplateField, newTemplateVersion, passesFieldCheck, prettifyJson, previewPayload, renameInTexts,
   runPublish, starterEmailLayoutVersion, starterFooterVersion, storedPreviewVersion, TemplateFinding, withFieldOrder,
 } from '@okr/content-pdf-template-util';
 import { TemplateService } from '@okr/content-pdf-template-data-access';
@@ -292,7 +292,7 @@ type EditorTab = 'metadata' | 'fields' | 'html' | 'css' | 'text' | 'preview';
       }
 
       @if(activeTab() === 'preview') {
-        @if(store.previewLoading()) {
+        @if(store.previewLoading() || isPreviewWaiting()) {
           <div class="preview-placeholder">
             <ion-spinner name="crescent" />
           </div>
@@ -368,6 +368,10 @@ export class TemplateEditPage implements OnDestroy {
     stream: ({ params: key }) =>
       key ? this.templateService.listVersions(key) : of([]),
   });
+
+  private readonly isLoaded = computed(() => isTemplateLoaded(this._templateResource.value(), this._versions.value()));
+  /** the preview was opened before the versions were here; it starts when they are */
+  protected readonly isPreviewWaiting = signal(false);
 
   // Expose the local copy for the template; seed it from the resource when it loads
   protected readonly template = computed<TemplateModel | undefined>(() => {
@@ -508,6 +512,14 @@ export class TemplateEditPage implements OnDestroy {
 
     effect(() => {
       if (this.isEmailLayout()) this.store.loadFooters();
+    });
+
+    effect(() => {
+      if (!this.isPreviewWaiting() || !this.isLoaded()) return;
+      untracked(() => {
+        this.isPreviewWaiting.set(false);
+        if (this.activeTab() === 'preview') void this.refreshPreview();
+      });
     });
 
     // the last field of a version that is no contract is gone, and its tab with it
@@ -743,6 +755,10 @@ export class TemplateEditPage implements OnDestroy {
   }
 
   protected async refreshPreview(): Promise<void> {
+    if (!this.isLoaded()) {
+      this.isPreviewWaiting.set(true);
+      return;
+    }
     // The renderer reads the version from Firestore, so edits must be persisted first.
     // save() also records draftVersion, so the version number stays stable (no
     // orphan/incrementing drafts). Without edits a stored version is shown and nothing

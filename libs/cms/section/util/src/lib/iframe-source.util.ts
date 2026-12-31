@@ -1,5 +1,5 @@
 import { IFRAME_HEIGHTS, IframeConfig, IframeHeight } from '@okr/shared-models';
-import { getSafeEmbedUrl } from '@okr/shared-util-core';
+import { getSafeEmbedUrl, isOwnEmbedPath } from '@okr/shared-util-core';
 
 /** The CSS height of each choice; the width is always 100 %. */
 export const IFRAME_HEIGHT_CSS: Record<IframeHeight, string> = { S: '300px', M: '400px', L: '600px', full: '80vh' };
@@ -22,6 +22,8 @@ const SRC_ATTRIBUTE = /<iframe\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]
 export function parseIframeSource(text: string | undefined): IframeSource | undefined {
   let candidate = (text ?? '').trim();
   if (candidate === '') return undefined;
+  // a page the app ships itself has no host: its file name stands for it
+  if (isOwnEmbedPath(candidate)) return { url: candidate, host: candidate.slice(candidate.lastIndexOf('/') + 1), allowed: true };
   const embed = SRC_ATTRIBUTE.exec(candidate);
   if (embed) candidate = (embed[1] ?? embed[2] ?? embed[3] ?? '').trim().replace(/&amp;/g, '&');
   else if (candidate.startsWith('<')) return undefined;

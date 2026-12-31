@@ -12,6 +12,7 @@ export * from './lib/dictation';
 export * from './lib/download.util';
 export * from './lib/offline-area-clear.util';
 export * from './lib/geo.util';
+export * from './lib/history-quota.util';
 export * from './lib/html.util';
 export * from './lib/iban.util';
 export * from './lib/item-color.pipe';

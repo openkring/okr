@@ -1,7 +1,36 @@
 import { randomUUID } from 'node:crypto';
 import { logger } from 'firebase-functions/v2';
+import type { Firestore } from 'firebase-admin/firestore';
+
+import { JournalCollection, JournalPrivateCollection } from '@okr/shared-models';
 
 import { EmailTemplateError, renderEmail, RenderEmailRequest, RenderedEmail } from '../email/render-email';
+
+/**
+ * `journals/{okey}/private/mailSender`: { from?, replyTo? }, the journal's own sender of its guest mails, e.g.
+ * `"Antarktis 2027" <pinguin@bkaiser.com>`. Set by an operator; no client can read or write it. Not a field of the journal,
+ * which its authors' devices write.
+ */
+export const JournalMailSenderDoc = 'mailSender';
+
+/**
+ * The sender fields of a guest mail's outbox payload; {} = the tenant's own sender. The outbox checks both addresses
+ * before the send. Never throws: a sender that cannot be read must not keep the mail from going out.
+ */
+export async function journalMailSender(db: Firestore, journalKey: string): Promise<Record<string, string>> {
+  try {
+    const data = (await db.doc(`${JournalCollection}/${journalKey}/${JournalPrivateCollection}/${JournalMailSenderDoc}`).get()).data();
+    const sender: Record<string, string> = {};
+    for (const field of ['from', 'replyTo']) {
+      const value: unknown = data?.[field];
+      if (typeof value === 'string' && value.trim()) sender[field] = value.trim();
+    }
+    return sender;
+  } catch (error) {
+    logger.warn(`journal mail: the sender of ${journalKey} could not be read`, { error: String((error as Error)?.message ?? error) });
+    return {};
+  }
+}
 
 /** Base key of the travel-journal mail layout (seeded by scripts/seed-email-templates.mjs as `email-layout-journal_<tenant>`). */
 export const JournalLayoutKey = 'email-layout-journal';

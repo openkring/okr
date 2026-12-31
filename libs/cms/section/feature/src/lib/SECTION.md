@@ -59,7 +59,7 @@ Collection name: `sections`
 | `events` | `EventsConfig` | Upcoming / past calendar event list |
 | `files` | `FilesConfig` | Curated document file list |
 | `hero` | `HeroConfig` | Full-width hero image with logo overlay; edited in the hero editor (see Hero Editor) |
-| `iframe` | `IframeConfig` | Embedded page on the embed allowlist (OpenStreetMap, YouTube, Vimeo); `height` S / M / L / full (absent = from a legacy `style`, else M) |
+| `iframe` | `IframeConfig` | Embedded page on the embed allowlist (OpenStreetMap, YouTube, Vimeo), or a page the app ships itself (`/assets/embed/<name>.html`, file in `apps/<app>/src/assets/embed/`; the app's CSP in `firebase.json` then needs `frame-src 'self'` and `frame-ancestors 'self'`, today only bkg-app); `height` S / M / L / full (absent = from a legacy `style`, else M) |
 | `invitations` | `InvitationsConfig` | Event invitations for the current user |
 | `links` | `LinksConfig` | Curated list of external links with logo/description |
 | `map` | `MapConfig` | Google map (satellite) with a start, a zoom, an optional «Mein Standort» button and pins of locations; edited in the map editor (see Map Editor) |

@@ -12,6 +12,11 @@ describe('iframeSectionValidations', () => {
     expect(iframeSectionValidations(withConfig({ url: OSM })).isValid()).toBe(true);
   });
 
+  it('passes for a page the app ships itself', () => {
+    expect(iframeSectionValidations(withConfig({ url: '/assets/embed/map.html' })).isValid()).toBe(true);
+    expect(iframeSectionValidations(withConfig({ url: '/private/home' })).hasErrors('url')).toBe(true);
+  });
+
   it('passes for a legacy section with a style and without height', () => {
     expect(iframeSectionValidations(withConfig({ url: OSM, height: undefined, style: 'min-height: 400px' })).isValid()).toBe(true);
   });

@@ -1,6 +1,6 @@
 // libs/content/pdf-template/util/src/lib/template-publish.util.ts
 // The order of the steps that publish a template (spec 1.246), without Angular: the steps are passed in.
-import type { TemplateVersionModel } from '@okr/shared-models';
+import type { TemplateModel, TemplateVersionModel } from '@okr/shared-models';
 import { isBlocking, type TemplateFinding, type TemplateSource } from './template-fields.util';
 
 // ──────────────────────────────────────────
@@ -30,6 +30,17 @@ function canonical(value: unknown): string {
       ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1)))
       : v) ?? '';
   return ['""', '{}', '[]', 'null'].includes(json) ? '' : json;
+}
+
+/**
+ * True once the template and its published version are here. Before that the editor only holds an empty next draft,
+ * which a preview would ask the server for (it does not exist) or even store.
+ */
+export function isTemplateLoaded(
+  template: Pick<TemplateModel, 'currentVersion'> | undefined, versions: Pick<TemplateVersionModel, 'version'>[] | undefined,
+): boolean {
+  if (!template || !versions) return false;
+  return !template.currentVersion || versions.some((v) => v.version === template.currentVersion);
 }
 
 /**

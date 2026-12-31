@@ -18,7 +18,7 @@ import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 
-import { getAppEmailConfig, getEmailProvider } from '../auth/email-templates';
+import { effectiveSender, getAppEmailConfig, getEmailProvider, isBareAddress } from '../auth/email-templates';
 import { EmailAttachment, sendEmailViaProvider } from '../auth/email-transport';
 import { activeGroupMemberKeys, ensurePersonInRoom, MATRIX_HOMESERVER, matrixAdminToken, resolveChatRoomForPerson } from '../matrix-simple/shared';
 import { logWorkflowActivity } from './activity';
@@ -109,10 +109,13 @@ export async function dispatch(doc: OutboxDoc): Promise<void> {
 
   switch (doc.kind) {
     case 'sendEmail': {
-      const from = (await getAppEmailConfig(tenantId)).from;
+      // a payload may name its own sender (travel journals); outside the tenant's mail domain the tenant's own is used
+      const from = effectiveSender(p['from'], await getAppEmailConfig(tenantId));
+      const replyTo = p['replyTo'] && isBareAddress(p['replyTo']) ? p['replyTo'] : undefined;
       const attachments = attachmentsOf(p);
       await sendEmailViaProvider(await getEmailProvider(tenantId), {
         from,
+        ...(replyTo ? { replyTo } : {}),
         to: [p['to']],
         subject: p['subject'],
         html: p['body'],

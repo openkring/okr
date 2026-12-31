@@ -11,7 +11,7 @@ vi.mock('firebase-functions/v2', () => ({ logger: { info: vi.fn(), error: vi.fn(
 
 import { getAppEmailConfig } from '../auth/email-templates';
 import { EmailTemplateError, renderEmail, RenderEmailRequest } from '../email/render-email';
-import { bannerUrlOf, frameWith, journalLayoutKeys, journalMailFrame, withBanner } from './journal-mail';
+import { bannerUrlOf, frameWith, journalLayoutKeys, journalMailFrame, journalMailSender, withBanner } from './journal-mail';
 
 const layoutHtml = (req: RenderEmailRequest) => `<html><td>${req.body}</td><footer>${req.layout}</footer></html>`;
 
@@ -310,5 +310,25 @@ describe('the seeded journal layout with its footer template', () => {
     const source = seed('footer-journal.html');
     expect(source).toContain(from);
     expect(visible((await newMail(source.replace(from, to))).html)).not.toEqual(visible(before.html));
+  });
+});
+
+describe('journalMailSender', () => {
+  const dbWith = (get: () => Promise<unknown>) => {
+    const doc = vi.fn(() => ({ get }));
+    return { db: { doc } as never, doc };
+  };
+
+  it('reads the journal\'s own sender and reply address', async () => {
+    const stored = { from: ' "Antarktis 2027" <pinguin@a.com> ', replyTo: 'pinguin@a.ch', other: 'x' };
+    const { db, doc } = dbWith(async () => ({ data: () => stored }));
+    expect(await journalMailSender(db, 'j1')).toEqual({ from: '"Antarktis 2027" <pinguin@a.com>', replyTo: 'pinguin@a.ch' });
+    expect(doc).toHaveBeenCalledWith('journals/j1/private/mailSender');
+  });
+
+  it('is empty without one, with unusable values, and when the read fails', async () => {
+    expect(await journalMailSender(dbWith(async () => ({ data: () => undefined })).db, 'j1')).toEqual({});
+    expect(await journalMailSender(dbWith(async () => ({ data: () => ({ from: 7, replyTo: ' ' }) })).db, 'j1')).toEqual({});
+    expect(await journalMailSender(dbWith(async () => { throw new Error('down'); }).db, 'j1')).toEqual({});
   });
 });
