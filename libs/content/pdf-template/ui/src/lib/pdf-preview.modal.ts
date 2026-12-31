@@ -16,6 +16,7 @@ export interface DocumentMailDefaults {
   subject?: string;
   layout?: EmailLayoutChoice;
   greeting?: string;
+  receiptYear?: string;
 }
 
 @Component({
@@ -80,7 +81,7 @@ export class PdfPreviewModal {
   public readonly storagePath = input<string>('');
   public readonly recipientEmail = input<string | undefined>(undefined);
   public readonly recipientName = input<string | undefined>(undefined);
-  /** What the mail starts with (subject, Vorlage, greeting of the recipient); without it the composer's own defaults. */
+  /** What the mail starts with (subject, Vorlage, greeting of the recipient, year of the receipt); without it the composer's own defaults. */
   public readonly mailDefaults = input<DocumentMailDefaults>({});
 
   protected readonly titleText = computed(() => this.title() || this.i18n.title());
@@ -105,6 +106,7 @@ export class PdfPreviewModal {
         subjectDefault: this.mailDefaults().subject ?? '',
         layoutDefault: this.mailDefaults().layout ?? 'standard',
         greeting: this.mailDefaults().greeting ?? '',
+        receiptYear: this.mailDefaults().receiptYear ?? '',
       },
       cssClass: 'modal-wide',
     });

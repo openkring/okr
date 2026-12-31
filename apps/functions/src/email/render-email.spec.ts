@@ -781,3 +781,22 @@ describe('composeBody: the greeting of the recipient', () => {
     expect((await compose(greeting)).html).toContain('Hallo zusammen');
   });
 });
+
+describe('composeBody: the year of the receipt', () => {
+  const slot = '{{#if receiptYear}}im Jahr {{receiptYear}}{{else}}im vergangenen Jahr{{/if}}';
+  const entries = {
+    ...base,
+    'jahr_scs': { doc: layoutDoc('scs'), version: { html: `<p>${slot}</p>{{{content}}}`, text: `${slot}\n{{{content}}}` } },
+  };
+  const compose = (receiptYear?: unknown) => composeBody('scs', { body: '<p>x</p>', layout: 'jahr_scs', receiptYear }, readerOf(entries));
+
+  it('fills both halves of the layout', async () => {
+    const mail = await compose('2025');
+    expect(mail.html).toContain('<p>im Jahr 2025</p>');
+    expect(mail.text).toContain('im Jahr 2025\n');
+  });
+
+  it.each([undefined, '', 2025, '25', '2025 <b>', null])('leaves the neutral wording for %j', async (year) => {
+    expect((await compose(year)).html).toContain('<p>im vergangenen Jahr</p>');
+  });
+});

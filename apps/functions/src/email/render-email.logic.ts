@@ -172,3 +172,11 @@ const MAX_GREETING = 100;
 export function mailGreetingOf(value: unknown): string {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, MAX_GREETING) : '';
 }
+
+/**
+ * The year a receipt is for, as the layout's `{{receiptYear}}` («deine Zuwendungen im Jahr 2026»). The shared `{{year}}`
+ * is the year of sending. Anything but four digits gives '', so the layout shows its own neutral wording.
+ */
+export function receiptYearOf(value: unknown): string {
+  return typeof value === 'string' && /^\d{4}$/.test(value) ? value : '';
+}

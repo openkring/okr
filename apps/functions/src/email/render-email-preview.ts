@@ -35,6 +35,8 @@ export interface RenderPreviewRequest {
   attachmentName?: string;
   /** The greeting of the one recipient for the layout's `{{greeting}}`. Only with `body`. */
   greeting?: string;
+  /** The year of the attached receipt for the layout's `{{receiptYear}}`. Only with `body`. */
+  receiptYear?: string;
   /** The group of the Versand: a newsletter group shows its unsubscribe line. Only with `pageKey`. */
   groupKey?: string;
   /** «Webversion» as `sendMailing` takes it: shows «Im Browser ansehen» above the content. Only with `pageKey`. */
@@ -184,7 +186,7 @@ export const renderEmailPreview = onSecureCall('renderEmailPreview',
         if (typeof data.body !== 'string') throw new HttpsError('invalid-argument', 'body must be a string.');
         const events = answerEventsOf(data.answerEvents);
         const body = events.length > 0 ? data.body + answerBlockHtml('#', events) : data.body;
-        return await composeBody(tenantId, { body, layout: asLayoutChoice(data.layout), attachmentName: data.attachmentName, greeting: data.greeting });
+        return await composeBody(tenantId, { body, layout: asLayoutChoice(data.layout), attachmentName: data.attachmentName, greeting: data.greeting, receiptYear: data.receiptYear });
       }
       if (data.templateKey !== undefined) return await previewTemplate(request, tenantId);
     } catch (error) {

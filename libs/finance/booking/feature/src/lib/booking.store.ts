@@ -881,7 +881,7 @@ export const BookingStore = signalStore(
             outputFormat: res.outputFormat,
             storagePath: res.storagePath,
             recipientEmail: store.appStore.getDirectoryEntry(parentKey)?.favEmail ?? '',
-            mailDefaults: { ...receiptMail(action, year, currentYearZurich(new Date())), greeting: String(recipient['greeting'] ?? '') },
+            mailDefaults: { ...receiptMail(action, year, currentYearZurich(new Date())), greeting: String(recipient['greeting'] ?? ''), receiptYear: String(year) },
           },
         });
         await modal.present();

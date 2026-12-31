@@ -626,6 +626,8 @@ export class EmailComposerModal {
   public readonly layoutDefault  = input<EmailLayoutChoice>('standard');
   /** Greeting of the one recipient («Liebe Anna»), shown by a Vorlage that has a place for it. */
   public readonly greeting       = input<string>('');
+  /** Year of the attached receipt («2026»), shown by a Vorlage that has a place for it. */
+  public readonly receiptYear    = input<string>('');
   /** Prefilled blocks of a Versand mail (e.g. a news article sent as it is); win over `bodyDefault`. Empty = the composer's own. */
   public readonly blocksDefault  = input<MailBlock[]>([]);
   /** The server decides the sender (a group admin's mail): show it, but don't let it be changed. */
@@ -1531,7 +1533,7 @@ export class EmailComposerModal {
       if (request !== this.previewRequest) return;
       // a Versand's preview also shows the unsubscribe line of a newsletter and «Im Browser ansehen», as inactive samples (spec 1.176 §8.4)
       const rendered = await this.docEmailService.renderPreview({
-        ...(this.isVersand() ? { pageKey: this.draft.pageKey() } : { body, greeting: page.greeting }), layout, attachmentName,
+        ...(this.isVersand() ? { pageKey: this.draft.pageKey() } : { body, greeting: page.greeting, receiptYear: this.receiptYear() }), layout, attachmentName,
         ...(events.length > 0 ? { answerEvents: events.map((e) => ({ name: e.name, when: e.when })) } : {}),
         ...(this.isVersand() && page.groupKey ? { groupKey: page.groupKey } : {}),
         ...(this.isVersand() ? { webVersion: page.webVersion } : {}),
@@ -2137,6 +2139,7 @@ export class EmailComposerModal {
         filename: this.filename(),
         attachmentName: this.attachmentName(),
         greeting: this.mailGreeting(),
+        receiptYear: this.receiptYear(),
         extraAttachments: this.extraAttachments(),
       };
       // A Versand goes through `sendMailing`, which checks the sender and fans out by delivery type

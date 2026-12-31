@@ -15,7 +15,7 @@ import { getAppEmailConfig } from '../auth/email-templates';
 import { sanitizeEmailBody, sanitizeResetMail } from '../pdf/sanitize';
 import { reportToSentry } from '../srv/sentry';
 import { htmlToText } from './html-to-text';
-import { keepsItsNesting, layoutHasContent, layoutTargetFor, layoutWidthVariables, mailGreetingOf, placeResetLink, sharedMailVariables, SHARED_TEMPLATE_OWNER } from './render-email.logic';
+import { keepsItsNesting, layoutHasContent, layoutTargetFor, layoutWidthVariables, mailGreetingOf, placeResetLink, receiptYearOf, sharedMailVariables, SHARED_TEMPLATE_OWNER } from './render-email.logic';
 import { RenderedFooter, renderFooter, reportFooterFault } from './render-footer';
 import { compiled, firestoreTemplateReader, readOwned, Resolved, resolvedFrom, TemplateReader } from './template-reader';
 
@@ -47,6 +47,8 @@ export interface RenderEmailRequest {
   attachmentName?: string;
   /** Fills `{{greeting}}` of the layout, e.g. «Liebe Anna» (a mail to one person only). Without it the variable is empty. */
   greeting?: string;
+  /** Fills `{{receiptYear}}` of the layout, e.g. «2026» (a mail with a receipt). Without it the variable is empty. */
+  receiptYear?: string;
   /** Passes `contact_email` to the layout (composer mail only). */
   includeContact?: boolean;
   /** Do not drop to the plain layout when the tenant has no standard layout. */
@@ -166,7 +168,7 @@ async function prepareEmail(req: RenderEmailRequest, read: TemplateReader): Prom
   if (!layoutHasContent(layout.html) || !layoutHasContent(layout.text)) {
     throw new EmailTemplateError('The email layout has no content slot', 'layout-without-content');
   }
-  const own = { ...shared, ...layoutWidthVariables(layout.mailWidth), greeting: req.greeting ?? '' };
+  const own = { ...shared, ...layoutWidthVariables(layout.mailWidth), greeting: req.greeting ?? '', receiptYear: req.receiptYear ?? '' };
   return {
     footerKey: layout.footerKey,
     // never sees the content or a caller's variable: `renderFooter` fills it with the shared ones only
@@ -186,7 +188,7 @@ async function prepareEmail(req: RenderEmailRequest, read: TemplateReader): Prom
  */
 export async function composeBody(
   tenantId: string,
-  input: { body: string; layout?: EmailLayoutChoice; attachmentName?: unknown; greeting?: unknown },
+  input: { body: string; layout?: EmailLayoutChoice; attachmentName?: unknown; greeting?: unknown; receiptYear?: unknown },
   read: TemplateReader = firestoreTemplateReader
 ): Promise<RenderedEmail> {
   const body = await sanitizeEmailBody(input.body);
@@ -196,7 +198,7 @@ export async function composeBody(
   // unless the attachment note gives it content.
   if (!attachmentName && !htmlToText(body) && !/<img\s[^>]*\bsrc=/i.test(body)) throw new EmailTemplateError('The mail body is empty', 'no-content');
   return renderEmail(
-    { tenantId, layout: input.layout ?? 'standard', body, attachmentName: attachmentName || undefined, greeting: mailGreetingOf(input.greeting), includeContact: true },
+    { tenantId, layout: input.layout ?? 'standard', body, attachmentName: attachmentName || undefined, greeting: mailGreetingOf(input.greeting), receiptYear: receiptYearOf(input.receiptYear), includeContact: true },
     read
   );
 }
