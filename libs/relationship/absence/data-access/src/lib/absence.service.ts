@@ -83,17 +83,22 @@ export class AbsenceService {
     return this.search(this.appStore.tenantId(), { key: 'personKey', operator: '==', value: personKey });
   }
 
-  public async create(absence: AbsenceModel): Promise<string | undefined> {
-    return await this.firestoreService.createModel<AbsenceModel>(AbsenceCollection, this.withIndex(absence));
+  /** `errorMessage` is the text of the one toast FirestoreService shows on failure; the caller shows none itself. */
+  public async create(absence: AbsenceModel, errorMessage?: string): Promise<string | undefined> {
+    return await this.firestoreService.createModel<AbsenceModel>(
+      AbsenceCollection, this.withIndex(absence), undefined, errorMessage);
   }
 
-  public async update(absence: AbsenceModel): Promise<string | undefined> {
-    return await this.firestoreService.updateModel<AbsenceModel>(AbsenceCollection, this.withIndex(absence));
+  /** `errorMessage` as for create. */
+  public async update(absence: AbsenceModel, errorMessage?: string): Promise<string | undefined> {
+    return await this.firestoreService.updateModel<AbsenceModel>(
+      AbsenceCollection, this.withIndex(absence), false, undefined, errorMessage);
   }
 
-  /** Archives the absence and keeps its reason. deleteModel changes what it gets, hence the clone. */
-  public async delete(absence: AbsenceModel): Promise<string | undefined> {
-    return await this.firestoreService.deleteModel<AbsenceModel>(AbsenceCollection, structuredClone(absence));
+  /** Archives the absence and keeps its reason; `errorMessage` as for create. deleteModel changes what it gets, hence the clone. */
+  public async delete(absence: AbsenceModel, errorMessage?: string): Promise<string | undefined> {
+    return await this.firestoreService.deleteModel<AbsenceModel>(
+      AbsenceCollection, structuredClone(absence), undefined, errorMessage);
   }
 
   private search(tenantId: string, condition: DbQuery): Observable<AbsenceModel[]> {

@@ -165,9 +165,9 @@ describe('AbsenceService', () => {
     const model = absence('p1', '20270101', '20270110');
     expect(await service.create(model)).toBe('new');
     expect(await service.update(model)).toBe('upd');
-    for (const write of [createModel, updateModel]) {
-      expect(write.mock.calls[0]).toEqual(['absences', { ...model, index: 'n:Anna Muster' }]);
-    }
+    const written = { ...model, index: 'n:Anna Muster' };
+    expect(createModel.mock.calls[0]).toEqual(['absences', written, undefined, undefined]);
+    expect(updateModel.mock.calls[0]).toEqual(['absences', written, false, undefined, undefined]);
   });
 
   it('deletes through deleteModel without a user and keeps the reason', async () => {
@@ -175,8 +175,19 @@ describe('AbsenceService', () => {
     const model = absence('p1', '20270101', '20270110');
     deleteModel.mockImplementation(async (_, m: AbsenceModel) => { m.isArchived = true; return m.okey; });
     expect(await service.delete(model)).toBe(model.okey);
-    expect(deleteModel.mock.calls[0]).toHaveLength(2);
+    expect(deleteModel.mock.calls[0]).toHaveLength(4); // no user
     expect(deleteModel.mock.calls[0][1]).toMatchObject({ okey: model.okey, reason: 'Ferien' });
     expect(model.isArchived).toBe(false);
+  });
+
+  it('passes the error message of the caller on, for the one toast of a failed write', async () => {
+    const service = create();
+    const model = absence('p1', '20270101', '20270110');
+    await service.create(model, 'failed');
+    await service.update(model, 'failed');
+    await service.delete(model, 'failed');
+    expect(createModel.mock.calls[0].slice(2)).toEqual([undefined, 'failed']);
+    expect(updateModel.mock.calls[0].slice(2)).toEqual([false, undefined, 'failed']);
+    expect(deleteModel.mock.calls[0].slice(2)).toEqual([undefined, 'failed']);
   });
 });
