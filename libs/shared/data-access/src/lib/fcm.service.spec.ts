@@ -21,12 +21,14 @@ const m = vi.hoisted(() => ({
   getToken: vi.fn(async () => null as string | null),
   badgeClear: vi.fn(async () => undefined),
   removeAllDelivered: vi.fn(async () => undefined),
+  getId: vi.fn(async () => ({ identifier: 'device-1' })),
 }));
 
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: m.isNative, getPlatform: m.getPlatform } }));
 vi.mock('@capacitor/push-notifications', () => ({
   PushNotifications: { unregister: m.pnUnregister, createChannel: vi.fn(), addListener: m.addListener, register: m.register, requestPermissions: vi.fn(), checkPermissions: m.checkPermissions, removeAllDeliveredNotifications: m.removeAllDelivered },
 }));
+vi.mock('@capacitor/device', () => ({ Device: { getId: m.getId } }));
 vi.mock('@capawesome/capacitor-badge', () => ({ Badge: { clear: m.badgeClear } }));
 vi.mock('firebase/app', () => ({ getApp: () => ({}) }));
 vi.mock('firebase/auth', () => ({ getAuth: () => m.auth }));
@@ -58,6 +60,39 @@ function make() {
   (svc as unknown as Priv)._currentToken = 'tok';
   return svc;
 }
+
+describe('FcmService.ensureMatrixPusher', () => {
+  beforeEach(() => {
+    TestBed.resetTestingModule();
+    m.isNative.mockReturnValue(false);
+    m.registerCallable.mockClear();
+    m.getId.mockReset().mockResolvedValue({ identifier: 'device-1' });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+
+  it('sends the id of this installation, so another device keeps its pusher', async () => {
+    await make().ensureMatrixPusher();
+    expect(m.registerCallable).toHaveBeenCalledWith(expect.objectContaining({ pushkey: 'tok', installationId: 'device-1' }));
+  });
+
+  it('still registers when the device gives no id', async () => {
+    m.getId.mockRejectedValue(new Error('plugin missing'));
+    await make().ensureMatrixPusher();
+    expect(m.registerCallable).toHaveBeenCalledTimes(1);
+    expect(m.registerCallable).toHaveBeenCalledWith(expect.not.objectContaining({ installationId: expect.anything() }));
+  });
+
+  it('registers nothing when the member logs out while the id is read', async () => {
+    let release!: () => void;
+    m.getId.mockReturnValue(new Promise(r => { release = () => r({ identifier: 'device-1' }); }));
+    const svc = make();
+    const registering = svc.ensureMatrixPusher();
+    const logout = svc.disablePush('A');
+    release();
+    await Promise.all([registering, logout]);
+    expect(m.registerCallable).not.toHaveBeenCalled();
+  });
+});
 
 describe('FcmService.disablePush', () => {
   beforeEach(() => {

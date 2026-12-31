@@ -25,7 +25,7 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
   }),
 }));
 
-import { chatBadgeWithin, chatLedgerPlan, hasGroupChatPage, ledgerTargetOf, pusherTenantFor, stalePushersToPrune, type ListedPusher } from './push';
+import { chatBadgeWithin, chatLedgerPlan, hasGroupChatPage, installationIdOf, ledgerTargetOf, pusherTenantFor, stalePushersToPrune, type ListedPusher } from './push';
 
 describe('hasGroupChatPage', () => {
   beforeEach(() => {
@@ -110,6 +110,48 @@ describe('stalePushersToPrune', () => {
 
   it('keeps another device or app_id', () => {
     expect(stalePushersToPrune([listed({ device_display_name: 'Other' }), listed({ app_id: 'x' })], me, ['scs'])).toEqual([]);
+  });
+});
+
+describe('stalePushersToPrune with installation ids', () => {
+  const me = { appId: 'app', deviceName: 'UA', pushkey: 'new', tenantId: 'sc7', installationId: 'ipad-bbbb-2222' };
+  const listed = (installationId?: string, over: Partial<ListedPusher> = {}): ListedPusher => ({
+    app_id: 'app', pushkey: 'old', device_display_name: 'UA',
+    data: { tenantId: 'sc7', ...(installationId ? { installationId } : {}) }, ...over,
+  });
+
+  it('keeps the pusher of a second device with the same user agent', () => {
+    expect(stalePushersToPrune([listed('ipad-aaaa-1111')], me, ['sc7'])).toEqual([]);
+  });
+
+  it("prunes this installation's old token, also after its user agent changed", () => {
+    const p = listed('ipad-bbbb-2222', { device_display_name: 'UA before the update' });
+    expect(stalePushersToPrune([p], me, ['sc7'])).toEqual([p]);
+  });
+
+  it("keeps this installation's pusher of another tenant or app_id", () => {
+    const others = [listed('ipad-bbbb-2222', { data: { tenantId: 'scs', installationId: 'ipad-bbbb-2222' } }), listed('ipad-bbbb-2222', { app_id: 'x' })];
+    expect(stalePushersToPrune(others, me, ['sc7', 'scs'])).toEqual([]);
+  });
+
+  it('keeps a pusher without an id, it may be another device', () => {
+    expect(stalePushersToPrune([listed()], me, ['sc7'])).toEqual([]);
+  });
+
+  it('an older app without an id never removes a pusher that has one', () => {
+    expect(stalePushersToPrune([listed('ipad-aaaa-1111')], { ...me, installationId: undefined }, ['sc7'])).toEqual([]);
+  });
+});
+
+describe('installationIdOf', () => {
+  it('takes a well-formed id', () => {
+    expect(installationIdOf('3F2504E0-4F89-11D3-9A0C-0305E82C3301')).toBe('3F2504E0-4F89-11D3-9A0C-0305E82C3301');
+  });
+
+  it('ignores anything else', () => {
+    for (const bad of [undefined, null, 42, '', 'short', 'x'.repeat(129), 'has space in it']) {
+      expect(installationIdOf(bad)).toBeUndefined();
+    }
   });
 });
 

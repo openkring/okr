@@ -1,5 +1,6 @@
 import { inject, Injectable, PLATFORM_ID } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
+import { Device } from '@capacitor/device';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { Badge } from '@capawesome/capacitor-badge';
 import { getAuth } from 'firebase/auth';
@@ -16,6 +17,20 @@ import { PortalDeviceService } from './portal-device.service';
 
 /** Where the Firebase Messaging SDK registers firebase-messaging-sw.js (its DEFAULT_SW_SCOPE). */
 const FCM_SW_SCOPE = '/firebase-cloud-messaging-push-scope';
+
+/**
+ * The id of this installation: per device on native (a restored backup gets a new one), per browser
+ * profile on the web. It tells two devices with the same user agent apart. Undefined when the
+ * device gives none; the pusher is then registered without it.
+ */
+async function readInstallationId(): Promise<string | undefined> {
+  try {
+    return (await Device.getId()).identifier || undefined;
+  } catch (err) {
+    console.warn('FcmService: no installation id on this device:', err);
+    return undefined;
+  }
+}
 
 /** Logout on native (1.127 M1): clear the icon badge and every delivered notification. */
 async function clearNativeBadgeAndTray(): Promise<void> {
@@ -287,12 +302,17 @@ export class FcmService {
   private async registerPusher(token: string, generation: number): Promise<void> {
     // Logged out since the caller read the token: register nothing (see generation, loggedOut).
     if (this.loggedOut || generation !== this.generation) return;
+    const installationId = await readInstallationId();
+    // A logout while the id was read: again, register nothing.
+    if (this.loggedOut || generation !== this.generation) return;
     try {
       // Via a Cloud Function so the push-gateway secret and URL never ship in the bundle (S3, SEC-2).
       const registerPusher = httpsCallable(getFunctions(activeFirebaseApp(), 'europe-west6'), 'registerMatrixPusher');
       await registerPusher({
         pushkey: token,
         deviceDisplayName: (navigator.userAgent ?? 'Unknown').substring(0, 100),
+        // Two devices of one member can share the user agent: the server replaces a pusher by this id.
+        ...(installationId ? { installationId } : {}),
         lang: navigator.language || 'de',
         // The app's build tenant, stored on the pusher (the server accepts it only if it is one
         // of the account's tenants).

@@ -253,19 +253,35 @@ export interface ListedPusher {
   data?: Record<string, unknown>;
 }
 
+/** The client's installation id (`Device.getId()`), or undefined when absent or malformed. */
+export function installationIdOf(value: unknown): string | undefined {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{8,128}$/.test(value) ? value : undefined;
+}
+
 /**
- * The pushers a new registration replaces. A pusher's identity is app_id + device + tenant: one
- * person's tenant apps share one Matrix account and one user agent, so without the tenant each app
- * would delete the other's chat pusher. A pusher without a stored tenant (registered before tenants
- * were recorded) is only treated as this app's when the account has a single tenant.
+ * The pushers a new registration replaces. A pusher's identity is app_id + installation + tenant:
+ * one person's tenant apps share one Matrix account, so without the tenant each app would delete
+ * the other's chat pusher.
+ *
+ * The installation is compared by id. The device name is only the user agent, which is the same on
+ * two iPads: comparing it made two devices delete each other's pusher, and only the last one opened
+ * got chat pushes. It is still used between two registrations WITHOUT an id (older apps). When only
+ * one side has an id, nobody can tell whether it is the same device, so the pusher stays: a
+ * dead token is removed anyway (FCM rejects it, or `pruneStalePushTokens` after 60 days).
+ *
+ * A pusher without a stored tenant (registered before tenants were recorded) is only treated as
+ * this app's when the account has a single tenant.
  */
 export function stalePushersToPrune(
   pushers: ListedPusher[],
-  me: { appId: string; deviceName: string; pushkey: string; tenantId: string },
+  me: { appId: string; deviceName: string; pushkey: string; tenantId: string; installationId?: string },
   accountTenants: string[]
 ): ListedPusher[] {
   return pushers.filter((p) => {
-    if (p.app_id !== me.appId || p.device_display_name !== me.deviceName || p.pushkey === me.pushkey) return false;
+    if (p.app_id !== me.appId || p.pushkey === me.pushkey) return false;
+    const installationId = installationIdOf(p.data?.['installationId']);
+    if (installationId !== me.installationId) return false;
+    if (!installationId && p.device_display_name !== me.deviceName) return false;
     const stored = p.data?.['tenantId'];
     if (typeof stored === 'string' && stored) return stored === me.tenantId;
     return accountTenants.length <= 1;
@@ -280,7 +296,8 @@ export function stalePushersToPrune(
  * secret-bearing gateway URL, which is required to end with /_matrix/push/v1/notify
  * (Synapse rejects any other URL with 400 — the original S3 bug).
  *
- * Input: { pushkey (FCM token), deviceDisplayName?, lang?, appId?, tenantId? (the app's tenant) }
+ * Input: { pushkey (FCM token), deviceDisplayName?, lang?, appId?, tenantId? (the app's tenant),
+ *   installationId? (tells two devices with the same user agent apart) }
  */
 export const registerMatrixPusher = onSecureCall('registerMatrixPusher',
   {
@@ -292,12 +309,15 @@ export const registerMatrixPusher = onSecureCall('registerMatrixPusher',
   async (request): Promise<{ registered: boolean }> => {
     const uid = await requireProvisionedUser(request, 'registerMatrixPusher');
     checkRateLimit(uid, 'registerMatrixPusher', 10);
-    const { pushkey, deviceDisplayName, lang, appId, tenantId } = request.data as {
+    const { pushkey, deviceDisplayName, lang, appId, tenantId, installationId: rawInstallationId } = request.data as {
       pushkey: string; deviceDisplayName?: string; lang?: string; appId?: string;
       /** The registering app's build tenant (1.127 final review M1); absent from older clients. */
       tenantId?: unknown;
+      /** Absent from older clients. */
+      installationId?: unknown;
     };
     if (!pushkey) throw new HttpsError('invalid-argument', 'pushkey is required');
+    const installationId = installationIdOf(rawInstallationId);
 
     const { accessToken: access_token, matrixUserId } = await mintMatrixUserToken(uid, 'registerMatrixPusher');
 
@@ -331,9 +351,9 @@ export const registerMatrixPusher = onSecureCall('registerMatrixPusher',
     // behind — Synapse's append:false only replaces an *identical* pushkey+app_id. The
     // orphans accumulate, so one chat message fans out to every stale pushkey and the user
     // is notified multiple times (the "notified twice" complaint). We delete pushers with
-    // the same app_id + device_display_name + tenant but a different pushkey, converging each
+    // the same app_id + installation + tenant but a different pushkey, converging each
     // physical device's app to a single active pusher while preserving genuine multi-device use
-    // and the other tenant apps on the same device (they share the Matrix account and user agent).
+    // and the other tenant apps on the same device (they share the Matrix account).
     try {
       const listResp = await fetch(`${MATRIX_HOMESERVER}/_matrix/client/v3/pushers`, {
         headers: { Authorization: `Bearer ${access_token}` },
@@ -344,7 +364,7 @@ export const registerMatrixPusher = onSecureCall('registerMatrixPusher',
         };
         const stale = stalePushersToPrune(
           pushers ?? [],
-          { appId: appIdToUse, deviceName, pushkey, tenantId: pusherTenantId },
+          { appId: appIdToUse, deviceName, pushkey, tenantId: pusherTenantId, installationId },
           accountTenants
         );
         await Promise.all(
@@ -383,7 +403,11 @@ export const registerMatrixPusher = onSecureCall('registerMatrixPusher',
           // matrixUserId lets matrixPushGateway read this user's `org.okr.mute` (spec 1.109 §9).
           // uid is the Firebase user of THIS app (the Matrix account is shared across tenants), so
           // the gateway finds users/{uid}/badge/counts. Set here, never by the client.
-          data: { url, matrixUserId, uid, ...(pusherTenantId ? { tenantId: pusherTenantId } : {}) },
+          data: {
+            url, matrixUserId, uid,
+            ...(pusherTenantId ? { tenantId: pusherTenantId } : {}),
+            ...(installationId ? { installationId } : {}),
+          },
           append: false,
         }),
       }
