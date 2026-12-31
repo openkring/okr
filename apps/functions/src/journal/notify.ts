@@ -15,7 +15,7 @@ import { notifyPersons, tenantLinks } from '../calendar/deliver';
 import { createFirestoreDeps } from '../workflow/firestore-deps';
 import { OutboxDoc, WorkflowOutboxCollection } from '../workflow/outbox';
 import { renderEmail } from '../email/render-email';
-import { journalMailFrame } from './journal-mail';
+import { journalMailFrame, journalMailSender } from './journal-mail';
 import { chooseChannel, chosenRecipients, digestRecipients, GuestChannelChoice, guestComments, guestMessage, proposedNotice } from './notify.logic';
 
 /*
@@ -134,6 +134,7 @@ export async function sendNotice(
   const trip = noticeTripValues(publishedFootprintsOf(state, journalKey));
   const day = getTodayStr(DateFormat.StoreDate);
   const frame = await journalMailFrame(tenantId, journalKey, renderEmail, frameOf.bannerUrl, frameOf.layout);
+  const sender = await journalMailSender(db, journalKey);
   let email = 0;
   for (const r of chosen) {
     const link = `${appUrl}/g/${journalKey}/${r.link.linkCode}`;
@@ -142,7 +143,7 @@ export async function sendNotice(
       if (r.channel === 'none' || !r.email) continue;
       const doc: OutboxDoc = {
         tenants: [tenantId], kind: 'sendEmail', ruleKey: `journal:${journalKey}`, day, state: 'pending',
-        payload: { to: r.email, subject: message.subject, body: frame(message.html), template: '' },
+        payload: { to: r.email, subject: message.subject, body: frame(message.html), template: '', ...sender },
       };
       await db.collection(WorkflowOutboxCollection).add(doc);
       email += 1;
