@@ -14,7 +14,7 @@ import { activeFirebaseApp, AUTH, clearStalledRestoreNote, ensureAppCheckToken, 
 import { AppConfigService, AppStoreMin, FirestoreService } from '@okr/shared-data-access';
 import { AddressDirectoryCollection, AddressDirectoryModel, getAddressDirectoryKey, AvailableLanguages, CalEventCollection, CalEventModel, CategoryCollection, CategoryItemModel, CategoryListModel, DefaultLanguage, DefaultLanguageCode, GroupCollection, GroupModel, InvitationCollection, InvitationModel, NotificationSource, OrgCollection, OrgModel, PersonCollection, PersonModel, PrivacySettings, privacyUsageToAccessor, ResourceCollection, ResourceModel, ResourceModelName, stricterAccessor, TagCollection, TagModel, TaskCollection, TaskModel, UserCollection, UserModel, withoutMarketplaceItems } from '@okr/shared-models';
 import { appLinkOrigins, auditActivity, type AuditActivity, type BadgePart, badgePartOf, flushAuditDeletes, isPiiRoute, isUserOfTenant, setActivityAuditor, countableInvitationsOf, die, getSystemQuery, hasRole, hiddenFieldsOf, isBadgeSourceLoaded, isInAppOn, indexBy, candidateInvitationsOf, pickForTenant, publicAppOrigin, replacePlaceholders, resolveAppOrigin, noteOpenedUrl, sortPersons, takeLaunchUrl, visibleGroups, withOfflineSnapshot } from '@okr/shared-util-core';
-import { AlertService, AppNavigationService, armStartupStallCheck, clearSharedFiles, navigateByUrl, CURRENT_APP_VERSION, HelperVisibility, installScrollDiagnostics, isBrowser, markStartup, dropExpiredSessionIdb, probeStoredSession, probeStoredSessionIdb, reportStartupTiming, StoredSessionState, VersionCheckService, resourceParams } from '@okr/shared-util-angular';
+import { AlertService, AppNavigationService, armStartupStallCheck, clearSharedFiles, navigateByUrl, CURRENT_APP_VERSION, HelperVisibility, installHistoryQuotaRetry, installScrollDiagnostics, isBrowser, markStartup, dropExpiredSessionIdb, probeStoredSession, probeStoredSessionIdb, reportStartupTiming, StoredSessionState, VersionCheckService, resourceParams } from '@okr/shared-util-angular';
 
 import { appConfigFrom, defaultGroupOf, defaultOrgOf } from './app-config.util';
 import { BackgroundRefresh } from './background-refresh.util';
@@ -883,6 +883,9 @@ export const AppStore = signalStore(
 
       // Spec 1.228 §4.4: report exports, prints, deletes and vault failures (never blocks the user's action).
       installActivityAuditor(store.env.tenantId);
+
+      // Repeats a navigation WebKit refused because an embedded page used up the history budget (KRING-1N).
+      installHistoryQuotaRetry(inject(Router));
 
       // Persistent "no connection" toast while offline (see offline-notice.service.ts).
       inject(OfflineNoticeService).start();
