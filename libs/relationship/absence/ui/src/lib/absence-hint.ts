@@ -1,20 +1,27 @@
 import { Component, computed, inject, input } from '@angular/core';
-import { IonNote } from '@ionic/angular';
+import { IonIcon, IonNote } from '@ionic/angular';
 
 import { I18nService } from '@okr/shared-i18n';
 import { AbsenceModel } from '@okr/shared-models';
+import { SvgIconPipe } from '@okr/shared-pipes';
 
 import { ABSENCE_I18N_KEYS, fillAbsenceText } from '@okr/relationship-absence-util';
 
-/** One line saying that a person is away; renders nothing without an absence. */
+/** One line with icon saying that a person is away; renders nothing without an absence. The icon takes the text colour. */
 @Component({
   selector: 'okr-absence-hint',
   standalone: true,
-  imports: [IonNote],
-  styles: [`ion-note { display: block; padding: 4px 16px; font-size: 14px; color: var(--ion-text-color); }`],
+  imports: [IonIcon, IonNote, SvgIconPipe],
+  styles: [`
+    ion-note { display: flex; align-items: center; gap: 8px; padding: 4px 16px; font-size: 14px; color: var(--ion-text-color); }
+    ion-icon { flex: none; font-size: 18px; }
+  `],
   template: `
     @if (hint(); as hint) {
-      <ion-note>{{ hint }}</ion-note>
+      <ion-note>
+        <ion-icon src="{{ 'vacation' | svgIcon }}" aria-hidden="true" />
+        <span>{{ hint }}</span>
+      </ion-note>
     }
   `,
 })
