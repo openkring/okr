@@ -100,6 +100,69 @@ describe('AbsenceDeclineService', () => {
     });
   });
 
+  describe('declineConfirmed', () => {
+    const okeys = (items: DeclineItem[]) => items.map((i) => i.event.okey);
+    /** what the person confirmed; plan and save are `planAge` and `saveTime` ms old */
+    const confirmed = (items: DeclineItem[], planAge: number, saveTime: number) => ({
+      items, from: '20270102', to: '20270114', foundAt: Date.now() - planAge, savingSince: Date.now() - saveTime,
+    });
+
+    it('declines a young plan as confirmed, without a second search', async () => {
+      const items = [invited('e1'), { event: event('e2') }];
+      expect(await service.declineConfirmed(confirmed(items, 60_000, 15_000), user)).toEqual([]);
+      expect(getDataFromServerStrict).not.toHaveBeenCalled();
+      expect(respond).toHaveBeenCalledTimes(1);
+      expect(answerAttendance).toHaveBeenCalledTimes(1);
+    });
+
+    it('declines nothing after a save of more than 15 seconds and returns everything', async () => {
+      const items = [invited('e1'), { event: event('e2') }];
+      expect(await service.declineConfirmed(confirmed(items, 15_001, 15_001), user)).toEqual(items);
+      expect(getDataFromServerStrict).not.toHaveBeenCalled();
+      expect(respond).not.toHaveBeenCalled();
+      expect(answerAttendance).not.toHaveBeenCalled();
+    });
+
+    it('searches again when the plan is older than 60 seconds and declines what is still open, from the fresh copy', async () => {
+      const items = [invited('open'), { event: event('locked') }, { event: event('gone') }, { event: event('self') }, { event: event('last') }];
+      const fresh = { ...invitation('open'), notes: 'changed meanwhile' };
+      getDataFromServerStrict.mockResolvedValue([
+        event('open', []), { ...event('locked'), isLocked: true }, event('self', [{ person: person('p1'), state: 'declined' }]),
+        event('last'), event('new'),
+      ]);
+      readOfInvitee.mockResolvedValue([fresh]);
+      const failed = await service.declineConfirmed(confirmed(items, 60_001, 100), user);
+      expect(okeys(failed)).toEqual(['locked', 'gone']); // 'self' was declined by the person, 'new' was never confirmed
+      expect(respond).toHaveBeenCalledExactlyOnceWith(fresh, 'declined', user, undefined, undefined, { silent: true });
+      expect(answerAttendance.mock.calls.map((call) => call[0])).toEqual(['last']);
+    });
+
+    it('leaves an invitation alone that was locked meanwhile', async () => {
+      getDataFromServerStrict.mockResolvedValue([event('e1', [])]);
+      readOfInvitee.mockResolvedValue([{ ...invitation('e1'), isLocked: true }]);
+      expect(okeys(await service.declineConfirmed(confirmed([invited('e1')], 60_001, 0), user))).toEqual(['e1']);
+      expect(respond).not.toHaveBeenCalled();
+    });
+
+    it('returns failed writes and events that are no longer open together, in the confirmed order', async () => {
+      const items = [{ event: event('e1') }, { event: event('e2') }, { event: event('e3') }];
+      getDataFromServerStrict.mockResolvedValue([event('e1'), event('e3')]);
+      answerAttendance.mockResolvedValueOnce(undefined);
+      expect(okeys(await service.declineConfirmed(confirmed(items, 60_001, 0), user))).toEqual(['e1', 'e2']);
+    });
+
+    it.each([['fails', () => Promise.reject(new Error('unavailable'))], ['gets no answer', hanging]])(
+      'declines nothing and returns everything when the second search %s', async (_name, read) => {
+        getDataFromServerStrict.mockImplementation(read);
+        const items = [invited('e1'), { event: event('e2') }];
+        const declining = service.declineConfirmed(confirmed(items, 60_001, 0), user);
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(await declining).toEqual(items);
+        expect(respond).not.toHaveBeenCalled();
+        expect(answerAttendance).not.toHaveBeenCalled();
+      });
+  });
+
   describe('decline', () => {
     it('answers through the invitation when there is one, otherwise on the event', async () => {
       const i1 = invited('e1');

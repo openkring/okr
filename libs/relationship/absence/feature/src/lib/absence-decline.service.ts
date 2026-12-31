@@ -2,15 +2,30 @@ import { inject, Injectable } from '@angular/core';
 
 import { ENV } from '@okr/shared-config';
 import { FirestoreService } from '@okr/shared-data-access';
-import { CalEventCollection, CalEventModel, UserModel } from '@okr/shared-models';
+import { CalEventCollection, CalEventModel, InvitationModel, UserModel } from '@okr/shared-models';
 import { DateFormat, getAvatarInfoForCurrentUser, getSystemQuery, getTodayStr, warn } from '@okr/shared-util-core';
 
 import { CalEventService } from '@okr/calendar-calevent-data-access';
-import { DeclineItem, DeclinePlan, declineQueryStart, planDeclines } from '@okr/relationship-absence-util';
+import { DeclineItem, DeclinePlan, declineQueryStart, hasDeclined, planDeclines } from '@okr/relationship-absence-util';
 import { InvitationService } from '@okr/relationship-invitation-data-access';
 
 /** Without a connection a Firestore call may never settle; after this time it counts as failed. */
 const TIME_LIMIT_MS = 15_000;
+/** An older plan is checked again: events may have been answered, locked, moved or deleted since. */
+const PLAN_MAX_AGE_MS = 60_000;
+
+/** What the person confirmed in the preview. Times are `Date.now()`. */
+export interface ConfirmedDecline {
+  /** the `open` group of the plan they saw */
+  items: DeclineItem[];
+  /** the period the plan was made for */
+  from: string;
+  to: string;
+  /** when the search for the plan began */
+  foundAt: number;
+  /** when saving the absence began */
+  savingSince: number;
+}
 
 class TimeLimitError extends Error {}
 
@@ -27,6 +42,44 @@ export class AbsenceDeclineService {
    * throws when the server does not answer in time.
    */
   public async find(personKey: string, from: string, to: string): Promise<DeclinePlan> {
+    const { events, invitations } = await this.read(personKey, from, to);
+    return this.plan(events, invitations, personKey, from, to);
+  }
+
+  /**
+   * Declines what the person confirmed, to be called right after the absence was saved. Declines nothing when saving
+   * took too long. An old plan is searched again: only events that are still open are declined, from the fresh copy.
+   * @returns the confirmed items that were not declined, without those the person has declined themself meanwhile
+   */
+  public async declineConfirmed({ items, from, to, foundAt, savingSince }: ConfirmedDecline, currentUser: UserModel): Promise<DeclineItem[]> {
+    const now = Date.now();
+    if (now - savingSince > TIME_LIMIT_MS) return items;
+    if (now - foundAt <= PLAN_MAX_AGE_MS) return await this.decline(items, currentUser);
+
+    const personKey = currentUser.personKey;
+    let events: CalEventModel[];
+    let invitations: InvitationModel[];
+    try {
+      ({ events, invitations } = await this.read(personKey, from, to));
+    } catch (ex) {
+      warn(`AbsenceDeclineService.declineConfirmed: ${ex}`);
+      return items;
+    }
+    const confirmed = new Set(items.map(({ event }) => event.okey));
+    const open = this.plan(events, invitations, personKey, from, to).open.filter(({ event }) => confirmed.has(event.okey));
+    const failed = new Set((await this.decline(open, currentUser)).map(({ event }) => event.okey));
+    const settled = new Set([
+      ...open.map(({ event }) => event.okey),
+      ...events.filter((event) => hasDeclined(event, personKey)).map((event) => event.okey),
+    ]);
+    return items.filter(({ event }) => failed.has(event.okey) || !settled.has(event.okey));
+  }
+
+  private plan(events: CalEventModel[], invitations: InvitationModel[], personKey: string, from: string, to: string): DeclinePlan {
+    return planDeclines(events, invitations, personKey, from, to, getTodayStr(DateFormat.StoreDate));
+  }
+
+  private async read(personKey: string, from: string, to: string): Promise<{ events: CalEventModel[]; invitations: InvitationModel[] }> {
     const [events, invitations] = await withTimeLimit(Promise.all([
       this.firestoreService.getDataFromServerStrict<CalEventModel>(CalEventCollection, [
         ...getSystemQuery(this.env.tenantId),
@@ -35,7 +88,7 @@ export class AbsenceDeclineService {
       ], 'startDate'),
       this.invitationService.readOfInvitee(personKey),
     ]));
-    return planDeclines(events, invitations, personKey, from, to, getTodayStr(DateFormat.StoreDate));
+    return { events, invitations };
   }
 
   /**

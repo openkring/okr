@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { Attendee, AvatarInfo, CalEventModel, InvitationModel } from '@okr/shared-models';
 
-import { declineDateText, declineQueryStart, planDeclines } from './absence-decline.util';
+import { declineDateText, declineQueryStart, hasDeclined, planDeclines } from './absence-decline.util';
 
 const FROM = '20270102';
 const TO = '20270114';
@@ -115,6 +115,14 @@ describe('planDeclines', () => {
     const own = { attendees: [answer('accepted')], responsiblePersons: [avatar('p1')] };
     const events = [event('c', '20270105', own), event('b', '20270103', { ...own, startTime: '18:00' }), event('a', '20270103', { ...own, startTime: '08:00' })];
     expect(groups(events)).toEqual({ open: ['a', 'b', 'c'], locked: [], organising: ['a', 'b', 'c'] });
+  });
+});
+
+describe('hasDeclined', () => {
+  it('looks at the answer of this person only', () => {
+    expect(hasDeclined(event('a', FROM, { attendees: [answer('accepted', 'p2'), answer('declined', 'P1')] }), 'p1')).toBe(true);
+    expect(hasDeclined(event('a', FROM, { attendees: [answer('declined', 'p2'), answer('accepted')] }), 'p1')).toBe(false);
+    expect(hasDeclined({ okey: 'a', startDate: FROM } as CalEventModel, 'p1')).toBe(false);
   });
 });
 

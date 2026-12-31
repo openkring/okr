@@ -37,11 +37,15 @@ and starts unticked each time.
 2. `planDeclines` (`util`) sorts them into declined, locked and organised by the person; `AbsenceDeclineModal` shows them.
    Closing it saves nothing.
 3. The absence is saved. If that fails, nothing is declined.
-4. `AbsenceDeclineService.decline` answers one event after the other through the paths of a normal answer. A failed event
+4. `AbsenceDeclineService.declineConfirmed` checks the age of what was confirmed. If saving took more than 15 s, nothing is
+   declined. If the search is more than 60 s old, it runs again and only events that are still open are declined; if that
+   search fails, none. Everything not declined is listed, except events the person has declined themself meanwhile.
+5. `AbsenceDeclineService.decline` answers one event after the other through the paths of a normal answer. A failed event
    does not stop the others; one without an answer within 15 s does, as the connection is gone.
-5. The modal closes; one toast, or one alert with the events that could not be declined.
+6. The modal closes; one toast, or one alert with the events that could not be declined. Should it stay open, it now
+   changes the stored absence and never creates a second one.
 
-Closing the edit modal during 3 or 4 does not stop the work, and the result still shows.
+Closing the edit modal during 3 to 5 does not stop the work, and the result still shows.
 
 ## Components
 

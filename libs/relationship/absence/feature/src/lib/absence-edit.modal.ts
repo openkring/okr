@@ -41,7 +41,7 @@ import { AbsenceDeclineService } from './absence-decline.service';
         [formData]="formData()"
         (formDataChange)="onFormDataChange($event)"
         [i18n]="i18n"
-        [isNew]="isNew()"
+        [isNew]="isCreating()"
         [today]="today()"
         [canDecline]="canDecline()"
         [readOnly]="isSaving()"
@@ -80,11 +80,15 @@ export class AbsenceEditModal {
   protected formData = linkedSignal(() => toAbsenceForm(this.absence()));
   protected showForm = signal(true);
   protected isSaving = signal(false);
+  /** set once the absence is saved while the modal is still open: from then on it is changed, never created again */
+  private readonly stored = signal<AbsenceModel | undefined>(undefined);
   private readonly busy = signal<'' | 'searching' | 'declining'>('');
 
   // derived
+  private readonly current = computed(() => this.stored() ?? this.absence());
+  protected readonly isCreating = computed(() => this.isNew() && !this.stored());
   protected readonly today = this.absenceService.today;
-  protected readonly title = computed(() => this.isNew() ? this.i18n.add() : this.i18n.edit());
+  protected readonly title = computed(() => this.isCreating() ? this.i18n.add() : this.i18n.edit());
   protected readonly busyText = computed(() => {
     const busy = this.busy();
     if (!busy) return '';
@@ -97,6 +101,7 @@ export class AbsenceEditModal {
   public async save(): Promise<void> {
     if (this.isSaving()) return;
     this.isSaving.set(true);
+    let saved: AbsenceModel | undefined;
     try {
       if (await this.isOffline()) return;
       const form = this.formData();
@@ -104,6 +109,7 @@ export class AbsenceEditModal {
 
       // nothing is written before the person has chosen
       let plan: DeclinePlan | undefined;
+      const foundAt = Date.now();
       let choice: AbsenceDeclineChoice | undefined;
       if (user?.personKey && this.canDecline() && form.declineEvents) {
         plan = await this.findEvents(user.personKey, form);
@@ -115,19 +121,31 @@ export class AbsenceEditModal {
       }
 
       // from here on closing the modal stops nothing
-      if (choice === 'decline') this.busy.set('declining');
-      const absence = applyAbsenceForm(this.absence(), form);
-      const okey = this.isNew()
+      const savingSince = Date.now();
+      const absence = applyAbsenceForm(this.current(), form);
+      const okey = this.isCreating()
         ? await this.absenceService.create(absence, this.i18n.save_error())
         : await this.absenceService.update(absence, this.i18n.save_error());
       if (!okey) return; // the service has shown save_error
-      const failed = plan && user && choice === 'decline' ? await this.declineService.decline(plan.open, user) : [];
+      saved = { ...absence, okey };
+      let failed: DeclineItem[] = [];
+      if (plan && user && choice === 'decline') {
+        this.busy.set('declining');
+        failed = await this.declineService.declineConfirmed(
+          { items: plan.open, from: form.fromDate, to: form.toDate, foundAt, savingSince }, user);
+        this.busy.set('');
+      }
 
       // closed meanwhile: a dismiss would hit whatever is open now
-      if (!this.destroyRef.destroyed) await dismissOverlay(this.modalController, { ...absence, okey }, 'confirm');
+      if (!this.destroyRef.destroyed) await dismissOverlay(this.modalController, saved, 'confirm');
       if (plan && isEmpty(plan)) await showToast(this.toastController, this.i18n.declined_none());
       if (plan && choice === 'decline') await this.showResult(plan.open.length, failed);
     } finally {
+      // still open, although saved: show what is stored now, without a save bar
+      if (saved && !this.destroyRef.destroyed) {
+        this.stored.set(saved);
+        this.cancel();
+      }
       this.busy.set('');
       this.isSaving.set(false);
     }
@@ -135,7 +153,7 @@ export class AbsenceEditModal {
 
   public cancel(): void {
     this.formDirty.set(false);
-    this.formData.set(toAbsenceForm(this.absence()));
+    this.formData.set(toAbsenceForm(this.current()));
     // re-mount the form so its field state (touched, error notes) starts fresh
     this.showForm.set(false);
     setTimeout(() => this.showForm.set(true), 0);
@@ -170,7 +188,8 @@ export class AbsenceEditModal {
   private async preview(plan: DeclinePlan): Promise<AbsenceDeclineChoice | undefined> {
     const modal = await this.modalController.create({ component: AbsenceDeclineModal, componentProps: { plan } });
     await modal.present();
-    const { data } = await modal.onWillDismiss<AbsenceDeclineChoice | null>();
+    // not onWillDismiss: until the leave animation is over, a dismiss of the editor would hit the preview
+    const { data } = await modal.onDidDismiss<AbsenceDeclineChoice | null>();
     return data ?? undefined;
   }
 

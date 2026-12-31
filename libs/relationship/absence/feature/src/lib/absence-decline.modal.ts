@@ -18,7 +18,7 @@ export type AbsenceDeclineChoice = 'decline' | 'saveOnly';
   imports: [Header, ChangeConfirmation, IonButton, IonContent, IonItem, IonLabel, IonList, IonListHeader, IonNote],
   template: `
     <okr-header [i18n]="{ title: title() }" [isModal]="true" />
-    @if (plan().open.length > 0) {
+    @if (hasOpen()) {
       <okr-change-confirmation [i18n]="confirmationI18n()" [showCancel]="false" (saveClicked)="choose('decline')" />
     }
     <ion-content>
@@ -45,6 +45,8 @@ export class AbsenceDeclineModal {
 
   public readonly plan = input.required<DeclinePlan>();
 
+  /** without open events there is nothing to decline */
+  protected readonly hasOpen = computed(() => this.plan().open.length > 0);
   protected readonly title = computed(() => {
     const count = this.plan().open.length;
     if (count === 0) return this.i18n.preview_title_none();

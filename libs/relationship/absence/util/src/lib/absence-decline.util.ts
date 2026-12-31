@@ -57,6 +57,12 @@ export function planDeclines(
   return plan;
 }
 
+/** True when the attendee list says that this person has declined. */
+export function hasDeclined(event: CalEventModel, personKey: string): boolean {
+  const key = personKey.toLowerCase();
+  return !!event.attendees?.some((a) => a.state === 'declined' && a.person?.key?.toLowerCase() === key);
+}
+
 /** The day of an event, or its first and last day. */
 export function declineDateText(event: CalEventModel): string {
   const lastDay = getCaleventLastDay(event);
