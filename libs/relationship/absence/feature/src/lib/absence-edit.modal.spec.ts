@@ -14,7 +14,7 @@ vi.mock('./absence-decline.modal', () => ({ AbsenceDeclineModal: class AbsenceDe
 
 import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
-import { AbsenceModel, CalEventModel, UserModel } from '@okr/shared-models';
+import { AbsenceModel, AvatarInfo, CalEventModel, UserModel } from '@okr/shared-models';
 
 import { AbsenceService } from '@okr/relationship-absence-data-access';
 import { AbsenceFormModel, DeclineItem, DeclinePlan } from '@okr/relationship-absence-util';
@@ -23,7 +23,7 @@ import { AbsenceDeclineService } from './absence-decline.service';
 import { AbsenceEditModal } from './absence-edit.modal';
 
 type Editor = {
-  save: () => Promise<void>; isSaving: () => boolean; busyText: () => string; formDirty: { (): boolean; set: (dirty: boolean) => void };
+  save: () => Promise<void>; isSaving: () => boolean; personName: () => string; busyText: () => string; formDirty: { (): boolean; set: (dirty: boolean) => void };
   formData: () => AbsenceFormModel; onFormDataChange: (form: AbsenceFormModel) => void;
 };
 
@@ -100,6 +100,13 @@ describe('absence editor: save', () => {
     expect(declineConfirmed.mock.calls[0][0].items.map((i: DeclineItem) => i.event.okey)).toEqual(['e1', 'e2']);
     expect(declineConfirmed.mock.calls[0][1]).toBe(user);
     expect(dismiss).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ okey: 'a1', toDate: '20270114' }), 'confirm');
+  });
+
+  it('names the person when the absence is not one\'s own', () => {
+    expect(editor.personName()).toBe('');
+    absence = { ...absence, personKey: 'p2', person: { key: 'p2', name1: 'Beat', name2: 'Muster', modelType: 'person' } as AvatarInfo };
+    open(false, false);
+    expect(editor.personName()).toBe('Beat Muster');
   });
 
   it('saves only, without a word about events, when the box is not ticked', async () => {

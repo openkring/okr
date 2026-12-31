@@ -4,12 +4,14 @@ import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-i
 import { filter, fromEvent, merge, Observable, of, switchMap } from 'rxjs';
 
 import { APP_STORE_MIN, FirestoreService } from '@okr/shared-data-access';
-import { AbsenceCollection, AbsenceModel, AvatarInfo, DbQuery } from '@okr/shared-models';
+import { AbsenceCollection, AbsenceModel, AvatarInfo } from '@okr/shared-models';
 import { DateFormat, getSystemQuery, getTodayStr } from '@okr/shared-util-core';
 
 import {
   absenceForTask, absenceOn, absencesBetween, getAbsenceIndex, isAbsenceEnabledIn,
 } from '@okr/relationship-absence-util';
+
+import { checkAnswer } from './absence-answer';
 
 const NO_ABSENCES: AbsenceModel[] = [];
 
@@ -40,17 +42,21 @@ export class AbsenceService {
   );
 
   /** undefined while nothing has answered yet; at midnight the old list stays until the new query answers */
-  private readonly found = toSignal(
+  private readonly answer = toSignal(
     toObservable(this.params).pipe(
       switchMap(({ tenantId, today }) => tenantId
-        ? this.search(tenantId, { key: 'toDate', operator: '>=', value: today })
+        ? this.firestoreService.searchDataWithMeta<AbsenceModel>(
+          AbsenceCollection, [...getSystemQuery(tenantId), { key: 'toDate', operator: '>=', value: today }], 'toDate', 'asc',
+        ).pipe(checkAnswer())
         : of(undefined))
     )
   );
-  /** Current and future absences of this tenant. */
-  public readonly all = computed(() => this.found() ?? NO_ABSENCES);
-  /** The first answer is still out, so an empty `all` does not mean that nobody is away. */
-  public readonly isLoading = computed(() => this.params().tenantId !== '' && this.found() === undefined);
+  /** Current and future absences of this tenant; empty as well while loading and after a failure. */
+  public readonly all = computed(() => this.answer()?.items ?? NO_ABSENCES);
+  /** Nothing is known yet: no answer at all, or an empty cache that the server has still to confirm (for some seconds). */
+  public readonly isLoading = computed(() => this.params().tenantId !== '' && (this.answer()?.state ?? 'loading') === 'loading');
+  /** The query failed, or the server did not confirm an empty cache: an empty `all` does not mean that nobody is away. */
+  public readonly loadFailed = computed(() => this.params().tenantId !== '' && this.answer()?.state === 'failed');
 
   constructor() {
     // an app left open overnight has to be right in the morning
@@ -85,7 +91,9 @@ export class AbsenceService {
   /** All absences of a person in this tenant, past ones included. */
   public listOfPerson(personKey: string): Observable<AbsenceModel[]> {
     if (!personKey) return of([]);
-    return this.search(this.appStore.tenantId(), { key: 'personKey', operator: '==', value: personKey });
+    return this.firestoreService.searchData<AbsenceModel>(
+      AbsenceCollection, [...getSystemQuery(this.appStore.tenantId()), { key: 'personKey', operator: '==', value: personKey }],
+      'toDate', 'asc');
   }
 
   /** `errorMessage` is the text of the one toast FirestoreService shows on failure; the caller shows none itself. */
@@ -104,11 +112,6 @@ export class AbsenceService {
   public async delete(absence: AbsenceModel, errorMessage?: string): Promise<string | undefined> {
     return await this.firestoreService.deleteModel<AbsenceModel>(
       AbsenceCollection, structuredClone(absence), undefined, errorMessage);
-  }
-
-  private search(tenantId: string, condition: DbQuery): Observable<AbsenceModel[]> {
-    return this.firestoreService.searchData<AbsenceModel>(
-      AbsenceCollection, [...getSystemQuery(tenantId), condition], 'toDate', 'asc');
   }
 
   private withIndex(absence: AbsenceModel): AbsenceModel {

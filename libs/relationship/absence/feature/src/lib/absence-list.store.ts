@@ -10,7 +10,7 @@ import { AbsenceModel, MembershipCollection, MembershipModel } from '@okr/shared
 import { lazyService, resourceParams } from '@okr/shared-util-angular';
 import { getSystemQuery, isActiveMembership } from '@okr/shared-util-core';
 
-import { AbsenceService } from '@okr/relationship-absence-data-access';
+import { AbsenceService, checkAnswer, CheckedAnswer } from '@okr/relationship-absence-data-access';
 import {
   ABSENCE_I18N_KEYS, absenceDateFilter, AbsenceI18n, currentAbsences, filterAbsences, mayChangeAbsence, mayEnterForOthers,
 } from '@okr/relationship-absence-util';
@@ -19,6 +19,9 @@ import { loadAbsenceStore } from './absence-store.loader';
 
 /** `none`: nobody is away; `none_on_date`: nobody on the chosen day; `no_match`: name or group hide those who are away */
 export type AbsenceEmptyReason = 'none' | 'none_on_date' | 'no_match';
+
+/** the buttons of a row's ActionSheet */
+export type AbsenceAction = 'absence.details' | 'absence.edit' | 'absence.delete' | 'cancel';
 
 export type AbsenceListState = {
   searchTerm: string;
@@ -46,13 +49,23 @@ export const AbsenceListStore = signalStore(
     groupMembershipsResource: rxResource({
       params: resourceParams(() => ({ groupKey: store.groupKey(), tenantId: store.appStore.tenantId() })),
       stream: ({ params }) => {
-        if (!params.groupKey) return of([] as MembershipModel[]);
+        if (!params.groupKey) return of<CheckedAnswer<MembershipModel>>({ items: [], state: 'loaded' });
         const query = getSystemQuery(params.tenantId);
         query.push({ key: 'memberModelType', operator: '==', value: 'person' });
         query.push({ key: 'orgKey', operator: '==', value: params.groupKey });
         query.push({ key: 'orgModelType', operator: '==', value: 'group' });
-        return store.firestoreService.searchData<MembershipModel>(MembershipCollection, query, 'memberName2', 'asc');
+        return store.firestoreService.searchDataWithMeta<MembershipModel>(MembershipCollection, query, 'memberName2', 'asc')
+          .pipe(checkAnswer());
       },
+    }),
+  })),
+  withComputed((store) => ({
+    /** undefined without a group filter; value() would throw after an error */
+    groupAnswer: computed((): CheckedAnswer<MembershipModel> | undefined => {
+      if (!store.groupKey()) return undefined;
+      const resource = store.groupMembershipsResource;
+      if (resource.hasValue()) return resource.value();
+      return { items: [], state: resource.error() ? 'failed' : 'loading' };
     }),
   })),
   withComputed((store) => ({
@@ -61,14 +74,17 @@ export const AbsenceListStore = signalStore(
     dateFilter: computed(() => absenceDateFilter(store.date(), store.absenceService.today())),
     /** the active person members of the chosen group; undefined = no group filter */
     groupMemberKeys: computed(() => {
-      if (!store.groupKey()) return undefined;
+      const answer = store.groupAnswer();
+      if (!answer) return undefined;
       const today = store.absenceService.today();
-      return new Set((store.groupMembershipsResource.value() ?? [])
+      return new Set(answer.items
         .filter((m) => isActiveMembership(m, today))
         .map((m) => m.memberKey));
     }),
     isLoading: computed(() => !store.appStore.currentUser() || store.absenceService.isLoading()
-      || (!!store.groupKey() && store.groupMembershipsResource.isLoading())),
+      || store.groupAnswer()?.state === 'loading'),
+    /** the absences or the members of the group could not be loaded: an empty list says nothing then */
+    loadFailed: computed(() => store.absenceService.loadFailed() || store.groupAnswer()?.state === 'failed'),
     mayEnterForOthers: computed(() => mayEnterForOthers(store.appStore.currentUser())),
   })),
   withComputed((store) => ({
@@ -96,8 +112,11 @@ export const AbsenceListStore = signalStore(
       patchState(store, { groupKey });
     },
 
-    mayChange(absence: AbsenceModel): boolean {
-      return mayChangeAbsence(absence, store.appStore.currentUser());
+    /** Details for everybody; the person, privileged and memberAdmin may also change and delete. */
+    actions(absence: AbsenceModel): AbsenceAction[] {
+      return mayChangeAbsence(absence, store.appStore.currentUser())
+        ? ['absence.details', 'absence.edit', 'absence.delete', 'cancel']
+        : ['absence.details', 'cancel'];
     },
 
     /** Enters an absence for somebody else: the person is chosen first. One's own is entered in the profile. */

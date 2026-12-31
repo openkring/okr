@@ -1,11 +1,11 @@
 import { Component, computed, effect, input, model, output } from '@angular/core';
 import { form } from '@angular/forms/signals';
-import { IonCard, IonCardContent, IonCol, IonGrid, IonItem, IonNote, IonRow } from '@ionic/angular';
+import { IonCard, IonCardContent, IonCol, IonGrid, IonItem, IonLabel, IonNote, IonRow } from '@ionic/angular';
 
 import { ABSENCE_REASON_LENGTH, DEFAULT_ABSENCE_REASON } from '@okr/shared-models';
 import { Checkbox, CheckboxI18n, DateInput, DateInputI18n, ErrorNote, TextInput, TextInputI18n } from '@okr/shared-ui';
 import { validateVestTree, vestErrors } from '@okr/shared-util-angular';
-import { coerceBoolean } from '@okr/shared-util-core';
+import { coerceBoolean, fill } from '@okr/shared-util-core';
 
 import { AbsenceFormModel, AbsenceI18n, absenceValidations } from '@okr/relationship-absence-util';
 
@@ -20,7 +20,7 @@ import { AbsenceFormModel, AbsenceI18n, absenceValidations } from '@okr/relation
   standalone: true,
   imports: [
     Checkbox, DateInput, ErrorNote, TextInput,
-    IonCard, IonCardContent, IonCol, IonGrid, IonItem, IonNote, IonRow,
+    IonCard, IonCardContent, IonCol, IonGrid, IonItem, IonLabel, IonNote, IonRow,
   ],
   styles: [`@media (width <= 600px) { ion-card { margin: 5px;} }`],
   template: `
@@ -30,6 +30,11 @@ import { AbsenceFormModel, AbsenceI18n, absenceValidations } from '@okr/relation
           <ion-card-content class="ion-no-padding">
             <ion-grid>
               <ion-row>
+                @if (personText(); as text) {
+                  <ion-col size="12">
+                    <ion-item lines="none"><ion-label class="ion-text-wrap">{{ text }}</ion-label></ion-item>
+                  </ion-col>
+                }
                 <ion-col size="12" size-md="6">
                   <okr-date-input [i18n]="fromDateI18n()" [storeDate]="fromDate()"
                     (storeDateChange)="onFieldChange('fromDate', $event)" [readOnly]="isReadOnly()" />
@@ -72,6 +77,8 @@ export class AbsenceForm {
   public readonly today = input.required<string>();
   /** offers to decline the events of these days; only for one's own absence */
   public readonly canDecline = input.required<boolean>();
+  /** who is away; '' for one's own absence */
+  public readonly personName = input('');
   public readonly readOnly = input(true);
   public readonly showForm = input(true); // toggled by the parent to reset the form state on cancel
 
@@ -98,6 +105,11 @@ export class AbsenceForm {
   }
 
   protected readonly isReadOnly = computed(() => coerceBoolean(this.readOnly()));
+
+  protected readonly personText = computed(() => {
+    const name = this.personName();
+    return name ? fill(this.i18n().for_person(), { name }) : '';
+  });
 
   // fields
   protected readonly fromDate = computed(() => this.formData().fromDate);

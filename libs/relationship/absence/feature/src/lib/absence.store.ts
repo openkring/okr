@@ -7,7 +7,7 @@ import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { AbsenceModel, AvatarInfo } from '@okr/shared-models';
 import { confirm, resourceParams, showToast } from '@okr/shared-util-angular';
-import { getAvatarInfoForCurrentUser } from '@okr/shared-util-core';
+import { escapeHtml, getAvatarInfoForCurrentUser } from '@okr/shared-util-core';
 
 import { AbsenceService } from '@okr/relationship-absence-data-access';
 import { ABSENCE_I18N_KEYS, AbsenceI18n, fillAbsenceText, isOwnAbsence, mayChangeAbsence, newAbsence, sortOwnAbsences } from '@okr/relationship-absence-util';
@@ -86,7 +86,9 @@ export const AbsenceStore = signalStore(
     async remove(absence: AbsenceModel): Promise<void> {
       if (!store.mayChange(absence)) return;
       const i18n = store.i18n;
-      if (!await confirm(store.alertController, fillAbsenceText(i18n.delete_confirm(), absence), i18n.delete(), i18n.cancel(), true)) return;
+      const question = isOwnAbsence(absence, store.appStore.currentUser()) ? i18n.delete_confirm() : i18n.delete_confirm_person();
+      // Ionic renders alert messages as HTML, and the name comes from Firestore
+      if (!await confirm(store.alertController, escapeHtml(fillAbsenceText(question, absence)), i18n.delete(), i18n.cancel(), true)) return;
       // offline, Firestore would keep the write waiting and never answer
       if (navigator.onLine === false) {
         await showToast(store.toastController, i18n.save_offline());

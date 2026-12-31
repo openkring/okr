@@ -6,12 +6,12 @@ import { I18nService } from '@okr/shared-i18n';
 import { AbsenceModel } from '@okr/shared-models';
 import { ChangeConfirmation, ChangeConfirmationI18n, Header } from '@okr/shared-ui';
 import { dismissOverlay, notify, showToast } from '@okr/shared-util-angular';
-import { escapeHtml, fill, warn } from '@okr/shared-util-core';
+import { escapeHtml, fill, getAvatarName, warn } from '@okr/shared-util-core';
 
 import { AbsenceService } from '@okr/relationship-absence-data-access';
 import { AbsenceForm } from '@okr/relationship-absence-ui';
 import {
-  ABSENCE_I18N_KEYS, AbsenceFormModel, AbsenceI18n, applyAbsenceForm, declineDateText, DeclineItem, DeclinePlan, toAbsenceForm,
+  ABSENCE_I18N_KEYS, AbsenceFormModel, AbsenceI18n, applyAbsenceForm, declineDateText, DeclineItem, DeclinePlan, isOwnAbsence, toAbsenceForm,
 } from '@okr/relationship-absence-util';
 
 import { AbsenceDeclineChoice, AbsenceDeclineModal } from './absence-decline.modal';
@@ -44,6 +44,7 @@ import { AbsenceDeclineService } from './absence-decline.service';
         [isNew]="isCreating()"
         [today]="today()"
         [canDecline]="canDecline()"
+        [personName]="personName()"
         [readOnly]="isSaving()"
         [showForm]="showForm()"
         (dirty)="formDirty.set($event)"
@@ -88,6 +89,9 @@ export class AbsenceEditModal {
   private readonly current = computed(() => this.stored() ?? this.absence());
   protected readonly isCreating = computed(() => this.isNew() && !this.stored());
   protected readonly today = this.absenceService.today;
+  /** who is away, unless it is the signed-in person */
+  protected readonly personName = computed(() =>
+    isOwnAbsence(this.absence(), this.appStore.currentUser()) ? '' : getAvatarName(this.absence().person));
   protected readonly title = computed(() => this.isCreating() ? this.i18n.add() : this.i18n.edit());
   protected readonly busyText = computed(() => {
     const busy = this.busy();

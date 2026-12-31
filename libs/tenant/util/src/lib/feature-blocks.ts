@@ -240,13 +240,14 @@ function financeMenuParent(children: MenuSpec[]): MenuSpec {
 /**
  * «Termine und Aufgaben» (owner ruling 2026-11-21, first on la21staefa): one main-menu accordion
  * for the calendar and to-do rows instead of four flat rows. A SHARED parent, same pattern as
- * `cmsMenuParent`: its children belong to three independently switchable blocks — `task`
- * (`task-all`, `task-my`), `relationship` (`invitation-all`) and `calevent` (`my-calendar`, `calevent-all`) —
+ * `cmsMenuParent`: its children belong to four independently switchable blocks — `task`
+ * (`task-all`, `task-my`), `relationship` (`invitation-all`), `absence` (`absence-all`) and `calevent`
+ * (`my-calendar`, `calevent-all`) —
  * and each redeclares this node field-identically with only its own slice. `rootNavKeys`
- * attaches only the parent; `nestedMenuKeys` then stops a picker save from appending the four
+ * attaches only the parent; `nestedMenuKeys` then stops a picker save from appending these
  * rows to the root again. `MenuStore.isVisible` hides the accordion when none of its children
  * is visible. On a fresh seed the children land in `FEATURE_BLOCKS` order (calevent, task,
- * relationship); a tenant reorders them in the menu editor.
+ * relationship, absence); a tenant reorders them in the menu editor.
  */
 function calendarTasksMenuParent(children: MenuSpec[]): MenuSpec {
   return {

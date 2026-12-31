@@ -15,7 +15,7 @@ import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 import { showAbsenceDetails } from '@okr/relationship-absence-ui';
 import { ABSENCE_I18N_KEYS } from '@okr/relationship-absence-util';
 
-import { AbsenceListStore } from './absence-list.store';
+import { AbsenceAction, AbsenceListStore } from './absence-list.store';
 
 /**
  * Who is away now or later, for every registered member: name, period and reason, by start. The context menu enters an
@@ -67,6 +67,8 @@ import { AbsenceListStore } from './absence-list.store';
     <ion-content>
       @if (store.isLoading()) {
         <okr-spinner />
+      } @else if (store.loadFailed()) {
+        <okr-empty-list [message]="store.i18n.load_failed()" />
       } @else if (rows().length === 0) {
         <okr-empty-list [message]="emptyText()" />
       } @else {
@@ -138,16 +140,18 @@ export class AbsenceList {
     else this.alertService.error(`AbsenceList.onPopoverDismiss: unknown method ${selectedMethod}`);
   }
 
-  /** Details for everybody; the person, privileged and memberAdmin may also change and delete. */
   protected async showActions(absence: AbsenceModel): Promise<void> {
     const i18n = this.store.i18n;
     const options = createActionSheetOptions(i18n.as_title());
-    options.buttons.push(createActionSheetButton('absence.details', i18n.as_details(), this.imgixBaseUrl, 'eye-on'));
-    if (this.store.mayChange(absence)) {
-      options.buttons.push(createActionSheetButton('absence.edit', i18n.edit(), this.imgixBaseUrl, 'edit'));
-      options.buttons.push(createActionSheetButton('absence.delete', i18n.delete(), this.imgixBaseUrl, 'trash'));
+    const buttons: Record<AbsenceAction, { label: string; icon: string }> = {
+      'absence.details': { label: i18n.as_details(), icon: 'eye-on' },
+      'absence.edit': { label: i18n.edit(), icon: 'edit' },
+      'absence.delete': { label: i18n.delete(), icon: 'trash' },
+      'cancel': { label: i18n.cancel(), icon: 'cancel' },
+    };
+    for (const action of this.store.actions(absence)) {
+      options.buttons.push(createActionSheetButton(action, buttons[action].label, this.imgixBaseUrl, buttons[action].icon));
     }
-    options.buttons.push(createActionSheetButton('cancel', i18n.cancel(), this.imgixBaseUrl, 'cancel'));
 
     const actionSheet = await this.actionSheetController.create(options);
     await actionSheet.present();

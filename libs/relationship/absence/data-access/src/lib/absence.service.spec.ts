@@ -23,7 +23,10 @@ function absence(personKey: string, fromDate: string, toDate: string): AbsenceMo
 }
 
 describe('AbsenceService', () => {
-  let answers: Subject<AbsenceModel[]>;
+  let answers: Subject<{ items: AbsenceModel[]; fromCache: boolean; failed: boolean }>;
+  /** the live query */
+  let searchDataWithMeta: ReturnType<typeof vi.fn>;
+  /** the absences of one person */
   let searchData: ReturnType<typeof vi.fn>;
   let createModel: ReturnType<typeof vi.fn>;
   let updateModel: ReturnType<typeof vi.fn>;
@@ -39,7 +42,9 @@ describe('AbsenceService', () => {
     return service;
   }
 
-  const lastQueryValue = (key: string) => (searchData.mock.lastCall?.[1] as DbQuery[]).find((q) => q.key === key)?.value;
+  /** the server has answered */
+  const answer = (items: AbsenceModel[]) => answers.next({ items, fromCache: false, failed: false });
+  const lastQueryValue = (key: string) => (searchDataWithMeta.mock.lastCall?.[1] as DbQuery[]).find((q) => q.key === key)?.value;
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -48,13 +53,14 @@ describe('AbsenceService', () => {
     appConfig.set({} as AppConfig);
     tenantId.set('scs');
     answers = new Subject();
-    searchData = vi.fn(() => answers);
+    searchDataWithMeta = vi.fn(() => answers);
+    searchData = vi.fn(() => of([]));
     createModel = vi.fn(async () => 'new');
     updateModel = vi.fn(async () => 'upd');
     deleteModel = vi.fn(async () => 'del');
     TestBed.configureTestingModule({
       providers: [
-        { provide: FirestoreService, useValue: { searchData, createModel, updateModel, deleteModel } },
+        { provide: FirestoreService, useValue: { searchData, searchDataWithMeta, createModel, updateModel, deleteModel } },
         { provide: APP_STORE_MIN, useValue: { currentUser, appConfig, tenantId } },
       ],
     });
@@ -65,7 +71,7 @@ describe('AbsenceService', () => {
   it('opens no query while nobody is signed in', () => {
     currentUser.set(undefined);
     const service = create();
-    expect(searchData).not.toHaveBeenCalled();
+    expect(searchDataWithMeta).not.toHaveBeenCalled();
     expect(service.all()).toEqual([]);
   });
 
@@ -73,14 +79,14 @@ describe('AbsenceService', () => {
     appConfig.set({ enabledFeatures: ['calevent'] } as unknown as AppConfig);
     const service = create();
     expect(service.isEnabled()).toBe(false);
-    expect(searchData).not.toHaveBeenCalled();
+    expect(searchDataWithMeta).not.toHaveBeenCalled();
     expect(service.all()).toEqual([]);
   });
 
   it('queries this tenant, not archived, ending today or later', () => {
     create();
-    expect(searchData).toHaveBeenCalledTimes(1);
-    expect(searchData).toHaveBeenCalledWith(
+    expect(searchDataWithMeta).toHaveBeenCalledTimes(1);
+    expect(searchDataWithMeta).toHaveBeenCalledWith(
       'absences', [...getSystemQuery('scs'), { key: 'toDate', operator: '>=', value: '20270103' }], 'toDate', 'asc');
   });
 
@@ -88,27 +94,28 @@ describe('AbsenceService', () => {
     create();
     currentUser.set({ ...user } as UserModel);
     TestBed.tick();
-    expect(searchData).toHaveBeenCalledTimes(1);
+    expect(searchDataWithMeta).toHaveBeenCalledTimes(1);
   });
 
   it('answers the lookups from the one query, ignoring the case of the person key', () => {
     const service = create();
-    answers.next([absence('P1', '20270101', '20270110')]);
+    answer([absence('P1', '20270101', '20270110')]);
     expect(service.current('p1')?.toDate).toBe('20270110');
     expect(service.absenceOn('p1', '20270111')).toBeUndefined();
     expect(service.absencesBetween('p1', '20270109', '20270120')).toHaveLength(1);
-    expect(searchData).toHaveBeenCalledTimes(1);
+    expect(searchDataWithMeta).toHaveBeenCalledTimes(1);
   });
 
   it('is loading until the query has answered, and stays loaded over midnight', () => {
     const service = create();
     expect(service.isLoading()).toBe(true);
     expect(service.all()).toEqual([]);
-    answers.next([]);
+    answer([]);
     expect(service.isLoading()).toBe(false);
     vi.setSystemTime(new Date(2027, 0, 4, 7));
     window.dispatchEvent(new Event('focus'));
     TestBed.tick();
+    expect(searchDataWithMeta).toHaveBeenCalledTimes(2);
     expect(service.isLoading()).toBe(false);
   });
 
@@ -121,9 +128,69 @@ describe('AbsenceService', () => {
     expect(service.isLoading()).toBe(true);
   });
 
+  describe('without a confirmed answer', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+      vi.setSystemTime(new Date(2027, 0, 3, 12));
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('has failed when the query fails, and recovers with the next answer', () => {
+      const service = create();
+      expect(service.loadFailed()).toBe(false);
+      answers.next({ items: [], fromCache: false, failed: true });
+      expect([service.loadFailed(), service.isLoading()]).toEqual([true, false]);
+      expect(service.all()).toEqual([]);
+      answer([absence('p1', '20270101', '20270110')]);
+      expect(service.loadFailed()).toBe(false);
+      expect(service.all()).toHaveLength(1);
+    });
+
+    it('waits for the server while the cache is empty, but not forever', () => {
+      const service = create();
+      answers.next({ items: [], fromCache: true, failed: false });
+      expect([service.loadFailed(), service.isLoading()]).toEqual([false, true]);
+      vi.advanceTimersByTime(10_000);
+      expect([service.loadFailed(), service.isLoading()]).toEqual([true, false]);
+      answer([]);
+      expect([service.loadFailed(), service.isLoading()]).toEqual([false, false]);
+    });
+
+    it('does not wait when the server answers in time', () => {
+      const service = create();
+      answers.next({ items: [], fromCache: true, failed: false });
+      answer([]);
+      vi.advanceTimersByTime(60_000);
+      expect([service.loadFailed(), service.isLoading()]).toEqual([false, false]);
+    });
+
+    it('has failed at once when offline with an empty cache', () => {
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      const service = create();
+      answers.next({ items: [], fromCache: true, failed: false });
+      expect([service.loadFailed(), service.isLoading()]).toEqual([true, false]);
+    });
+
+    it('trusts absences from the cache', () => {
+      const service = create();
+      answers.next({ items: [absence('p1', '20270101', '20270110')], fromCache: true, failed: false });
+      expect([service.loadFailed(), service.isLoading()]).toEqual([false, false]);
+      expect(service.all()).toHaveLength(1);
+    });
+
+    it('has not failed when there is nothing to load any more', () => {
+      const service = create();
+      answers.next({ items: [], fromCache: false, failed: true });
+      currentUser.set(undefined);
+      TestBed.tick();
+      expect([service.loadFailed(), service.isLoading()]).toEqual([false, false]);
+    });
+  });
+
   it('empties the list after signing out', () => {
     const service = create();
-    answers.next([absence('p1', '20270101', '20270110')]);
+    answer([absence('p1', '20270101', '20270110')]);
     expect(service.all()).toHaveLength(1);
     currentUser.set(undefined);
     TestBed.tick();
@@ -135,24 +202,26 @@ describe('AbsenceService', () => {
     ['the window gets the focus', () => window.dispatchEvent(new Event('focus'))],
   ])('moves to the new day when %s', (_, wakeUp) => {
     const service = create();
-    answers.next([absence('p1', '20270101', '20270103')]);
+    answer([absence('p1', '20270101', '20270103')]);
+    const before = service.all();
     vi.setSystemTime(new Date(2027, 0, 4, 7));
     wakeUp();
     TestBed.tick();
     expect(service.today()).toBe('20270104');
     expect(lastQueryValue('toDate')).toBe('20270104');
+    expect(service.all()).toBe(before); // kept until the new query answers
     expect(service.current('p1')).toBeUndefined(); // ended on 20270103, before the new query answers
   });
 
   it('warns about a task for somebody who is away', () => {
     const service = create();
-    answers.next([absence('p1', '20270101', '20270110')]);
+    answer([absence('p1', '20270101', '20270110')]);
     expect(service.forTask(person('p1'), '')?.toDate).toBe('20270110');
   });
 
   it('gives no task warning for oneself or a non-person', () => {
     const service = create();
-    answers.next([absence('own1', '20270101', '20270110'), absence('o1', '20270101', '20270110')]);
+    answer([absence('own1', '20270101', '20270110'), absence('o1', '20270101', '20270110')]);
     expect(service.forTask(person('own1'), '')).toBeUndefined();
     expect(service.forTask(person('o1', 'org'), '')).toBeUndefined();
     expect(service.forTask(undefined, '')).toBeUndefined();
@@ -161,7 +230,7 @@ describe('AbsenceService', () => {
 
   it('answers as before when a listed person key is empty', () => {
     const service = create();
-    answers.next([absence('', '20270101', '20270110')]);
+    answer([absence('', '20270101', '20270110')]);
     expect(service.current('')).toBeUndefined();
     expect(service.current(undefined)).toBeUndefined();
   });

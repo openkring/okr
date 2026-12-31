@@ -53,6 +53,8 @@ Closing the edit modal during 3 to 5 does not stop the work, and the result stil
 period, reason. Filters: name, group (active person members) and a day from today on.
 
 - `AbsenceListStore` drops absences that ended before today itself, as the live query is renewed only after midnight.
+- `AbsenceService` and the group query use `searchDataWithMeta` with `checkAnswer`. After a failure, or when only an empty
+  cache answers, `loadFailed` shows «Die Abwesenheiten konnten nicht geladen werden.» instead of an empty list.
 - Details are open to everybody. Changing and deleting follow `mayChangeAbsence`.
 - Entering an absence for somebody else is for `privileged` and `memberAdmin`. The list hides the menu button from others,
   and the store checks the roles again.
