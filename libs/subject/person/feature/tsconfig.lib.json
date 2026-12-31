@@ -31,6 +31,7 @@
     { "path": "../../../finance/invoice/feature/tsconfig.lib.json" },
     { "path": "../../../instruments/qr-code/feature/tsconfig.lib.json" },
     { "path": "../../../instruments/qr-code/util/tsconfig.lib.json" },
+    { "path": "../../../relationship/absence/ui/tsconfig.lib.json" },
     { "path": "../../../relationship/household/feature/tsconfig.lib.json" },
     { "path": "../../../relationship/household/util/tsconfig.lib.json" },
     { "path": "../../../relationship/membership/data-access/tsconfig.lib.json" },

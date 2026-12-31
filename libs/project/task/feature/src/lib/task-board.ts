@@ -11,6 +11,7 @@ import { TranslatePipe } from '@okr/shared-i18n';
 import { getItemLabel } from '@okr/shared-util-core';
 
 import { AvatarPipe } from '@okr/avatar-ui';
+import { AbsenceIcon } from '@okr/relationship-absence-ui';
 import { isTerminalTaskState, TaskBoardColumn } from '@okr/project-task-util';
 import { TaskMove, TaskStore } from './task.store';
 
@@ -33,7 +34,9 @@ import { TaskMove, TaskStore } from './task.store';
   imports: [
     ImgDirective, AsyncPipe, TranslatePipe, SvgIconPipe, PrettyDatePipe, AvatarPipe,
     CdkDropListGroup, CdkDropList, CdkDrag,
-    IonIcon, IonLabel, IonBadge, IonChip, IonAvatar, ],
+    IonIcon, IonLabel, IonBadge, IonChip, IonAvatar,
+    AbsenceIcon
+  ],
   styles: [`
     .board { display: flex; gap: 12px; padding: 12px; overflow-x: auto; align-items: flex-start; height: 100%; }
     .column { flex: 0 0 280px; display: flex; flex-direction: column; background: var(--ion-color-light); border-radius: 8px; border-top: 3px solid var(--column-accent); }
@@ -80,6 +83,7 @@ import { TaskMove, TaskStore } from './task.store';
                         <ion-avatar>
                           <img okrImg src="{{ task.assignee.modelType + '.' + task.assignee.key | avatar }}" alt="Avatar" />
                         </ion-avatar>
+                        <okr-absence-icon [personKey]="task.assignee.modelType === 'person' ? task.assignee.key : undefined" />
                       }
                       @for(tag of tagsOf(task); track tag) {
                         <ion-chip color="primary"><ion-label>{{ tag }}</ion-label></ion-chip>

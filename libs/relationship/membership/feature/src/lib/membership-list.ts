@@ -12,6 +12,7 @@ import { isVideoEnabledIn } from '@okr/video-util';
 import { SIZE_SM } from '@okr/shared-constants';
 
 import { AvatarPipe } from '@okr/avatar-ui';
+import { AbsenceIcon } from '@okr/relationship-absence-ui';
 import { Menu } from '@okr/cms-menu-feature';
 import { getMainContact, isAdminMember } from '@okr/subject-group-util';
 
@@ -38,7 +39,8 @@ const DEFAULT_LIST_ID = 'memberships';
     ImgDirective, TranslatePipe, AsyncPipe, SvgIconPipe, RellogPipe, AvatarPipe, FullNamePipe,
     Spinner, ListFilter, EmptyList, Menu,
     IonHeader, IonToolbar, IonButtons, IonButton, IonTitle, IonMenuButton, IonIcon,
-    IonLabel, IonContent, IonItem, IonAvatar, IonList, IonPopover, IonNote, IonReorderGroup, IonReorder
+    IonLabel, IonContent, IonItem, IonAvatar, IonList, IonPopover, IonNote, IonReorderGroup, IonReorder,
+    AbsenceIcon
   ],
   styles: [`
     ion-avatar { width: 30px; height: 30px; background-color: var(--ion-color-light); }
@@ -138,7 +140,7 @@ const DEFAULT_LIST_ID = 'memberships';
                   </ion-note>
                 } 
                 <div>
-                  {{membership.memberName1 | fullName:membership.memberName2:nameDisplay()}}
+                  {{membership.memberName1 | fullName:membership.memberName2:nameDisplay()}}<okr-absence-icon [personKey]="membership.memberModelType === 'person' ? membership.memberKey : undefined" />
                   @if(isGroupAdmin(membership)) {
                     <ion-note color="medium">{{ store.i18n.admin_marker() }}</ion-note>
                   }

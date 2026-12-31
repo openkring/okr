@@ -6,7 +6,8 @@ import { MatrixRoom } from '@okr/shared-models';
 import { MultiAvatarPipe, SvgIconPipe } from '@okr/shared-pipes';
 import { fill } from '@okr/shared-util-core';
 
-import { formatMatrixTimestamp, isMatrixPhotoUrl, isOwnNotesRoom, MatrixChatI18n, NotesRoomOwner, splitFavouriteRooms } from '@okr/chat-util';
+import { formatMatrixTimestamp, isMatrixPhotoUrl, isOwnNotesRoom, localpartOf, MatrixChatI18n, NotesRoomOwner, splitFavouriteRooms } from '@okr/chat-util';
+import { AbsenceIcon } from '@okr/relationship-absence-ui';
 
 @Component({
   selector: 'okr-matrix-room-list',
@@ -23,6 +24,7 @@ import { formatMatrixTimestamp, isMatrixPhotoUrl, isOwnNotesRoom, MatrixChatI18n
     IonIcon,
     IonThumbnail,
     IonButton,
+    AbsenceIcon,
 ],
   styles: [`
     :host {
@@ -141,7 +143,7 @@ import { formatMatrixTimestamp, isMatrixPhotoUrl, isOwnNotesRoom, MatrixChatI18n
             }
             <ion-label>
               <div style="display: flex; align-items: center;">
-                <span>{{ isNotes(room) ? i18n().notes_room_name() : room.name }}</span>
+                <span>{{ isNotes(room) ? i18n().notes_room_name() : room.name }}<okr-absence-icon [personKey]="absentKey(room)" /></span>
                 @if (mutedRoomIds().has(room.roomId)) {
                   <ion-icon class="muted-icon" src="{{ muteIcon | svgIcon }}" [attr.aria-label]="i18n().mute_on()" />
                 }
@@ -264,6 +266,11 @@ export class MatrixRoomList {
   protected readonly isNotes = (room: MatrixRoom): boolean => isOwnNotesRoom(room, this.notesOwner());
 
   isPhotoUrl = isMatrixPhotoUrl;
+
+  /** The person whose absence a row shows: the counterpart of a direct chat; a group room shows none. */
+  protected absentKey(room: MatrixRoom): string | undefined {
+    return room.isDirect && !this.isNotes(room) ? localpartOf(room.directUserId) : undefined;
+  }
 
   /**
    * The rooms actually worth showing. `!!`-prefixed and "Empty room" entries are Matrix

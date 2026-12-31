@@ -9,6 +9,7 @@ import { createActionSheetButton, createActionSheetDivider, createActionSheetOpt
 import { convertDateFormatToString, DateFormat, getAvatarInfo, getAvatarInfoForCurrentUser, hasRole, contextMenuId } from '@okr/shared-util-core';
 
 import { AvatarPipe } from '@okr/avatar-ui';
+import { AbsenceIcon } from '@okr/relationship-absence-ui';
 import { Menu } from '@okr/cms-menu-feature';
 import { isTaskCompleted } from '@okr/project-task-util';
 import { TaskBoard } from './task-board';
@@ -31,7 +32,8 @@ import { TaskMove, TaskStore } from './task.store';
     ImgDirective, SvgIconPipe, PrettyDatePipe, AvatarPipe,
     EmptyList, ListFilter, Menu, TaskBoard,
     IonHeader, IonToolbar, IonButtons, IonButton, IonTitle, IonMenuButton, IonIcon,
-    IonLabel, IonContent, IonItem, IonList, IonAvatar, IonTextarea, IonChip, IonPopover
+    IonLabel, IonContent, IonItem, IonList, IonAvatar, IonTextarea, IonChip, IonPopover,
+    AbsenceIcon
   ],
   providers: [TaskStore],
   styles: [`
@@ -134,6 +136,7 @@ import { TaskMove, TaskStore } from './task.store';
                   <ion-avatar>
                     <img okrImg src="{{ task.assignee.modelType + '.' + task.assignee.key | avatar }}" alt="Avatar of the assigned person" />
                   </ion-avatar>
+                  <okr-absence-icon [personKey]="task.assignee.modelType === 'person' ? task.assignee.key : undefined" />
                 }
                 <div class="tags ion-hide-md-down">
                   @for (tag of task.tags.split(','); track tag) {

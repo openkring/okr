@@ -20,6 +20,7 @@
     "@okr/shared-data-access": "*",
     "@okr/avatar-ui": "*",
     "@okr/content-file-transfer-ui": "*",
-    "@okr/content-file-transfer-util": "*"
+    "@okr/content-file-transfer-util": "*",
+    "@okr/relationship-absence-ui": "*"
   }
 }

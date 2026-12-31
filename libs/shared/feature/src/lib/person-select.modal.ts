@@ -11,6 +11,7 @@ import { FullNamePipe, SvgIconPipe } from '@okr/shared-pipes';
 import { ChangeConfirmation, ChangeConfirmationI18n, EmptyList, Header, Spinner, ImgDirective } from '@okr/shared-ui';
 
 import { AvatarPipe } from '@okr/avatar-ui';
+import { AbsenceIcon } from '@okr/relationship-absence-ui';
 import { dismissOverlay } from '@okr/shared-util-angular';
 import { orgRecipientKey, PersonCustomAs } from '@okr/shared-util-core';
 
@@ -39,6 +40,7 @@ const PAGE_SIZE = 50;
     IonContent, IonItem, IonItemDivider, IonLabel, IonAvatar, IonList, IonIcon,
     IonSelect, IonSelectOption, IonCheckbox, ChangeConfirmation,
     IonInfiniteScroll, IonInfiniteScrollContent, IonSegment, IonSegmentButton,
+    AbsenceIcon
   ],
   providers: [PersonSelectStore, OrgSelectStore],
   styles: [`
@@ -134,7 +136,7 @@ const PAGE_SIZE = 50;
                         <img okrImg src="{{ 'person.' + contact.person.okey | avatar:defaultIcon }}" alt="Avatar Logo" />
                       </ion-avatar>
                       <ion-label>
-                        {{ contact.person.firstName | fullName:contact.person.lastName }}
+                        {{ contact.person.firstName | fullName:contact.person.lastName }}<okr-absence-icon [personKey]="contact.person.okey" />
                         <!-- data-driven: the function as typed, or the key of the relationship's type -->
                         @for(name of contact.functions; track name) { <p>{{ name | translate | async }}</p> }
                       </ion-label>
@@ -194,14 +196,14 @@ const PAGE_SIZE = 50;
             <ion-avatar slot="start">
               <img okrImg src="{{ 'person.' + person.okey | avatar:defaultIcon }}" alt="Avatar Logo" />
             </ion-avatar>
-            <ion-label>{{person.firstName | fullName:person.lastName}}</ion-label>
+            <ion-label>{{person.firstName | fullName:person.lastName}}<okr-absence-icon [personKey]="person.okey" /></ion-label>
           </ion-item>
         } @else {
           <ion-item class="item" (click)="select(person)">
             <ion-avatar slot="start">
               <img okrImg src="{{ 'person.' + person.okey | avatar:defaultIcon }}" alt="Avatar Logo" />
             </ion-avatar>
-            <ion-label>{{person.firstName | fullName:person.lastName}}</ion-label>
+            <ion-label>{{person.firstName | fullName:person.lastName}}<okr-absence-icon [personKey]="person.okey" /></ion-label>
           </ion-item>
         }
       </ion-list>

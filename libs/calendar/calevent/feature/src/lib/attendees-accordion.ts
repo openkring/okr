@@ -19,6 +19,7 @@ import { MandateStore, GrantorAttendanceService } from '@okr/relationship-mandat
 import { MANDATE_I18N_KEYS } from '@okr/relationship-mandate-util';
 
 import { AvatarPipe } from '@okr/avatar-ui';
+import { AbsenceIcon } from '@okr/relationship-absence-ui';
 
 /**
  * An accordion component to display a list of attendees related to a specific CalEvent.
@@ -32,7 +33,8 @@ import { AvatarPipe } from '@okr/avatar-ui';
     ImgDirective, NgTemplateOutlet,
     AvatarPipe, FullNamePipe, SvgIconPipe,
     EmptyList, CountPill,
-    IonAccordion, IonItem, IonLabel, IonList, IonAvatar, IonIcon, IonButton, IonNote
+    IonAccordion, IonItem, IonLabel, IonList, IonAvatar, IonIcon, IonButton, IonNote,
+    AbsenceIcon
   ],
   styles: [`
     /* header actions take the header's text colour (contrast of its [color]), not a fixed secondary */
@@ -162,7 +164,7 @@ import { AvatarPipe } from '@okr/avatar-ui';
         <img okrImg src="{{ 'person.' + attendee.person.key | avatar:'person' }}" alt="attendee avatar" />
       </ion-avatar>
       <ion-label>
-        {{ attendee.person.name1 | fullName: attendee.person.name2 }}
+        {{ attendee.person.name1 | fullName: attendee.person.name2 }}<okr-absence-icon [personKey]="attendee.person.key" [date]="calevent().startDate" />
         @if(actedForNote(attendee); as note) { <ion-note class="acted-for">{{ note }}</ion-note> }
       </ion-label>
       @if(canEdit()) {

@@ -36,6 +36,7 @@
     "@okr/tenant-feature": "*",
     "@okr/subject-person-data-access": "*",
     "@okr/video-feature": "*",
-    "@okr/video-util": "*"
+    "@okr/video-util": "*",
+    "@okr/relationship-absence-ui": "*"
   }
 }

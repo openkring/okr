@@ -10,6 +10,7 @@ import { coerceBoolean, DateFormat, getTodayStr, hasRole, isOngoing } from '@okr
 import { createActionSheetButton, createActionSheetOptions } from '@okr/shared-util-angular';
 
 import { AvatarPipe } from '@okr/avatar-ui';
+import { AbsenceIcon } from '@okr/relationship-absence-ui';
 
 import { MembershipStore } from './membership.store';
 
@@ -20,7 +21,8 @@ import { MembershipStore } from './membership.store';
     ImgDirective, TranslatePipe, RellogPipe, AsyncPipe, SvgIconPipe, AvatarPipe, FullNamePipe,
     EmptyList,
     IonAccordion, IonItem, IonLabel, IonIcon, IonList, IonButton, IonThumbnail,
-    IonSelect, IonSelectOption
+    IonSelect, IonSelectOption,
+    AbsenceIcon
   ],
   providers: [MembershipStore],
   styles: [`
@@ -60,7 +62,7 @@ import { MembershipStore } from './membership.store';
               <ion-thumbnail slot="start">
                 <img okrImg src="{{ 'person.' + member.memberKey | avatar:'membership' }}" alt="membership avatar" />
               </ion-thumbnail>
-              <ion-label>{{member.memberName1 | fullName:member.memberName2}}</ion-label>      
+              <ion-label>{{member.memberName1 | fullName:member.memberName2}}<okr-absence-icon [personKey]="member.memberModelType === 'person' ? member.memberKey : undefined" /></ion-label>      
               <ion-label>{{ member.relLog | rellog }}</ion-label>
             </ion-item>
           }

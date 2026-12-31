@@ -12,6 +12,7 @@ import { SIZE_MD } from '@okr/shared-constants';
 import { TranslatePipe } from '@okr/shared-i18n';
 
 import { AvatarPipe } from '@okr/avatar-ui';
+import { AbsenceIcon } from '@okr/relationship-absence-ui';
 import { Menu, MenuItemsStore } from '@okr/cms-menu-feature';
 
 import { PersonActionsService } from './person-actions.service';
@@ -28,7 +29,8 @@ type PersonSortField = 'name' | 'phone' | 'email';
     IonHeader, IonToolbar, IonButtons, IonButton, IonTitle, IonMenuButton, IonIcon,
     IonLabel, IonContent, IonItem, IonPopover,
     IonAvatar, IonList,
-    IonInfiniteScroll, IonInfiniteScrollContent
+    IonInfiniteScroll, IonInfiniteScrollContent,
+    AbsenceIcon
   ],
   providers: [PersonStore, PersonActionsService],
   styles: [`
@@ -99,7 +101,7 @@ type PersonSortField = 'name' | 'phone' | 'email';
               <ion-avatar slot="start">
                 <img okrImg src="{{ personModelName + '.' + person.okey | avatar:personModelName }}" alt="Avatar Logo" />
               </ion-avatar>
-              <ion-label>{{person.firstName | fullName:person.lastName:nameDisplay()}}</ion-label>
+              <ion-label>{{person.firstName | fullName:person.lastName:nameDisplay()}}<okr-absence-icon [personKey]="person.okey" /></ion-label>
               @if(showsPhotoFlag(person)) {
                 <ion-icon slot="end" class="photo-flag" src="{{ photoFlagIcon(person) | svgIcon }}"
                   [title]="(photoFlagLabel(person) | translate | async) ?? ''" />

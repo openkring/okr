@@ -9,6 +9,7 @@ import { PrettyDatePipe, SvgIconPipe } from '@okr/shared-pipes';
 import { TaskModel, TasksConfig, TasksSection } from '@okr/shared-models';
 
 import { AvatarPipe } from '@okr/avatar-ui';
+import { AbsenceIcon } from '@okr/relationship-absence-ui';
 import { isTaskCompleted } from '@okr/project-task-util';
 
 import { TasksStore } from './tasks-section.store';
@@ -37,7 +38,8 @@ import { reservedListHeight } from './list-reservation';
   imports: [
     ImgDirective, SvgIconPipe, PrettyDatePipe, AvatarPipe,
     OptionalCardHeader, Spinner, EmptyList, MoreButton,
-    IonCard, IonCardContent, IonLabel
+    IonCard, IonCardContent, IonLabel,
+    AbsenceIcon
   ],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   template: `
@@ -71,6 +73,7 @@ import { reservedListHeight } from './list-reservation';
                                 <ion-avatar>
                                     <img okrImg src="{{ task.assignee.modelType + '.' + task.assignee.key | avatar }}" alt="Avatar of the assigned person" />
                                 </ion-avatar>
+                                <okr-absence-icon [personKey]="task.assignee.modelType === 'person' ? task.assignee.key : undefined" />
                                 }
                             </ion-item>
                         }

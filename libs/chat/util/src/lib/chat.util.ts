@@ -296,6 +296,11 @@ export function groupKeyFromRoomAlias(alias: string | undefined): string | undef
   return localpart?.startsWith('group_') ? localpart.slice('group_'.length) : undefined;
 }
 
+/** The lower-cased localpart of a Matrix user id: for one of our users, the person key. '' for undefined. */
+export function localpartOf(userId: string | undefined): string {
+  return userId?.split(':')[0].replace(/^@/, '').toLowerCase() ?? '';
+}
+
 /**
  * Matrix accounts are ONE per person across all tenants (shared homeserver), so the joined-room
  * list mixes every tenant's chats. This keeps only the rooms of the tenant whose app is running.
@@ -375,7 +380,7 @@ export function filterRoomsOfTenant<T extends {
     const alias = r.topic?.toLowerCase();
     if (alias?.startsWith('#group_')) return roomIds.has(r.roomId) || aliases.has(alias.split(':')[0]);
     if (r.directUserId) {
-      const localpart = r.directUserId.split(':')[0].replace(/^@/, '').toLowerCase();
+      const localpart = localpartOf(r.directUserId);
       return !isBridgeGhost(localpart) && personKeys.has(localpart);
     }
     // Explicit `false` only: undefined means an entry from a code path that does not track
@@ -398,7 +403,7 @@ export function filterRoomsOfTenant<T extends {
 export function bridgedRoomsToOffer<T extends { tenants?: string[]; directUserId?: string; creator?: string }>(rooms: T[]): T[] {
   return rooms.filter(r => {
     if (r.tenants?.length) return false;
-    const counterpart = r.directUserId?.split(':')[0].replace(/^@/, '').toLowerCase();
+    const counterpart = localpartOf(r.directUserId);
     return (!!counterpart && isBridgeGhost(counterpart)) || isBridgedRoom(r.creator);
   });
 }

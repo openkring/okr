@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bridgedRoomsToOffer, buildReceiptAriaLabel, buildReceiptRows, filterRoomsOfTenant, isDirectRoomOfTenant, shouldClaimDirectRoom, isBridgedRoom, isForeignRoom, serverNameOf, isRoomClassifiable, isBridgeGhost, hashUserIdToColor, formatReceiptTime, isRenderableChatEvent, linkifyText, resolveMatrixDisplayName, canPostWithPower, groupRoomAliasLocalpart, groupKeyFromRoomAlias, isRoomGoneError, isAbortError, isTransportFailure, askRoomAliasLocalpart, shouldDeferAskRoom, findGroupOfRoom, fileTransferKeyOf, isFileTransferCardBody, fileTransferCardOf, isFileTransferBot, fileTransferRoomPreset, isFileReadable, fileTransferCardStatusOf } from './chat.util';
+import { bridgedRoomsToOffer, buildReceiptAriaLabel, buildReceiptRows, filterRoomsOfTenant, isDirectRoomOfTenant, shouldClaimDirectRoom, isBridgedRoom, isForeignRoom, serverNameOf, isRoomClassifiable, isBridgeGhost, hashUserIdToColor, formatReceiptTime, isRenderableChatEvent, linkifyText, resolveMatrixDisplayName, canPostWithPower, groupRoomAliasLocalpart, groupKeyFromRoomAlias, isRoomGoneError, isAbortError, isTransportFailure, askRoomAliasLocalpart, shouldDeferAskRoom, findGroupOfRoom, fileTransferKeyOf, isFileTransferCardBody, fileTransferCardOf, isFileTransferBot, fileTransferRoomPreset, isFileReadable, fileTransferCardStatusOf, localpartOf } from './chat.util';
 
 describe('buildReceiptAriaLabel', () => {
   it('returns empty string for no receipts', () => {
@@ -787,5 +787,12 @@ describe('isTransportFailure', () => {
     expect(isTransportFailure('M_FORBIDDEN: You are not in this room')).toBe(false);
     expect(isTransportFailure('M_LIMIT_EXCEEDED: Too Many Requests')).toBe(false);
     expect(isTransportFailure('unknown')).toBe(false);
+  });
+});
+
+describe('localpartOf', () => {
+  it('takes the lower-cased localpart of a Matrix user id', () => {
+    expect(localpartOf('@AbC1:matrix.example.org')).toBe('abc1');
+    expect(localpartOf(undefined)).toBe('');
   });
 });
