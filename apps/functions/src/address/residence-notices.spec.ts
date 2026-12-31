@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { SYSTEM_AUTHOR } from '../workflow/activity';
-import { movePushText, moveTask, moveTaskId, moveTaskName, moveTaskNotes, MoveNotice, noticeRecipients } from './residence-notices';
+import { movePushText, moveTask, moveTaskId, moveTaskName, moveTaskNotes, MoveNotice, noticeAdmins, noticeRecipients } from './residence-notices';
 
 const base: MoveNotice = {
   kind: 'move', parentKey: 'person.p1', parentName: 'Anna Muster', parentTenants: ['A', 'B'],
@@ -14,18 +14,30 @@ describe('noticeRecipients', () => {
     expect(noticeRecipients(base)).toEqual({ taskTenants: ['A', 'B'], pushPerson: undefined });
   });
 
-  it('admin of A on a person: push to the person, tasks for tenants except A', () => {
-    expect(noticeRecipients({ ...base, recorder: { personKey: 'x', isOwner: false, tenantId: 'A' } })).toEqual({ taskTenants: ['B'], pushPerson: 'p1' });
+  it('admin of A on a person: push to the person, task for A only', () => {
+    expect(noticeRecipients({ ...base, recorder: { personKey: 'x', isOwner: false, tenantId: 'A' } })).toEqual({ taskTenants: ['A'], pushPerson: 'p1' });
   });
 
-  it('admin of A on a person in A only: no tasks, push', () => {
+  it('admin of A on a person in A only: task for A, push', () => {
     expect(noticeRecipients({ ...base, parentTenants: ['A'], recorder: { personKey: 'x', isOwner: false, tenantId: 'A' } }))
-      .toEqual({ taskTenants: [], pushPerson: 'p1' });
+      .toEqual({ taskTenants: ['A'], pushPerson: 'p1' });
   });
 
-  it('org recorded by privileged of B with tenants [A, B]: tasks for A only, no push', () => {
+  it('org recorded by privileged of B with tenants [A, B]: task for B only, no push', () => {
     expect(noticeRecipients({ ...base, parentKey: 'org.o1', recorder: { personKey: 'x', isOwner: false, tenantId: 'B' } }))
-      .toEqual({ taskTenants: ['A'], pushPerson: undefined });
+      .toEqual({ taskTenants: ['B'], pushPerson: undefined });
+  });
+});
+
+describe('noticeAdmins', () => {
+  const admins = [{ key: 'x' }, { key: 'adm1' }] as never[];
+
+  it('leaves out the admin who recorded the move', () => {
+    expect(noticeAdmins({ recorder: { personKey: 'x', isOwner: false, tenantId: 'A' } }, admins)).toEqual([{ key: 'adm1' }]);
+  });
+
+  it('owner: every admin, also the owner themself', () => {
+    expect(noticeAdmins({ recorder: { personKey: 'x', isOwner: true, tenantId: 'A' } }, admins)).toEqual(admins);
   });
 });
 

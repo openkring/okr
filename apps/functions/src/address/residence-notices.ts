@@ -36,13 +36,21 @@ export interface MoveNotice {
 
 export const MOVE_NOTICE_TAG = 'umzug';
 
-/** Who is told, per spec §6.4. Pure. */
+/**
+ * Who is told, per spec §6.4. Pure. The owner's own move: every tenant of the parent. Recorded by an
+ * admin: only the tenant it was recorded in (decision 2026-12-31), not the parent's other tenants.
+ */
 export function noticeRecipients(n: MoveNotice): { taskTenants: string[]; pushPerson: string | undefined } {
   const all = [...new Set(n.parentTenants)];
   if (n.recorder.isOwner) return { taskTenants: all, pushPerson: undefined };
-  const taskTenants = all.filter((t) => t !== n.recorder.tenantId);
+  const taskTenants = all.filter((t) => t === n.recorder.tenantId);
   const isPerson = n.parentKey.startsWith('person.');
   return { taskTenants, pushPerson: isPerson ? n.parentKey.substring('person.'.length) : undefined };
+}
+
+/** The memberAdmins that get a task: an admin who recorded the move gets none about their own entry. Pure. */
+export function noticeAdmins(n: Pick<MoveNotice, 'recorder'>, admins: AvatarInfo[]): AvatarInfo[] {
+  return n.recorder.isOwner ? admins : admins.filter((a) => a.key !== n.recorder.personKey);
 }
 
 /** Deterministic task id: a retried callable writes the same ids, so `create()` cannot duplicate. */
@@ -119,7 +127,7 @@ export async function sendMoveNotices(db: Firestore, n: MoveNotice): Promise<voi
           logger.info(`residence-notices: tenant ${tenantId} has no memberAdmin, no task for ${n.parentKey}`);
           continue;
         }
-        for (const admin of admins) {
+        for (const admin of noticeAdmins(n, admins)) {
           const doc = moveTask(n, tenantId, admin, recorderName);
           const clean = Object.fromEntries(Object.entries(doc).filter(([, v]) => v !== undefined));
           try {
