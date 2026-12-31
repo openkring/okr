@@ -140,7 +140,7 @@ const DEFAULT_LIST_ID = 'memberships';
                   </ion-note>
                 } 
                 <div>
-                  {{membership.memberName1 | fullName:membership.memberName2:nameDisplay()}}<okr-absence-icon [personKey]="membership.memberModelType === 'person' ? membership.memberKey : undefined" />
+                  {{membership.memberName1 | fullName:membership.memberName2:nameDisplay()}}<okr-absence-icon [personKey]="membership.memberModelType === 'person' ? membership.memberKey : undefined" />&ngsp;
                   @if(isGroupAdmin(membership)) {
                     <ion-note color="medium">{{ store.i18n.admin_marker() }}</ion-note>
                   }

@@ -43,6 +43,7 @@
     "@okr/video-data-access": "*",
     "@okr/video-feature": "*",
     "@okr/video-util": "*",
-    "@okr/relationship-absence-ui": "*"
+    "@okr/relationship-absence-ui": "*",
+    "@okr/relationship-absence-data-access": "*"
   }
 }

@@ -6,7 +6,7 @@ import { ActionSheetController, ActionSheetOptions, IonAccordion, IonAvatar, Ion
 import { Attendee, CalEventModel, InvitationModel, MembershipModel, UserModel } from '@okr/shared-models';
 import { FullNamePipe, SvgIconPipe } from '@okr/shared-pipes';
 import { CountPill, EmptyList, ImgDirective } from '@okr/shared-ui';
-import { coerceBoolean, fill, getAttendanceColor, getAttendanceIcon, getAvatarInfoForCurrentUser, isOngoing, isPerson } from '@okr/shared-util-core';
+import { coerceBoolean, fill, getAttendanceColor, getAttendanceIcon, getAvatarInfoForCurrentUser, getCaleventLastDay, isOngoing, isPerson } from '@okr/shared-util-core';
 import { createActionSheetButton, createActionSheetOptions, error, showToast } from '@okr/shared-util-angular';
 import { PersonSelectModal, PersonSelectResult } from '@okr/shared-feature';
 import { ENV } from '@okr/shared-config';
@@ -19,6 +19,7 @@ import { MandateStore, GrantorAttendanceService } from '@okr/relationship-mandat
 import { MANDATE_I18N_KEYS } from '@okr/relationship-mandate-util';
 
 import { AvatarPipe } from '@okr/avatar-ui';
+import { AbsenceService } from '@okr/relationship-absence-data-access';
 import { AbsenceIcon } from '@okr/relationship-absence-ui';
 
 /**
@@ -133,7 +134,7 @@ import { AbsenceIcon } from '@okr/relationship-absence-ui';
       <ion-list lines="none">
         @for(option of grantorOptions(); track option.key) {
           <ion-item lines="none">
-            <ion-label>{{ option.name }}</ion-label>
+            <ion-label>{{ option.name }}<okr-absence-icon [personKey]="eventDays().isPast ? undefined : option.key" [date]="eventDays().from" [until]="eventDays().until" /></ion-label>
             @if(option.state !== 'declined') {
               <ion-icon slot="end" class="answer-icon" color="danger" src="{{'cancel' | svgIcon }}"
                 [attr.aria-label]="unattendLabel(option.name)" [title]="unattendLabel(option.name)" (click)="answerFor(option.key, 'declined')" />
@@ -164,7 +165,7 @@ import { AbsenceIcon } from '@okr/relationship-absence-ui';
         <img okrImg src="{{ 'person.' + attendee.person.key | avatar:'person' }}" alt="attendee avatar" />
       </ion-avatar>
       <ion-label>
-        {{ attendee.person.name1 | fullName: attendee.person.name2 }}<okr-absence-icon [personKey]="attendee.person.key" [date]="calevent().startDate" />
+        {{ attendee.person.name1 | fullName: attendee.person.name2 }}<okr-absence-icon [personKey]="eventDays().isPast ? undefined : attendee.person.key" [date]="eventDays().from" [until]="eventDays().until" />
         @if(actedForNote(attendee); as note) { <ion-note class="acted-for">{{ note }}</ion-note> }
       </ion-label>
       @if(canEdit()) {
@@ -180,6 +181,7 @@ export class AttendeesAccordion {
   private toastController = inject(ToastController);
   private firestoreService = inject(FirestoreService);
   private invitationService = inject(InvitationService);
+  private absenceService = inject(AbsenceService);
   protected readonly i18n = inject(I18nService).translateAll(CALEVENT_I18N_KEYS) as CaleventI18n;
   private mandateStore = inject(MandateStore);
   private grantorAttendance = inject(GrantorAttendanceService);
@@ -252,6 +254,13 @@ export class AttendeesAccordion {
   protected waitingLabel = computed(() =>
     fill(this.i18n.attendance_waiting_count(), { count: this.split().waiting.length })
   );
+
+  /** The days of the event whose absences are shown; none once it is over. */
+  protected readonly eventDays = computed(() => {
+    const calevent = this.calevent();
+    const until = getCaleventLastDay(calevent);
+    return { from: calevent.startDate, until, isPast: until < this.absenceService.today() };
+  });
 
   /******************************* actions *************************************** */
   /**
