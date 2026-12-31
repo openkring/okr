@@ -3726,6 +3726,7 @@ def absence(pk="pA", by=None, **extra):
     return d
 seed("absences/abRead", absence())
 seed("absences/abT2", absence("pB", tenants=["t2"]))
+seed("absences/abW", absence("pW"))
 seed("absences/abOp", absence("pO2", tenants=["bka"]))
 for _id in ("abEdit", "abFrozen", "abDelSelf", "abDelM", "abDelP", "abDelOther", "abNoDelete"):
     seed(f"absences/{_id}", absence())
@@ -3743,6 +3744,10 @@ def _ab_create(doc_id, d, token):
     return _allowed(req(POST, f"absences?documentId={doc_id}", token=token, data=body(d)))
 def _ab_patch(doc_id, fields, token):
     return _allowed(req(PATCH, f"absences/{doc_id}", token=token, data=body(fields), mask=list(fields)))
+def _ab_create_no(doc_id, d, token):  # denied: exactly 403, so a typo (404, 409, 400) never passes as a denial
+    return _ab_denied(req(POST, f"absences?documentId={doc_id}", token=token, data=body(d)))
+def _ab_patch_no(doc_id, fields, token, removed=()):
+    return _ab_denied(req(PATCH, f"absences/{doc_id}", token=token, data=body(fields), mask=[*fields, *removed]))
 def _ab_get(doc_id, token):
     return _allowed(req(GET, f"absences/{doc_id}", token=token))
 def _ab_denied(code):
@@ -3795,14 +3800,14 @@ def test_absence_member_creates_own():
 def test_absence_admins_create_for_other():
     return _ab_create("abC2", absence(by="pM"), M) and _ab_create("abC3", absence(by="pAbPriv"), ABPRIV) and _ab_create("abC4", absence(by="pD"), D)
 def test_absence_member_cannot_create_for_other():
-    return (not _ab_create("abN1", absence(by="pE"), E) and not _ab_create("abN2", absence(), E)
-            and not _ab_create("abN3", absence(by="pAbGA"), ABGA))
+    return (_ab_create_no("abN1", absence(by="pE"), E) and _ab_create_no("abN2", absence(), E)
+            and _ab_create_no("abN3", absence(by="pAbGA"), ABGA))
 def test_absence_signed_out_or_foreign_cannot_create():
-    return (not _ab_create("abN4", absence(), None) and not _ab_create("abN5", absence(by="pB"), B)
-            and not _ab_create("abN6", absence(tenants=["t2"]), A))
+    return (_ab_create_no("abN4", absence(), None) and _ab_create_no("abN5", absence(by="pB"), B)
+            and _ab_create_no("abN6", absence(tenants=["t2"]), A))
 def test_absence_caller_without_person_key_cannot_create():
-    return (not _ab_create("abN7", absence("", by=""), ABNOPK) and not _ab_create("abN8", {**absence(), "createdByKey": ""}, P)
-            and not _ab_create("abN9", absence(), ABNOPK))
+    return (_ab_create_no("abN7", absence("", by=""), ABNOPK) and _ab_create_no("abN8", {**absence(), "createdByKey": ""}, P)
+            and _ab_create_no("abN9", absence(), ABNOPK))
 def _absence_create_denied(name, **extra):
     d = {k: v for k, v in absence(**extra).items() if v is not None}  # None = field missing
     return _ab_denied(req(POST, f"absences?documentId=abX_{name}", token=A, data=body(d)))
@@ -3814,13 +3819,22 @@ def test_absence_create_person_must_match_key():
 def test_absence_create_bad_dates_denied():
     return (_absence_create_denied("d1", fromDate="20270115") and _absence_create_denied("d2", toDate="")
             and _absence_create_denied("d3", toDate=None) and _absence_create_denied("d4", fromDate="2027-01-02")
-            and _absence_create_denied("d5", toDate=20270114))
+            and _absence_create_denied("d5", toDate=20270114)
+            and _absence_create_denied("d6", toDate="20270114x") and _absence_create_denied("d7", fromDate="20270102x"))  # only the pattern rejects these
+def test_absence_create_invalid_person_key_denied():
+    return _ab_create_no("abX_k1", absence("", by="pM"), M) and _ab_create_no("abX_k2", absence("a/b", by="pM"), M)
+def test_absence_free_text_beside_reason_denied():
+    return (all(_absence_create_denied(f"n{i}", **f) for i, f in enumerate(({"notes": "x"}, {"tags": "x"}, {"notes": None}, {"tags": None})))
+            and all(_ab_patch_no("abFrozen", f, t) for t in (A, M) for f in ({"notes": "x"}, {"tags": "x"})))
+def test_absence_system_tenant_denied_for_operator():
+    return (_ab_create_no("abX_sys", absence("pO", tenants=["system"]), ABOP) and _ab_patch_no("abOp", {"tenants": ["system"]}, ABOP)
+            and _ab_create("abOpOwn", absence("pO", tenants=["bka"]), ABOP))
 def test_absence_create_bad_reason_denied():
     return (_absence_create_denied("r1", reason="x" * 101) and _absence_create_denied("r2", reason=["x"])
             and _absence_create_denied("r3", reason=None))
 def test_absence_create_created_by_somebody_else_denied():
     return (_absence_create_denied("c1", createdByKey="pE") and _absence_create_denied("c2", createdByKey=None)
-            and not _ab_create("abX_c3", absence(by="pA"), M))
+            and _ab_create_no("abX_c3", absence(by="pA"), M))
 def test_absence_create_archived_denied():
     return _absence_create_denied("a1", isArchived=True) and _absence_create_denied("a2", isArchived=None)
 
@@ -3831,33 +3845,41 @@ def test_absence_person_edits_dates_and_reason():
 def test_absence_admins_edit_for_other():
     return all(_ab_patch("abEdit", absence(toDate="20270121"), t) for t in (M, P, D))
 def test_absence_member_cannot_edit_other():
-    return (not any(_ab_patch("abFrozen", {"reason": "X"}, t) for t in (E, ABGA, ABNOPK, B, None))
-            and not _ab_patch("abT2", {"reason": "X"}, D) and not _ab_patch("abFrozen", {"reason": "X"}, ABOP))
+    return (all(_ab_patch_no("abFrozen", {"reason": "X"}, t) for t in (E, ABGA, ABNOPK, B, None))
+            and _ab_patch_no("abT2", {"reason": "X"}, D) and _ab_patch_no("abFrozen", {"reason": "X"}, ABOP))
 def test_absence_person_deletes_by_archiving():
     return _ab_patch("abDelSelf", absence(isArchived=True), A)
 def test_absence_admins_delete_by_archiving():
     return _ab_patch("abDelM", absence(isArchived=True), M) and _ab_patch("abDelP", absence(isArchived=True), P)
 def test_absence_member_cannot_archive_other():
-    return not _ab_patch("abDelOther", {"isArchived": True}, E) and not _ab_patch("abDelOther", {"isArchived": True}, B)
+    return _ab_patch_no("abDelOther", {"isArchived": True}, E) and _ab_patch_no("abDelOther", {"isArchived": True}, B)
 def test_absence_update_frozen_fields_denied():
-    return not any(_ab_patch("abFrozen", f, t) for t in (A, M, D) for f in (
+    return all(_ab_patch_no("abFrozen", f, t) for t in (A, M, D) for f in (
         {"personKey": "pE"}, {"personKey": "pE", "person": {"key": "pE", "name1": "E"}}, {"person": {"key": "pE", "name1": "E"}},
         {"tenants": ["t1", "t2"]}, {"tenants": ["t2"]}, {"tenants": []}, {"createdByKey": "pE"}, {"createdByKey": "pM"}))
+def test_absence_update_tenant_move_denied():
+    # callers in both tenants: only `d.tenants == old.tenants` stops them
+    return (_ab_patch_no("abFrozen", {"tenants": ["t2"]}, X) and _ab_patch_no("abW", {"tenants": ["t2"]}, jwt("uidW"))
+            and _ab_patch("abW", {"reason": "Reise"}, jwt("uidW")))
+def test_absence_update_archive_flag_must_be_bool():
+    return (all(_ab_patch_no("abFrozen", {"isArchived": v}, t) for t in (A, M) for v in (None, "x", 1))
+            and all(_ab_patch_no("abFrozen", {}, t, removed=["isArchived"]) for t in (A, M))
+            and _ab_patch_no("abOp", {"isArchived": None}, ABOP))
 def test_absence_update_bad_shape_denied():
-    return not any(_ab_patch("abFrozen", f, A) for f in ({"toDate": "20260101"}, {"toDate": ""}, {"reason": "x" * 101}, {"isArchived": True, "reason": "x" * 101}))
+    return all(_ab_patch_no("abFrozen", f, A) for f in ({"toDate": "20260101"}, {"toDate": ""}, {"reason": "x" * 101}, {"isArchived": True, "reason": "x" * 101}))
 def test_absence_unarchive_denied():
-    return not any(_ab_patch("abArcSelf", {"isArchived": False}, t) for t in (A, E, M, P, D, ABOP))
+    return all(_ab_patch_no("abArcSelf", {"isArchived": False}, t) for t in (A, E, M, P, D, ABOP))
 def test_absence_archived_cannot_be_edited():
-    return not any(_ab_patch("abArcEdit", absence(isArchived=True, reason="X"), t) for t in (A, M, D))
+    return all(_ab_patch_no("abArcEdit", absence(isArchived=True, reason="X"), t) for t in (A, M, D))
 def test_absence_operator_unarchives():
-    return not _ab_patch("abArcOpBack", {"isArchived": False}, ABOPM) and _ab_patch("abArcOpBack", {"isArchived": False}, ABOP)
+    return _ab_patch_no("abArcOpBack", {"isArchived": False}, ABOPM) and _ab_patch("abArcOpBack", {"isArchived": False}, ABOP)
 def test_absence_client_cannot_delete():
     return (all(_ab_denied(req(DELETE, "absences/abNoDelete", token=t)) for t in (A, E, M, P, D, None))
             and _ab_denied(req(DELETE, "absences/abOp", token=ABOP)))
 def test_absence_write_lock():
     seed("security/lock", {"at": "x"})
     try:
-        return (not _ab_create("abLock", absence(), A) and not _ab_patch("abFrozen", {"reason": "Lock"}, A)
+        return (_ab_create_no("abLock", absence(), A) and _ab_patch_no("abFrozen", {"reason": "Lock"}, A)
                 and _ab_patch("abOp", {"reason": "Lock"}, ABOP))
     finally:
         assert req(DELETE, "security/lock", token=OWNER) == 200

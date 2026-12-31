@@ -1104,11 +1104,13 @@ service cloud.firestore {
     }
     // Abwesenheit (spec 1.254 §4): whole days a person is away, exactly one tenant, never deleted by a client
     // (deleting sets isArchived). `reason` is free text every member of the tenant can read. The caller's person key is
-    // bound once per evaluation as `pk` (1000-expression limit).
+    // bound once per evaluation as `pk` (1000-expression limit). `isArchived` must stay a bool, else no client could read
+    // the record any more; `notes` and `tags` stay empty, the app never fills them and every member could read them.
     function absenceShapeOk(d) {
-      return d.tenants.size() == 1 && isDocKey(d.personKey) && d.person.key == d.personKey
+      return d.tenants.size() == 1 && d.tenants != ['system'] && isDocKey(d.personKey) && d.person.key == d.personKey
              && d.fromDate.matches('[0-9]{8}') && d.toDate.matches('[0-9]{8}') && d.fromDate <= d.toDate
-             && d.reason is string && d.reason.size() <= 100;
+             && d.reason is string && d.reason.size() <= 100
+             && d.isArchived is bool && d.notes == '' && d.tags == '';
     }
     // Create: by the person themself, or privileged / memberAdmin on their behalf; createdByKey == caller.
     function absenceCreateOk(d, pk) {
