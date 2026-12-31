@@ -4,7 +4,7 @@ import type { Field, FieldType } from '@okr/shared-models';
 import { newTemplateVersion } from './pdf-template.util';
 import { newTemplateField, withFieldOrder } from './template-editor.util';
 import { checkTemplateFields, type TemplateFinding } from './template-fields.util';
-import { DRAFT_CONTENT, forgottenHalf, isSameDraft, passesFieldCheck, type PublishSteps, runPublish, storedPreviewVersion } from './template-publish.util';
+import { DRAFT_CONTENT, forgottenHalf, isSameDraft, isTemplateLoaded, passesFieldCheck, type PublishSteps, runPublish, storedPreviewVersion } from './template-publish.util';
 
 const parse = Handlebars.parse;
 const field = (key: string, type: FieldType = 'text', extra: object = {}) =>
@@ -147,6 +147,22 @@ describe('runPublish', () => {
     }
     const { steps } = setup({ publish: async () => false });
     expect(await runPublish(steps)).toBeUndefined();
+  });
+});
+
+describe('isTemplateLoaded', () => {
+  const v1 = newTemplateVersion(1);
+
+  it('is false until the template, its versions and the published one of them are here', () => {
+    expect(isTemplateLoaded(undefined, [v1])).toBe(false);
+    expect(isTemplateLoaded({ currentVersion: 1 }, undefined)).toBe(false);
+    expect(isTemplateLoaded({ currentVersion: 1 }, [])).toBe(false);
+    expect(isTemplateLoaded({ currentVersion: 2 }, [v1])).toBe(false);
+  });
+
+  it('is true with the published version, and for a template that was never published', () => {
+    expect(isTemplateLoaded({ currentVersion: 1 }, [v1])).toBe(true);
+    expect(isTemplateLoaded({ currentVersion: 0 }, [])).toBe(true);
   });
 });
 
