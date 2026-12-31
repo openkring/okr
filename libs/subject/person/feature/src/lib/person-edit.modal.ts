@@ -33,7 +33,7 @@ import { AppStore } from '@okr/shared-feature';
     Header, ChangeConfirmation, PersonForm,
     AvatarToolbar, AddressesAccordion, CommentsAccordion,
     OwnershipAccordion, MembershipAccordion, WorkrelAccordion,
-    ReservationsAccordion, DocumentsAccordion, PersonalRelAccordion, PersonFinanceAccordions,
+    ReservationsAccordion, DocumentsAccordion, PersonDocumentsAccordion, PersonalRelAccordion, PersonFinanceAccordions,
     IonContent, IonAccordionGroup, IonCard, IonCardContent
   ],
   providers: [PersonStore],
