@@ -3,11 +3,13 @@ import { isPlatformBrowser } from '@angular/common';
 import { DomSanitizer } from '@angular/platform-browser';
 import { IonButton, IonCard, IonCardContent, IonSpinner } from '@ionic/angular';
 
+import { ENV } from '@okr/shared-config';
+import { AppStore } from '@okr/shared-feature';
 import { I18nService } from '@okr/shared-i18n';
 import { IframeSection } from '@okr/shared-models';
 import { OptionalCardHeader, Spinner } from '@okr/shared-ui';
 import { isIosApp } from '@okr/shared-util-angular';
-import { DateFormat, fill, getSafeFrameUrl, getTodayStr, isOwnEmbedPath } from '@okr/shared-util-core';
+import { DateFormat, fill, getSafeFrameUrl, getTodayStr, isOwnEmbedPath, publicAppOrigin } from '@okr/shared-util-core';
 import {
   IFRAME_SECTION_I18N_KEYS, IFRAME_TIMEOUT_MS, IframeEvent, iframeHeightCss, iframeHost, iframeLoadEvent, iframeProblemOf, IframeSectionI18n, IframeState,
   initialIframeState, isFramableInIosApp, nextIframeState
@@ -97,6 +99,8 @@ import {
 export class IframeSectionComponent {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly document = inject(DOCUMENT);
+  private readonly appStore = inject(AppStore);
+  private readonly isPortal = inject(ENV).tenantMode === 'runtime';
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   protected readonly i18n: IframeSectionI18n = inject(I18nService).translateAll(IFRAME_SECTION_I18N_KEYS);
 
@@ -106,7 +110,16 @@ export class IframeSectionComponent {
   protected height = computed(() => iframeHeightCss(this.section()?.properties));
   public title = computed(() => this.section()?.title ?? '');
   protected subTitle = computed(() => this.section()?.subTitle);
-  protected readonly link = computed(() => this.section()?.properties?.url ?? '');
+  /**
+   * The portal (one native app for all tenants) does not contain the pages a tenant app ships, so it takes them from the tenant's app.
+   * That app has to allow it: `frame-ancestors capacitor://localhost` for `/assets/embed/**` in firebase.json.
+   */
+  private readonly portalUrl = computed(() => {
+    const url = this.section()?.properties?.url;
+    if (!this.isPortal || !isOwnEmbedPath(url)) return undefined;
+    return publicAppOrigin(this.appStore.appConfig().appDomain, this.appStore.tenantId()) + url;
+  });
+  protected readonly link = computed(() => this.portalUrl() ?? this.section()?.properties?.url ?? '');
   protected readonly host = computed(() => iframeHost(this.link()));
   /** a page that ships with the app: it has no host and needs no connection (service worker, native bundle) */
   private readonly isOwn = computed(() => isOwnEmbedPath(this.link()));
@@ -116,7 +129,7 @@ export class IframeSectionComponent {
   // host allowlist (H-3) — otherwise a javascript:/data: or foreign-host URL
   // would be stored XSS. An invalid URL renders no iframe at all: binding a
   // plain string to [src] makes Angular throw NG0904 on every CD pass (SC7-6).
-  private readonly safeUrl = computed(() => getSafeFrameUrl(this.link()));
+  private readonly safeUrl = computed(() => this.portalUrl() ?? getSafeFrameUrl(this.link()));
   // Offline there is no iframe either: it could only show the browser's own error page. Nor for a page this client cannot frame.
   protected url = computed(() => {
     const safe = this.state() === 'offline' || this.state() === 'external' ? null : this.safeUrl();
