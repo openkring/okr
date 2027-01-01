@@ -69,7 +69,18 @@ const PRICE = {
   'claude-haiku-5-5': [0.1, 0.5, 0.125, 0.01],
   'claude-haiku-4-5': [1, 5, 1.25, 0.1],
 };
-const priceOf = (model) => PRICE[model] ?? PRICE[Object.keys(PRICE).find((k) => model?.startsWith(k))];
+/** models without their own PRICE entry → { usedKey: the older entry charged instead ('' = not counted), messages } */
+const unpriced = new Map();
+function priceOf(model) {
+  // a dated id (claude-haiku-4-5-20251001) is the same model as its undated entry
+  const exact = PRICE[model] ?? PRICE[model?.replace(/-\d{8}$/, '')];
+  if (exact || !model || model === '<synthetic>') return exact;
+  const usedKey = Object.keys(PRICE).find((k) => model.startsWith(k)) ?? '';
+  const entry = unpriced.get(model) ?? { usedKey, messages: 0 };
+  entry.messages++;
+  unpriced.set(model, entry);
+  return PRICE[usedKey];
+}
 
 const monthOf = (sec) => { const d = new Date(sec * 1000); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`; };
 const currentMonth = monthOf(Date.now() / 1000);
@@ -256,6 +267,9 @@ for (const key of [TOTAL_KEY, ...ENTRIES.map((e) => e.key)]) {
   console.log(`${key.padEnd(14)} ${totH.toFixed(0).padStart(5)} h  $${totC.toFixed(0).padStart(6)}   ${row.join('  ')}`);
 }
 console.log('(~ = estimated from git)');
+for (const [model, { usedKey, messages }] of unpriced) {
+  console.warn(`WARNING: no price for ${model} (${messages} messages) — ${usedKey ? `charged at the ${usedKey} rate` : 'its cost is NOT counted'}. Add it to PRICE in scripts/effort-collect.mjs.`);
+}
 
 if (!WRITE) {
   console.log('\nDry run — nothing written. Re-run with --write.');
