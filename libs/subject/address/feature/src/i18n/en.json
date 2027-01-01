@@ -53,7 +53,9 @@
     }
   },
   "generate": {
-    "qrezs": "Generate QR payment slip"
+    "qrezs": "Generate QR payment slip",
+    "pending": "The address is still being saved. Try again in a moment.",
+    "error": "The QR invoice could not be created. Try again later."
   },
   "hide": "Hide",
   "login_email": {

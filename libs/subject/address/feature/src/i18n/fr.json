@@ -53,7 +53,9 @@
     }
   },
   "generate": {
-    "qrezs": "Générer le bulletin de versement QR"
+    "qrezs": "Générer le bulletin de versement QR",
+    "pending": "L’adresse est encore en cours d’enregistrement. Réessaie dans un instant.",
+    "error": "La facture QR n’a pas pu être créée. Réessaie plus tard."
   },
   "hide": "Masquer",
   "login_email": {

@@ -53,7 +53,9 @@
     }
   },
   "generate": {
-    "qrezs": "QR EZS generieren"
+    "qrezs": "QR EZS generieren",
+    "pending": "Die Adresse wird noch gespeichert. Versuche es in einem Moment nochmals.",
+    "error": "Die QR-Rechnung konnte nicht erstellt werden. Versuche es später nochmals."
   },
   "hide": "Ausblenden",
   "login_email": {

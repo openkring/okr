@@ -42,6 +42,8 @@ export const ADDRESSES_I18N_KEYS = {
   favorite_disable_description:    PFX + 'favorite.disable.description',
   favorite_disable_conf:           PFX + 'favorite.disable.conf',
   generate_qrezs:                  PFX + 'generate.qrezs',
+  generate_pending:                PFX + 'generate.pending',
+  generate_error:                  PFX + 'generate.error',
   hide:                            PFX + 'hide',
   login_email_confirm:             PFX + 'login_email.confirm',
   login_email_unfavored:           PFX + 'login_email.unfavored',

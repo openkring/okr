@@ -53,7 +53,9 @@
     }
   },
   "generate": {
-    "qrezs": "Generar boletín de pago QR"
+    "qrezs": "Generar boletín de pago QR",
+    "pending": "La dirección todavía se está guardando. Inténtalo de nuevo en un momento.",
+    "error": "No se ha podido crear la factura QR. Inténtalo de nuevo más tarde."
   },
   "hide": "Ocultar",
   "login_email": {

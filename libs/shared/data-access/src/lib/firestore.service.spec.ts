@@ -42,6 +42,7 @@ vi.mock('firebase/firestore', () => ({
   updateDoc: vi.fn(),
   deleteDoc: vi.fn(),
   writeBatch: vi.fn(),
+  waitForPendingWrites: vi.fn(),
   arrayRemove: vi.fn((...values: unknown[]) => ({ arrayRemove: values })),
   // createModel takes this branch whenever the caller named the document id. `transaction.set` is
   // routed to the same setDoc mock the other tests assert on, so the retry/denial cases keep
@@ -83,7 +84,7 @@ vi.mock('@okr/shared-config', async (orig) => {
     requestFirestoreStreamRestartInOtherTabs: requestRestartMock };
 });
 
-import { doc, runTransaction, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { doc, runTransaction, setDoc, updateDoc, writeBatch, waitForPendingWrites } from 'firebase/firestore';
 
 import { FirestoreService } from './firestore.service';
 
@@ -941,6 +942,36 @@ describe('FirestoreService.commitBatch', () => {
     await expect(makeService().commitBatch('test', vi.fn())).rejects.toMatchObject({ code: 'unavailable' });
     expect(batch.commit).toHaveBeenCalledTimes(1);
     expect(attestAppCheckMock).not.toHaveBeenCalled();
+  });
+});
+
+// KRING-1P: a callable read an address the client had saved but not yet sent.
+describe('FirestoreService.waitForWrites', () => {
+  const pendingMock = vi.mocked(waitForPendingWrites);
+
+  beforeEach(() => {
+    TestBed.resetTestingModule();
+    vi.clearAllMocks();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('is true once the server has answered', async () => {
+    pendingMock.mockResolvedValue(undefined);
+    await expect(makeService().waitForWrites()).resolves.toBe(true);
+  });
+
+  it('is false when the writes are still pending after the timeout', async () => {
+    vi.useFakeTimers();
+    pendingMock.mockReturnValue(new Promise<void>(() => undefined));
+    const result = makeService().waitForWrites(1000);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(result).resolves.toBe(false);
+  });
+
+  it('is false instead of rejecting when the wait is cancelled', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    pendingMock.mockRejectedValue(new Error('cancelled'));
+    await expect(makeService().waitForWrites()).resolves.toBe(false);
   });
 });
 

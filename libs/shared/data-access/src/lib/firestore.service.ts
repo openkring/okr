@@ -24,7 +24,7 @@
 import { inject, Injectable, PLATFORM_ID } from '@angular/core';
 import { ToastController } from '@ionic/angular';
 import { captureMessage } from '@sentry/angular';
-import { arrayRemove, collection, deleteDoc, doc, getCountFromServer, getDoc, getDocFromServer, getDocs, getDocsFromServer, query, runTransaction, setDoc, Transaction, updateDoc, WriteBatch, writeBatch } from 'firebase/firestore';
+import { arrayRemove, collection, deleteDoc, doc, getCountFromServer, getDoc, getDocFromServer, getDocs, getDocsFromServer, query, runTransaction, setDoc, Transaction, updateDoc, waitForPendingWrites, WriteBatch, writeBatch } from 'firebase/firestore';
 import type { FieldPath, Query } from 'firebase/firestore';
 import { collectionData, docData, fromRef } from 'rxfire/firestore';
 import { catchError, concat, defer, delay, distinctUntilChanged, firstValueFrom, from, map, MonoTypeOperatorFunction, Observable, of, race, ReplaySubject, retry, share, startWith, Subject, switchMap, tap, timer } from 'rxjs';
@@ -1588,6 +1588,26 @@ export class FirestoreService {
       await build(batch);
       await batch.commit();
     });
+  }
+
+  /**
+   * Waits until every write queued in this client has been answered by the server. Call it before a Cloud
+   * Function that reads a document the user may just have saved: lists show a local write at once, while the
+   * server can be far behind on a slow or stalled connection (KRING-1P: 36 s).
+   *
+   * @returns false when the writes are still pending after `timeoutMs` (e.g. offline). Never rejects.
+   */
+  public async waitForWrites(timeoutMs = 10_000): Promise<boolean> {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<boolean>((resolve) => { timeoutId = setTimeout(() => resolve(false), timeoutMs); });
+    try {
+      return await Promise.race([waitForPendingWrites(this.firestore).then(() => true), timedOut]);
+    } catch (ex) {
+      console.warn('FirestoreService.waitForWrites: ', ex);
+      return false;
+    } finally {
+      clearTimeout(timeoutId);
+    }
   }
 
   /** Runs a transaction with the App Check recovery of {@link commitBatch}. */

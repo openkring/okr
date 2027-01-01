@@ -53,7 +53,9 @@
     }
   },
   "generate": {
-    "qrezs": "Generare la polizza di versamento QR"
+    "qrezs": "Generare la polizza di versamento QR",
+    "pending": "L’indirizzo è ancora in fase di salvataggio. Riprova tra un momento.",
+    "error": "Non è stato possibile creare la fattura QR. Riprova più tardi."
   },
   "hide": "Nascondere",
   "login_email": {

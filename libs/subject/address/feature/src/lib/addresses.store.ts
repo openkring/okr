@@ -2,6 +2,7 @@ import { computed, inject, Injector } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { ModalController, Platform, ToastController } from '@ionic/angular';
+import { captureException } from '@sentry/angular';
 import { patchState, signalStore, withComputed, withMethods, withProps, withState } from '@ngrx/signals';
 import { map, of } from 'rxjs';
 import { getFunctions, httpsCallable } from 'firebase/functions';
@@ -497,11 +498,24 @@ export const AddressStore = signalStore(
           },
         };
 
-        const result = await store.qrBillFn({ tenantId, addressOkey: address.okey, data });
-        const { storagePath } = result.data;
+        // The function reads the address on the server: a row saved a moment ago may not be there yet (KRING-1P).
+        if (!await store.firestoreService.waitForWrites()) {
+          store.alertService.error(store.i18n.generate_pending());
+          return;
+        }
 
-        // Get download URL via client SDK
-        const url = await getDownloadURL(ref(storage, storagePath));
+        let storagePath: string;
+        let url: string;
+        try {
+          const result = await store.qrBillFn({ tenantId, addressOkey: address.okey, data });
+          storagePath = result.data.storagePath;
+          // Get download URL via client SDK
+          url = await getDownloadURL(ref(storage, storagePath));
+        } catch (ex) {
+          captureException(ex);
+          store.alertService.error(store.i18n.generate_error());
+          return;
+        }
 
         // Ensure 'ezs' folder exists, then link document to it
         const ezsKey = 'ezs';
