@@ -92,6 +92,8 @@ export const onResourceChange = Replication.onResourceChange;
 export const onPersonChange = Replication.onPersonChange;
 export const onOrgChange = Replication.onOrgChange;
 export const onAppConfigChange = Replication.onAppConfigChange;
+// a new personal or work relation goes to the operator tenant (bka) too
+export { onPersonalRelCreated, onWorkrelCreated } from './operator-share';
 
 // matrix-simple (Simpler Firebase → Matrix token exchange)
 export const getMatrixCredentials = MatrixSimple.getMatrixCredentials;

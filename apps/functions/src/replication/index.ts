@@ -1,4 +1,4 @@
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import * as logger from "firebase-functions/logger";
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
 
@@ -15,11 +15,15 @@ import {
   healDecision,
   healResidence,
   isIndexOnlyChange,
+  isLeftoverOperatorRow,
   mergeDuplicateAddresses,
   parseParentKey,
   reapDeletedPerson,
   rebuildDirectoryForTenant,
+  shareAddressWithOperator,
+  shareSubjectWithOperator,
   shouldMergeOnWrite,
+  shouldShareSubject,
   syncAddressOwnerName,
   syncBirthYearReplicas,
   syncDateOfDeathReplicas,
@@ -50,6 +54,20 @@ async function getParentTenants(parentKey: string): Promise<string[] | undefined
 /** True when the `tenants` field differs between two versions of a parent doc (order-sensitive, like the projection diff). */
 function tenantsChanged(before: Record<string, unknown> | undefined, after: Record<string, unknown> | undefined): boolean {
   return JSON.stringify(before?.['tenants'] ?? null) !== JSON.stringify(after?.['tenants'] ?? null);
+}
+
+/**
+ * Gives a person or org created in a club to the operator tenant (bka) too, with its addresses and its personal
+ * and work relations. Runs before anything derives from the tenants, so the projections below see the new one.
+ */
+async function shareNewSubject(modelType: 'person' | 'org', id: string, event: GroupWrittenEvent['data']): Promise<void> {
+  const created = event?.after.createTime?.toMillis() ?? 0;
+  if (!shouldShareSubject(event?.before.data(), event?.after.data(), Date.now() - created)) return;
+  try {
+    await shareSubjectWithOperator(db(), modelType, id);
+  } catch (error) {
+    logger.error(`Error sharing ${modelType} ${id} with the operator:`, { error });
+  }
 }
 
 /**
@@ -103,7 +121,7 @@ async function fetchRelations<T>(label: string, sourceId: string, fetch: () => P
  * org -> ownership, membership, workingRel, reservation
  * group -> membership
  * 
- * As a general rule, there must be no trigger on any relationships.
+ * As a general rule, there must be no trigger on any relationships (the create-only ones in operator-share do not recurse).
  * Also, person and org should not trigger a change to addresses (only from address to person or org)
  */
 
@@ -176,6 +194,22 @@ export const onAddressChange = onDocumentWritten(
       if (before && after && isIndexOnlyChange(before, after)) {
         logger.debug(`address ${addressId}: index/collectedBy-only change, skipping replication`);
         return;
+      }
+
+      // A new address of a person or org the operator (bka) holds goes to the operator too. Before the
+      // merge, which reads the live rows and so carries the tenant over to the surviving one.
+      if (!before && event.data?.after) {
+        try {
+          await shareAddressWithOperator(db(), event.data.after as QueryDocumentSnapshot);
+        } catch (error) {
+          logger.error(`Error sharing address ${addressId} with the operator:`, { error });
+        }
+      }
+      // The club changed or deleted a value the operator only received: archive the operator's leftover.
+      if (isLeftoverOperatorRow(before, after) && event.data?.after) {
+        await event.data.after.ref.update({ isArchived: true, isFavorite: false });
+        logger.info(`address ${addressId}: archived, the club that entered it has left the row`);
+        return; // the archive write runs this function again and refreshes the replicas
       }
 
       // spec 1.193 §5.2: a tenant that saved a value this person already has reuses the existing
@@ -346,6 +380,7 @@ export const onPersonChange = onDocumentWritten(
   async (event) => {
     const personId = event.params.personId;
     logger.info(`person ${personId} has changed`);
+    await shareNewSubject('person', personId, event.data);
 
     const before = event.data?.before.data();
     const person = event.data?.after.data();
@@ -475,6 +510,7 @@ export const onOrgChange = onDocumentWritten(
   async (event) => {
     const orgId = event.params.orgId;
     logger.info(`org ${orgId} has changed`);
+    await shareNewSubject('org', orgId, event.data);
 
     // spec 1.19 Phase 4: org projections depend on the org's tenants — rebuild on
     // tenants change and clean up on deletion (org contact channels are public,

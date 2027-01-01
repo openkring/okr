@@ -21,3 +21,4 @@ export * from './lib/address-register.util';
 export * from './lib/member-admins.util';
 export * from './lib/residence-heal.util';
 export * from './lib/address-merge.util';
+export * from './lib/operator-share.util';
